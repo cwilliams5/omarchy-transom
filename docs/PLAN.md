@@ -115,6 +115,60 @@ minimizes it out of sight, as that setting asks (S F4); list settings
 bar shows, so an editor's change to the same list is lost only if the
 watcher missed it, a replaced symlink (S F5, F F1; as in 0.2.0).
 
+### R5. Fifth strict review (2026-11-26, at 0b2a08f): fix list
+
+Two fresh reviewers (`transom-review5-{safety,fit}.md`). No critical or
+high from either, so with these fixed and the mutation check clean the
+loop stops here. Each finding checked by the author first. Their own
+mutants: safety 7 of 23 survived (2 equivalent), fit 13 of 25 killed.
+
+- [ ] **R5-M1 A typo can switch on a destructive default** (S M1): an
+  invalid `middleClick` falls back to "close", an invalid
+  `replaceLeftClick` to stepping in. Fix: an invalid value falls back to
+  the safe choice for those two (the values a file broken at start-up
+  already uses).
+- [ ] **R5-M2 Buttons off + show desktop strands windows** (S M2): a click
+  after something opened replaced show desktop's record, so the windows it
+  minimized first had no way back with the taskbar buttons off. Fix: the
+  record keeps every window it minimized that's still minimized. Docs:
+  buttons off is a second case with no button (rule 9, README).
+- [ ] **R5-L1 After a failed save** (S L1, F F1, F F2): retrying the same
+  change was never written (Quickshell skips a write identical to the one
+  that failed, and signals nothing); "Show the taskbar" said shown while
+  it stayed hidden. Fix: the file's state is read again after a failure;
+  a save reports only a write that landed. The test hid it (its chmod
+  reset Quickshell's cached text).
+- [ ] **R5-L2 Menus** (F F4, F F5, S L3): a card kept its scroll offset
+  across pages and opening; the dropdown's slider took every wheel event
+  (a touchpad flick, a sideways swipe, and the panel's own scrolling).
+  Fix: back to the top on opening and on a page change; the slider's
+  wheel handled by Transom (vertical notches; the panel scrolls when it
+  can).
+- [ ] **R5-L3 Web apps** (F F9, S L4): Omarchy's handler launchers (HEY,
+  Zoom) and Chrome-installed apps (`crx_…`, `--app-id=`) weren't seen as
+  web apps; the tray's "never a web app's window" check hid a web-app
+  launcher's own window. Fix: wider launcher detection, the window check
+  removed (exact classes already keep Chrome's web apps out).
+- [ ] **R5-T Tests:** the survivors that matter (menu icon `../` paths,
+  each web-app rule, the order of an icon's names, the launcher id as a
+  class, padding that really reaches 1023, scrolling across pages); dead
+  code (show desktop's exit-137 branch, the re-attach guard); the mutation
+  runner re-runs each kill once (a flaky check isn't a kill) and marks
+  kills that are only QML load errors.
+- [ ] **R5-D Docs:** README "tray menus don't scroll yet", "about 20 s"
+  (three places), a review ID in `minimize`, stale header comments in
+  Tasks.qml and BarWidget.qml, rule 19's "until a save works", the
+  symlink platform fact, Omarchy's bottom bar with auto-hide (not
+  documented), the audio panel's media card, and the tray icon's limit
+  (an app's icon name can point Quickshell at any readable file).
+
+Accepted as known limits (Cody, 2026-11-26): a full disk reads as a saved
+file (Quickshell's atomic write reports success; F F3, S L6); a hung
+network home freezes the shell on a click, the cost of blocking writes (S
+L5); Flatpak and native copies of one app both installed can start the
+native one (S L4); the thumbnail strip has no width limit (S L2, since
+0.1.0); tray icons rebuild on any tooltip change or save (F F7).
+
 ## 0.2.0 (released 2026-11-24)
 
 The optional top-bar widget, window icon styles, three review rounds and
