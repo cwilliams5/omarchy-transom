@@ -28,10 +28,24 @@ gets a redesign, not another patch. Two areas qualified after R3.
   Two new mutations, four repointed. Behaviour is the same as before for
   every case we know; what changed is that the rule no longer depends on
   other paths setting a flag.
-- [ ] **Tray left click: identify the app by its launcher?** Measure first:
-  the process route (`tray-window`) against the launcher route (icon name →
-  desktop entry → window class) on real tray icons; redesign only if the
-  launcher route matches at least as well (Cody, 2026-11-25).
+- [x] **Tray left click: the app through its launcher** (Cody, 2026-11-25).
+  Measured first, on the maintainer's tray (Chrome, Claude, Superwhisper,
+  omacal): the launcher route picked the same windows as the process route
+  for every icon with windows. The measurement also found a bug in 0.2.0:
+  the launch fallback used Quickshell's `heuristicLookup`, which matches ids
+  only, so Chrome's and Claude's icons found no launcher, and with no
+  window open a click showed the menu instead of starting the app (the
+  README said otherwise). And `tray-window`'s "menu only" answer was read
+  by nothing. Now `TrayModel.findEntry` finds the launcher (id, window
+  class, display name, the id's last part), `appClasses` and `appView` take
+  the app's windows from Hyprland's window list in the shell; exact classes
+  only (a "contains" match would let Steam's icon find a game), never a web
+  app's window. `tray-window` and its D-Bus, process-tree, hover, staleness
+  and failure handling are gone. Tested in node with the maintainer's real
+  launchers and windows as fixtures (five mutations); the click wiring in
+  Tray.qml by reading and live. Trade-off, accepted: an app whose launcher
+  names no class its windows use is started rather than focused (most apps
+  are single-instance; `nativeClick` is the escape hatch).
 - [ ] **R4 strict review** of everything since R2, on the code we keep.
 
 ## 0.2.0 (released 2026-11-24)

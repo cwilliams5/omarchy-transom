@@ -116,7 +116,7 @@ middle; the tray and show desktop on the right. Everything else is opt-in.
 2x-scaled laptop screen and a virtual second monitor.
 
 **Dependencies:** none beyond Omarchy. Everything Transom runs ships with
-it: Hyprland (`hyprctl`), `jq`, `busctl`, `ps`, `timeout`, `notify-send`,
+it: Hyprland (`hyprctl`), `jq`, `timeout`, `notify-send`,
 `uwsm-app`, `gtk-launch`, `xdg-terminal-exec` and Omarchy's own commands. Only for development:
 Python 3 for the test tools in `dev/`, and Qt's shader compiler
 (`qt6-shadertools`) to rebuild the icon tint shader.
@@ -472,21 +472,21 @@ menu. So:
 turns them off for the listed apps, for one whose own click does something
 invisible (toggling a VPN, say), where stepping in would be a second action.
 
-The tray can't tell which app owns an icon (Quickshell's tray items carry no
-process id). So `./tray-window <icon id> <name>` asks D-Bus for the icon's
-process and lists that process's windows, children included. The window it
-picks to bring forward is never a Chromium web app's: Chrome and its web apps
-are one process, but each web app is its own app with its own taskbar
-button. The process's own windows come first, and a child process's only
-when it has none (Steam draws its windows from a child; an app that starts
-other apps doesn't bring those forward). Then a window whose class contains
-the icon's name (`chrome` finds `google-chrome`), then the most recently
-used. With only web apps open, Chrome counts as having no window, so the
-click starts it. If two apps register the same tray id (very old Electron
-apps all used Chrome's), Transom can't tell which one owns the icon and
-leaves the click to the app. Run the script by
-hand to see what a click would do. To pick the "before" view, the tray runs
-it when the pointer reaches the icon, so the app's own click isn't delayed.
+The tray can't tell which app owns an icon (tray icons carry no process id),
+so it goes by the app's launcher: an icon's names (its name, tooltip, title)
+find its desktop entry by id, window class, display name or the last part of
+its id ("Google Chrome" finds `google-chrome`, "Claude" finds
+`com.anthropic.Claude`), and the entry names the app's window class. The
+window a click brings forward is the app's most recently used one with that
+class, never a Chromium web app's (Chrome and its web apps share a class
+prefix, but each web app is its own app with its own taskbar button). With
+only web apps open, Chrome counts as having no window, so the click starts
+it. An icon with no matching launcher goes by its own names as window
+classes; with none of those either, the click is the app's own, and the menu
+if nothing happened. `omarchy-shell transom tray` shows each icon's launcher
+and the window classes a click looks for. Everything is read from the
+shell's own window list at the moment of the click, so the app's click is
+never delayed and no answer can come late.
 
 Icons an Omarchy widget already shows are left out automatically, as on the
 top bar. Superwhisper's icon is left out while its widget is on either bar.
@@ -701,12 +701,11 @@ top bar runs, with its real panel, which opens upward.
 | `TasksModel.js`, `TrayModel.js` | Each widget's settings spec and pure logic (which windows or icons show, order, sizes, pins). |
 | `Settings.js` | Checks a widget's layout entry against its spec. |
 | `Reorder.js` | Drag-to-reorder math: the taskbar, tray and quick launch icons, and whole widgets along the bar. |
-| `tray-window` | For a tray icon's left click: its app's process and most recent window (see System tray). |
 | `ui/AnchoredPopup.qml` | Base of every popup: sits above an item, closes on an outside click. Handles the two popup traps (see Developing). |
 | `ui/TooltipPopup.qml`, `ui/MenuCard.qml`, `ui/MenuItemRow.qml` | Tooltip, menu card and menu row in Omarchy's popup style. |
 | `Hosting.js` | Which of Omarchy's widgets the bottom bar hosts. |
 | `CaptureCache.js`, `Registry.js` | Which windows are hidden from capture, remembered; the service handed to the top-bar widget. |
-| `tests/` | `run` runs everything: `run.js` (node, the `.js` files), `scripts.test.sh` (`minimize` and `tray-window` against stand-in commands), `widget.test.sh` (the real top-bar widget and service, offscreen). `mutate.js` plants `mutations.json` one at a time to check the tests catch each. |
+| `tests/` | `run` runs everything: `run.js` (node, the `.js` files), `scripts.test.sh` (`minimize` against a stand-in `hyprctl`, and its pointer chunk in Lua), `widget.test.sh` (the real top-bar widget and service, offscreen). `mutate.js` plants `mutations.json` one at a time to check the tests catch each. |
 | `minimize` | Minimizes a window (the active one, or an address). Omarchy's minimize minus its floating-only check. |
 | `dev/` | Test tools: `vclick.py` (click and drag from a script) and `clicklog.py` (a terminal that counts clicks). |
 | `media/` | The README's screenshots. |

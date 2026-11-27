@@ -159,12 +159,11 @@ ui/                   CrossbarIcon (the mark, drawn for the top-bar
 shaders/tint.frag     icon tint for mono/themed; .qsb is the compiled form
                       (rebuild with qsb from qt6-shadertools)
 minimize              minimize a window (Omarchy's, minus its floating check)
-tray-window           tray left click: the icon's process and its windows
 tests/run             every test (`tests/run quick` skips the widget test)
 tests/run.js          node tests for the .js files
 tests/widget.test.sh  the real top-bar widget and service, offscreen, on
                       scratch files: dropdown, keyboard, saves, way back
-tests/scripts.test.sh minimize and tray-window against stand-in commands
+tests/scripts.test.sh minimize against a stand-in hyprctl; the pointer chunks in Lua
 tests/mutate.js       plants tests/mutations.json one at a time; every
                       mutant must fail a test (--all adds the widget test)
 dev/                  vclick.py (scripted clicks/drags), clicklog.py
@@ -307,19 +306,18 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     (`Settings.safeLayout`, R2-L4). Why: a typo made the next click replace
     the whole file with the defaults (R1-H4).
 20. **Helpers have deadlines, and a late or failed answer does nothing.**
-    `tray-window` runs under `timeout 3`, each `busctl --timeout=1`, with
-    `--` before app-chosen bus names; any answer it can't vouch for says
-    `failed`. A tray click goes to the app at once, always; the step-in
-    needs a fresh view from the hover, an "after" view that answers within
-    1.5 s, and neither may have failed, or it does nothing (R1-M3, R2-M2,
+    Every `hyprctl` call has a deadline of its own (`timeout 1` or `2`, in
+    `minimize`, `Service.dispatch` and the thumbnail check), so nothing
+    outlives a shell that killed only its direct child. Show desktop's chain
+    runs under `timeout`, which ends everything the chain started, not just
+    its shell (R3: a QML watchdog that set `running = false` signalled bash
+    only). Better still is nothing to wait for: the tray's left click reads
+    the app's windows from the shell's own window list at the moment of the
+    click (R4). Its helper script, which asked D-Bus and the process tree,
+    needed deadlines, staleness rules and failure flags, and every review
+    round found another way for it to answer late or wrong (R1-M3, R2-M2,
     R2-L6: a hung app once made a click land a minute late, then launch a
-    second copy). Every `hyprctl` call has a deadline of its own (`timeout 1`
-    or `2`, in the scripts, `Service.dispatch` and the thumbnail check), so
-    nothing outlives a shell that killed only its direct child. Show
-    desktop's chain runs under `timeout`, which ends everything the chain
-    started, not just its shell (R3: a QML watchdog that set `running =
-    false` signalled bash only). Two tray icons with the same id: `failed`,
-    rather than a guess that could bring another app's window forward.
+    second copy).
 21. **Unreleased work stays on a branch.** `omarchy plugin update` pulls
     main, so main is what every user runs, marketplace verification or not
     (R1-M4).
@@ -359,10 +357,12 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
   workaround (`raiseSteps`, bar option `maximizedRaiseWorkaround`) for a
   Hyprland 0.56.2 stacking bug.
 - **The tray** reads Quickshell's `SystemTray` (StatusNotifierItem). Its
-  Windows-style left click asks `tray-window` which process owns the icon
-  (over D-Bus) and which window to bring forward, compares before and after
-  the app's own click, and steps in only if the app did nothing. App menus
-  are drawn by Transom: Qt's native menus can't open in Omarchy's shell.
+  Windows-style left click finds the icon's app through its launcher
+  (`TrayModel.findEntry`: id, window class, display name or the id's last
+  part), takes the app's windows by the classes it names from Hyprland's
+  window list (`TrayModel.appView`), compares them before and after the
+  app's own click, and steps in only if the app did nothing. App menus are
+  drawn by Transom: Qt's native menus can't open in Omarchy's shell.
 - **Omarchy's own widgets** come from `barWidgetRegistry` (injected by the
   host a moment after load) and get `ui/OmarchyBarApi.qml` as their `bar`;
   their panels open upward. Their settings are saved on their entry in
@@ -434,8 +434,12 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
 - **`hyprctl` exits 0 even when Hyprland refuses**: read the reply.
   `hyprctl dispatch` answers `ok` (even for an address that no longer
   exists); `hyprctl getprop` answers `window not found` with exit 0.
-- **`busctl` reads a positional starting with `-` as an option** unless
-  `--` comes first; D-Bus names apps register can start with `-`.
+- **`DesktopEntries.heuristicLookup` matches desktop entry ids only**
+  (and a few window classes): "chrome", "Google Chrome" and "Claude" find
+  nothing, though `google-chrome.desktop` and `com.anthropic.Claude.desktop`
+  are installed (checked 2026-11-25). `TrayModel.findEntry` matches names
+  itself. In a fresh shell `DesktopEntries.applications` is empty until
+  something reads it: read it at load (`Tray.qml`'s `desktopEntries`).
 - **Hyprland groups:** a group's other tabs are windows with `hidden: true`,
   and switching tabs changes only the active window (hence
   `activewindowv2` among the refresh events).
@@ -498,10 +502,10 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
   screen, nothing written outside temp folders):
   - `node tests/run.js` (126 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (23 checks): `minimize` and `tray-window`
-    against stand-in `hyprctl` and `busctl` that log and answer from
-    fixtures (one that never answers, too), and both pointer chunks run in
-    Lua against a stand-in Hyprland API (skipped if no `lua` is installed).
+  - `tests/scripts.test.sh`: `minimize` against a stand-in `hyprctl` that
+    logs and answers from fixtures (one that never answers, too), and both
+    pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
+    `lua` is installed).
   - `tests/widget.test.sh` (79 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     with HOME and the XDG folders in a temp folder, no Hyprland connection,
@@ -519,7 +523,8 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     entry for every fix.
   - **Not covered by any test** (checked live, or by reading): the bars
     themselves (`BarWindow.qml`, auto-hide, drag), `Tasks.qml`'s actions,
-    `Tray.qml`'s click flow and late-answer drop, `ShowDesktop.qml` with
+    `Tray.qml`'s click wiring (its matching and decisions are tested in
+    node: `findEntry`, `appView`, `afterClick`), `ShowDesktop.qml` with
     real windows and the real `minimize` chain, `WindowPreview.qml`'s
     privacy check, `BarMenu.qml`,
     and Service.qml's workspace memory (`workspaceScreens`). The widget test
