@@ -1052,12 +1052,18 @@ Item {
         settings: parsed.settings,
         settingProblems: parsed.problems,
         icons: icons.map(function(icon) {
+          // What a left click's step-in goes by: the app's launcher and
+          // the window classes it names (TrayModel.findEntry, appClasses).
+          var names = TrayModel.iconNames(icon)
+          var entry = TrayModel.findEntry(names, DesktopEntries.applications.values)
           return {
             name: TrayModel.nameFor(icon),
             id: icon.id,
             title: icon.title,
             tooltipTitle: icon.tooltipTitle,
-            where: icon.passive ? "not shown (the app marked it passive)" : (place[icon.key] || "?")
+            where: icon.passive ? "not shown (the app marked it passive)" : (place[icon.key] || "?"),
+            launcher: entry ? String(entry.id) : null,
+            windowClasses: TrayModel.appClasses(entry, names)
           }
         })
       }, null, 2)

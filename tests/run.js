@@ -714,6 +714,82 @@ test("builtin-named settings are reported as unknown", () => {
 
 const fakeIconPath = (name) => "image://icon/" + name
 
+{
+const TM = T
+// The launchers and windows on the maintainer's machine, 2026-11-25 (the
+// tray icons' own names, desktop entries as installed, window classes).
+const ENTRIES = [
+  { id: "google-chrome", name: "Google Chrome", startupClass: "google-chrome" },
+  { id: "com.google.Chrome", name: "Google Chrome", startupClass: "google-chrome", noDisplay: true },
+  { id: "com.anthropic.Claude", name: "Claude", startupClass: "com.anthropic.Claude" },
+  { id: "claude-code-url-handler", name: "Claude Code URL Handler", startupClass: "", noDisplay: true },
+  { id: "steam", name: "Steam", startupClass: "" },
+  { id: "com.notion.app.desktop.notion", name: "Notion", startupClass: "notion" },
+  { id: "superwhisper", name: "Superwhisper", startupClass: "" },
+  { id: "omacal", name: "OmaCal", startupClass: "omacal" }
+]
+const trayIcon = (id, tooltipTitle, title) => ({ id, tooltipTitle: tooltipTitle || "", title: title || "" })
+const entryFor = (i) => { const e = TM.findEntry(TM.iconNames(i), ENTRIES); return e ? e.id : null }
+
+test("tray step-in: an icon finds its app's launcher by id, class, name or the id's last part", () => {
+  assert.strictEqual(entryFor(trayIcon("chrome_status_icon_1", "Google Chrome")), "google-chrome", "by display name (Quickshell's lookup found none)")
+  assert.strictEqual(entryFor(trayIcon("Claude_status_icon_1", "Claude")), "com.anthropic.Claude", "by the id's last part (Quickshell's lookup found none)")
+  assert.strictEqual(entryFor(trayIcon("steam")), "steam")
+  assert.strictEqual(entryFor(trayIcon("Notion_status_icon_1", "Notion")), "com.notion.app.desktop.notion")
+  assert.strictEqual(entryFor(trayIcon("superwhisper", "Superwhisper", "Superwhisper")), "superwhisper")
+  assert.strictEqual(entryFor(trayIcon("tray-icon tray app omacal-tray", "", "omacal")), "omacal", "by its title")
+  assert.strictEqual(entryFor(trayIcon("chrome_status_icon_1")), null, "the copy hidden from menus never counts (com.google.Chrome would match \"chrome\")")
+  assert.strictEqual(entryFor(trayIcon("some-unknown-thing")), null)
+  assert.strictEqual(TM.findEntry(["constructor"], ENTRIES), null, "an outside name never reaches an object's own keys")
+})
+
+const W = (address, appId, focusHistoryID, extra) => Object.assign({ address, appId, focusHistoryID, workspaceName: "1", mapped: true, hidden: false }, extra || {})
+const WINDOWS = [
+  W("0xc1", "google-chrome", 2),
+  W("0xc2", "google-chrome", 1),
+  W("0xwa", "chrome-abcdef-Default__", 0),
+  W("0xcl", "com.anthropic.Claude", 3),
+  W("0xst", "steam", 5),
+  W("0xgm", "steam_app_440", 4),
+  W("0xsp", "google-chrome", 6, { workspaceName: "special:scratchpad" }),
+  W("0xmn", "com.anthropic.Claude", 7, { workspaceName: "special:minimized", minimizedFrom: 2 })
+]
+const viewOf = (i, windows, active) => {
+  const names = TM.iconNames(i)
+  return TM.appView(TM.appClasses(TM.findEntry(names, ENTRIES), names), windows || WINDOWS, active || "")
+}
+
+test("tray step-in: the app's windows are its own classes, the most recent first", () => {
+  const chrome = viewOf(trayIcon("chrome_status_icon_1", "Google Chrome"), WINDOWS, "0xwa")
+  assert.deepStrictEqual(chrome.windows, ["0xc2", "0xc1"], "no web app (its own app), nothing on the scratchpad")
+  assert.strictEqual(chrome.window, "0xc2")
+  assert.strictEqual(chrome.focused, null, "a web app has focus, not Chrome")
+  const onlyWebApps = viewOf(trayIcon("chrome_status_icon_1", "Google Chrome"), [W("0xwa", "chrome-abcdef-Default__", 0)])
+  assert.strictEqual(onlyWebApps.window, null, "with only web apps open, Chrome has no window (so the click starts it)")
+  const steam = viewOf(trayIcon("steam"))
+  assert.deepStrictEqual(steam.windows, ["0xst"], "Steam, never a game (steam_app_…)")
+  const claude = viewOf(trayIcon("Claude_status_icon_1", "Claude"), WINDOWS, "0xcl")
+  assert.deepStrictEqual([claude.window, claude.focused, claude.minimized], ["0xcl", "0xcl", false])
+  const minimized = viewOf(trayIcon("Claude_status_icon_1", "Claude"), [W("0xmn", "com.anthropic.Claude", 7, { workspaceName: "special:minimized", minimizedFrom: 2 })])
+  assert.deepStrictEqual([minimized.window, minimized.minimized, minimized.minimizedFrom], ["0xmn", true, 2])
+  const unknown = viewOf(trayIcon("discord"), [W("0xd", "discord", 0), W("0xe", "discord-canary", 1)])
+  assert.deepStrictEqual(unknown.windows, ["0xd"], "no launcher: the icon's own names, exactly")
+  assert.deepStrictEqual(viewOf(trayIcon("nothing-here")).windows, [])
+})
+
+test("tray step-in: a click the app answered is left alone; one it ignored gets a step-in", () => {
+  const before = viewOf(trayIcon("chrome_status_icon_1", "Google Chrome"), WINDOWS, "0xwa")
+  assert.strictEqual(TM.afterClick(before, before, { hasLauncher: true, hasMenu: true }), "focus")
+  const raised = viewOf(trayIcon("chrome_status_icon_1", "Google Chrome"), WINDOWS, "0xc2")
+  assert.strictEqual(TM.afterClick(before, raised, { hasLauncher: true, hasMenu: true }), "app", "the app focused its window itself")
+  const opened = viewOf(trayIcon("chrome_status_icon_1", "Google Chrome"), WINDOWS.concat([W("0xc3", "google-chrome", 0)]), "0xwa")
+  assert.strictEqual(TM.afterClick(before, opened, { hasLauncher: true, hasMenu: true }), "app", "the app opened a window")
+  const none = viewOf(trayIcon("chrome_status_icon_1", "Google Chrome"), [])
+  assert.strictEqual(TM.afterClick(none, none, { hasLauncher: true, hasMenu: true }), "launch")
+  assert.strictEqual(TM.afterClick(none, none, { hasLauncher: false, hasMenu: true }), "menu")
+})
+}
+
 test("icon sources: an app id is only ever a theme icon name", () => {
   assert.strictEqual(I.themeName("org.gnome.Nautilus"), "org.gnome.Nautilus")
   assert.strictEqual(I.themeName("steam_icon_440"), "steam_icon_440")

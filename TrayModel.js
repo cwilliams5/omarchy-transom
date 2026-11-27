@@ -175,9 +175,105 @@ function clickIsNative(icon, settings) {
   return !settings.replaceLeftClick || listed(icon, settings.nativeClick)
 }
 
+// ----------------------------------------- whose windows (the left click)
+//
+// A tray icon carries no process id, so the left click's step-in finds the
+// app through its launcher: the icon's names, then its desktop entry, then
+// the window class that entry names (StartupWMClass) or its id. Quickshell's
+// own lookup (DesktopEntries.heuristicLookup) matches ids only, so "chrome"
+// and "Google Chrome" never found google-chrome.desktop, nor "Claude"
+// com.anthropic.Claude (checked live, 2026-11-25). Until 0.2.1 a helper
+// script found the app by process over D-Bus instead (strict review R4).
+
+// The names an icon goes by, most telling first.
+function iconNames(icon) {
+  var out = []
+  ;[nameFor(icon), icon && icon.tooltipTitle, icon && icon.title, icon && icon.id].forEach(function(name) {
+    var value = String(name || "").trim()
+    if (value && out.indexOf(value) < 0) out.push(value)
+  })
+  return out
+}
+
+function lowered(value) { return String(value || "").trim().toLowerCase() }
+function lastPart(id) { var parts = String(id || "").split("."); return parts[parts.length - 1] }
+
+// The desktop entry for those names: for each name in turn, an entry whose
+// id, window class, display name or the last part of its id
+// (com.anthropic.Claude) is that name, ignoring case. Entries hidden from
+// menus don't count. entries: Quickshell's DesktopEntry objects, or plain
+// { id, name, startupClass, noDisplay }.
+var ENTRY_KEYS = [
+  function(entry) { return entry.id },
+  function(entry) { return entry.startupClass },
+  function(entry) { return entry.name },
+  function(entry) { return lastPart(entry.id) }
+]
+function findEntry(names, entries) {
+  var list = entries || []
+  for (var n = 0; n < (names || []).length; n++) {
+    var want = lowered(names[n])
+    if (!want) continue
+    for (var k = 0; k < ENTRY_KEYS.length; k++) {
+      for (var i = 0; i < list.length; i++) {
+        var entry = list[i]
+        if (entry && !entry.noDisplay && lowered(ENTRY_KEYS[k](entry)) === want) return entry
+      }
+    }
+  }
+  return null
+}
+
+// The window classes (app ids) that are the icon's app, lower-cased: the
+// entry's StartupWMClass, its id and its id's last part; with no entry, the
+// icon's own names. Exact classes only: "contains the name" would let
+// Steam's icon find a game (steam_app_…) rather than Steam.
+function appClasses(entry, names) {
+  var out = []
+  var add = function(value) { var v = lowered(value); if (v && out.indexOf(v) < 0) out.push(v) }
+  if (entry) {
+    add(entry.startupClass)
+    add(entry.id)
+    add(lastPart(entry.id))
+  } else {
+    ;(names || []).forEach(add)
+  }
+  return out
+}
+
+// A Chromium web app's window: its own app with its own taskbar button,
+// though Chrome and its web apps share a class prefix and a process.
+var WEB_APP = /^(chrome|chromium|brave|msedge|vivaldi)-.*__/i
+
+// The app's view for the step-in, from the windows Hyprland has: those of
+// its classes (on a regular workspace, or minimized), the one a click
+// should bring forward (the most recently used), whether that one is
+// minimized and from where, and which of them has focus.
+// windows: [{ address, appId, focusHistoryID, workspaceName, minimizedFrom,
+// mapped, hidden }]; active: the focused window's address.
+function appView(classes, windows, active) {
+  var mine = (windows || []).filter(function(window) {
+    if (!window || !window.address || window.mapped === false || window.hidden === true) return false
+    var workspace = String(window.workspaceName || "")
+    if (workspace.indexOf("special:") === 0 && workspace !== "special:minimized") return false
+    var appId = String(window.appId || "")
+    return !WEB_APP.test(appId) && (classes || []).indexOf(appId.toLowerCase()) >= 0
+  })
+  mine.sort(function(a, b) { return (Number(a.focusHistoryID) || 0) - (Number(b.focusHistoryID) || 0) })
+  var first = mine[0] || null
+  var focused = mine.filter(function(window) { return window.address === active })
+  return {
+    window: first ? first.address : null,
+    minimized: !!first && first.workspaceName === "special:minimized",
+    minimizedFrom: first && first.minimizedFrom !== undefined ? first.minimizedFrom : null,
+    windows: mine.map(function(window) { return window.address }),
+    focused: focused.length > 0 ? focused[0].address : null
+  }
+}
+
 // What to do after the app had its chance at a left click. before and after
-// are ./tray-window's view of the app (its windows, the focused one) taken
-// just before the click and replaceLeftClickWaitMs after it. If anything
+// are the app's view (appView: its windows, the focused one) taken just
+// before the click and replaceLeftClickWaitMs after it. If anything
 // changed, the app handled the click. If nothing did, step in, Windows-style:
 // bring its window forward, else start it, else open its menu.
 // Returns "app", "focus", "restore", "launch", "menu" or "nothing".
@@ -208,6 +304,10 @@ if (typeof module !== "undefined") {
     orderAfterDrag: orderAfterDrag,
     clickIsNative: clickIsNative,
     afterClick: afterClick,
+    iconNames: iconNames,
+    findEntry: findEntry,
+    appClasses: appClasses,
+    appView: appView,
     nameFor: nameFor,
     layoutsHave: layoutsHave,
     standsInFor: standsInFor,

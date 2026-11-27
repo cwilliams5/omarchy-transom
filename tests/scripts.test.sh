@@ -1,7 +1,7 @@
 #!/bin/bash
-# The two shell helpers, minimize and tray-window, run against stand-in
-# hyprctl and busctl commands that log what they're asked and answer from
-# fixtures. Nothing reaches Hyprland or D-Bus.
+# The minimize script, run against a stand-in hyprctl that logs what it's
+# asked and answers from fixtures, and the pointer chunks run in Lua. Nothing
+# reaches Hyprland.
 set -uo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 dir=$(mktemp -d -t transom-scripts.XXXXXX)
@@ -25,25 +25,7 @@ case "\$1" in
     if [ -n "\${DISPATCH_FAILS:-}" ] && [[ "\$2" == *"\$DISPATCH_FAILS"* ]]; then echo "error: refused"; else echo ok; fi ;;
 esac
 EOF
-# busctl: every call's argv logged; answers for a watcher with two items,
-# one of them registered under a name that looks like an option (DUP_ID:
-# a third item with the same id as the second).
-cat > "$dir/bin/busctl" <<EOF
-#!/bin/bash
-echo "\$*" >> "$dir/busctl.txt"
-args=" \$* "
-case "\$args" in
-  *" RegisteredStatusNotifierItems "*)
-    if [ -n "\${DUP_ID:-}" ]; then echo '{"type":"as","data":["-Hevil.example/StatusNotifierItem",":1.5/StatusNotifierItem",":1.6/StatusNotifierItem"]}'
-    else echo '{"type":"as","data":["-Hevil.example/StatusNotifierItem",":1.5/StatusNotifierItem"]}'; fi ;;
-  *" :1.5 /StatusNotifierItem org.kde.StatusNotifierItem Id "*) [ -n "\${ID_FAILS:-}" ] && exit 1; echo '{"type":"s","data":"discord"}' ;;
-  *" :1.6 /StatusNotifierItem org.kde.StatusNotifierItem Id "*) echo '{"type":"s","data":"discord"}' ;;
-  *" GetConnectionUnixProcessID s :1.5 "*) echo '{"type":"u","data":[4242]}' ;;
-  *" ItemIsMenu "*) echo '{"type":"b","data":false}' ;;
-  *" Menu "*) echo '{"type":"o","data":"/MenuBar"}' ;;
-esac
-EOF
-chmod +x "$dir/bin/hyprctl" "$dir/bin/busctl"
+chmod +x "$dir/bin/hyprctl"
 export PATH="$dir/bin:$PATH"
 
 # ---------------------------------------------------------------- minimize
@@ -115,31 +97,5 @@ LUA
 else
   echo "skipped - the pointer chunks in Lua (no lua installed)"
 fi
-
-# ------------------------------------------------------------- tray-window
-
-echo '{"address":"0xd4"}' > "$dir/active.json"
-echo '[{"address":"0xd4","pid":4242,"class":"discord","workspace":{"id":1,"name":"1"},"focusHistoryID":0,"tags":[]}]' > "$dir/clients.json"
-: > "$dir/busctl.txt"
-out=$("$repo/tray-window" discord discord)
-check "tray-window finds the app's window" "$(jq -c '{pid, window, focused}' <<<"$out")" '{"pid":4242,"window":"0xd4","focused":"0xd4"}'
-check "every busctl call has a deadline and \"--\" before app-chosen names (R1-M3, R1-L3)" \
-  "$(grep -c -v -e '--timeout=1 -- ' "$dir/busctl.txt")" "0"
-check "a bus name shaped like an option is never passed on" "$(grep -c 'evil' "$dir/busctl.txt")" "0"
-check "the app's D-Bus call failing: \"failed\", never a plain \"nothing\" (R2-M2)" "$(ID_FAILS=1 "$repo/tray-window" discord discord | jq -c .failed)" "true"
-check "no icon id: \"failed\"" "$("$repo/tray-window" "" "" | jq -c .failed)" "true"
-check "...and the answer for a found app has no failure flag" "$(jq -c .failed <<<"$out")" "null"
-check "two icons with the app's id: \"failed\", not a guess at which app it is" "$(DUP_ID=1 "$repo/tray-window" discord discord | jq -c '[.failed, .window]')" '[true,null]'
-check "Hyprland not answering: \"failed\"" "$(HYPR_HANGS=1 "$repo/tray-window" discord discord | jq -c '[.failed, .window]')" '[true,null]'
-
-# The icon's process 4242 started 5000, another app. ps answers from a
-# fixture so the process tree is the test's.
-printf '#!/bin/sh\nprintf "4242 1\\n5000 4242\\n"\n' > "$dir/bin/ps"; chmod +x "$dir/bin/ps"
-echo '{"address":"0xe5"}' > "$dir/active.json"
-echo '[{"address":"0xd4","pid":4242,"class":"discord","workspace":{"id":1,"name":"1"},"focusHistoryID":1,"tags":[]},{"address":"0xe5","pid":5000,"class":"other-app","workspace":{"id":1,"name":"1"},"focusHistoryID":0,"tags":[]}]' > "$dir/clients.json"
-out=$("$repo/tray-window" discord tray)
-check "the icon's own window first, though a child process's was focused later" "$(jq -c '{window, windows, focused}' <<<"$out")" '{"window":"0xd4","windows":["0xe5","0xd4"],"focused":"0xe5"}'
-echo '[{"address":"0xe5","pid":5000,"class":"steamwebhelper","workspace":{"id":1,"name":"1"},"focusHistoryID":0,"tags":[]}]' > "$dir/clients.json"
-check "...a child's window when the process has none of its own (Steam)" "$("$repo/tray-window" discord tray | jq -r .window)" "0xe5"
 
 exit $fail

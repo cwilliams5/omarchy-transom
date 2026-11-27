@@ -1,13 +1,13 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
-import Quickshell.Io
 import Quickshell.Services.SystemTray
 import qs.Commons
 import qs.Commons as Commons
 import "../Reorder.js" as Reorder
 import "../Settings.js" as Settings
 import "../TrayModel.js" as TrayModel
+import "../TasksModel.js" as TasksModel
 import "../IconSource.js" as IconSource
 import "../ui"
 
@@ -110,8 +110,8 @@ Item {
   // A left click. Each app decides what a click on its icon does; some do
   // something real (Discord toggles its window, Flameshot takes a
   // screenshot), others nothing at all (Chrome, Notion), and some icons are
-  // only a menu (Steam's AppIndicator). So the app goes first, and the tray
-  // steps in only if nothing happened, Windows-style:
+  // only a menu. So the app goes first, and the tray steps in only if
+  // nothing happened, Windows-style:
   //   1. the click goes to the app
   //   2. replaceLeftClickWaitMs later, if the app's windows or focus changed,
   //      the app handled it: done
@@ -119,11 +119,10 @@ Item {
   //      else start it from its launcher (a running single-instance app
   //      shows its window), else open its menu
   // replaceLeftClick: false, or the app in nativeClick, skips 2 and 3.
-  // ./tray-window gives the app's windows (by process, over D-Bus). The
-  // "before" view is fetched when the pointer reaches the icon, so the
-  // app's own click is never delayed: with no fresh view from the hover (or
-  // a click already being judged), the app gets its click and that's all
-  // (strict review R2-L6: clicks used to wait for a lookup, or be dropped).
+  // The app's windows are found through its launcher, in Hyprland's window
+  // list as the shell has it (appView), at the moment: nothing to run and
+  // nothing to wait for, so no answer can come late (strict review R4: a
+  // helper script used to find them by process, over D-Bus).
   function leftClick(item, anchor) {
     var icon = tray.iconOf(item)
     var name = tray.nameOf(item)
@@ -137,33 +136,28 @@ Item {
       item.activate()
       return
     }
-    var fresh = tray.hoverView && tray.hoverView.item === item && Date.now() - tray.hoverView.at < 5000
-    if (!fresh || clickLookup.running || clickTimer.running) {
-      console.log("transom: tray " + name + " -> its own click (no view to judge it by)")
+    // One click is judged at a time; another meanwhile goes to its app only.
+    if (clickTimer.running) {
+      console.log("transom: tray " + name + " -> its own click (another is being judged)")
       item.activate()
       return
     }
     tray.clickItem = item
     tray.clickAnchor = anchor
-    tray.clickBefore = tray.hoverView.view
-    tray.clickAndWait()
+    tray.clickBefore = tray.appView(item)
+    console.log("transom: tray " + name + " -> its own click first")
+    item.activate()
+    clickTimer.interval = tray.cfg.replaceLeftClickWaitMs
+    clickTimer.restart()
   }
 
   property var clickItem: null
   property Item clickAnchor: null
   property var clickBefore: null
 
-  function clickAndWait() {
-    if (!tray.clickItem) return
-    console.log("transom: tray " + tray.nameOf(tray.clickItem) + " -> its own click first")
-    tray.clickItem.activate()
-    clickTimer.interval = tray.cfg.replaceLeftClickWaitMs
-    clickTimer.restart()
-  }
-
   Timer {
     id: clickTimer
-    onTriggered: if (tray.clickItem) tray.lookUp(clickLookup, tray.clickItem, "after")
+    onTriggered: if (tray.clickItem) tray.stepIn(tray.appView(tray.clickItem))
   }
 
   // Step 3, once the app has had its chance.
@@ -182,72 +176,45 @@ Item {
     else if (plan === "menu") tray.openMenu(item, anchor)
   }
 
-  // The app's view (./tray-window) as the pointer reaches its icon.
-  property var hoverView: null
-
-  function hovering(item) {
-    if (!item || hoverLookup.running || TrayModel.clickIsNative(tray.iconOf(item), tray.cfg)) return
-    tray.lookUp(hoverLookup, item, "hover")
-  }
-
-  // ./tray-window under an overall deadline: 3 s, then killed. A click's
-  // lookup that answers later than staleMs is dropped rather than acted on
-  // (strict review R1-M3: one hung app made the step-in land a minute late).
-  readonly property int staleMs: 1500
-
-  function lookUp(process, item, phase) {
-    process.item = item
-    process.phase = phase
-    process.startedAt = Date.now()
-    process.command = ["timeout", "-k", "1", "3", tray.bar.pluginDir + "/tray-window", String(item.id || ""), tray.nameOf(item)]
-    process.running = true
-  }
-
-  function lookedUp(process, text) {
-    var view = null
-    try { view = JSON.parse(text) } catch (error) { view = null }
-    // A lookup that failed or timed out: never read as "nothing changed".
-    if (!view || typeof view !== "object" || Array.isArray(view)) view = { failed: true }
-    var late = Date.now() - process.startedAt > tray.staleMs
-    if (process.phase === "hover") {
-      tray.hoverView = view.failed ? null : { item: process.item, view: view, at: Date.now() }
-    } else if (process.phase === "after") {
-      if (late) {
-        console.log("transom: tray " + tray.nameOf(process.item) + " -> no answer in time; the app had its click")
-        tray.clickItem = null
-        return
-      }
-      tray.stepIn(view)
+  // The app's view right now (TrayModel.appView): its windows by the
+  // classes its launcher names, the one a click would bring forward, the
+  // focused one.
+  function appView(item) {
+    var names = TrayModel.iconNames(tray.iconOf(item))
+    var classes = TrayModel.appClasses(tray.entryForIcon(item), names)
+    // A loop, not map(): Quickshell's lists aren't JS arrays (rule 11).
+    var list = Hyprland.toplevels.values
+    var windows = []
+    for (var i = 0; i < list.length; i++) {
+      var toplevel = list[i]
+      var window = TasksModel.describe(toplevel)
+      var ipc = toplevel.lastIpcObject || {}
+      windows.push({
+        address: window.address,
+        appId: toplevel.wayland && toplevel.wayland.appId ? String(toplevel.wayland.appId) : String(ipc.class || ipc.initialClass || ""),
+        focusHistoryID: ipc.focusHistoryID,
+        workspaceName: window.workspaceName,
+        minimizedFrom: TasksModel.minimizedFrom(window.tags),
+        mapped: window.mapped,
+        hidden: window.hidden
+      })
     }
+    var active = Hyprland.activeToplevel ? TasksModel.normalizeAddress(Hyprland.activeToplevel.address) : ""
+    return TrayModel.appView(classes, windows, active)
   }
 
-  component Lookup: Process {
-    id: lookup
-    property var item: null
-    property string phase: ""
-    property double startedAt: 0
-    stdout: StdioCollector {
-      onStreamFinished: tray.lookedUp(lookup, text)
-    }
-  }
+  // Read at load, so the desktop entries are scanned before the first click.
+  readonly property var desktopEntries: DesktopEntries.applications.values
 
-  Lookup { id: hoverLookup }
-  Lookup { id: clickLookup }
+  // The app's launcher (TrayModel.findEntry): an entry whose id, window
+  // class, display name or the last part of its id is a name the icon goes
+  // by ("Google Chrome" finds google-chrome, "Claude" com.anthropic.Claude).
+  function entryForIcon(item) {
+    return TrayModel.findEntry(TrayModel.iconNames(tray.iconOf(item)), tray.desktopEntries)
+  }
 
   readonly property var monitor: panel ? Hyprland.monitorFor(panel.screen) : null
   readonly property int workspaceId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
-
-  // The app's launcher, by the names the icon carries ("notion" finds
-  // Notion's through its StartupWMClass).
-  function entryForIcon(item) {
-    var names = [tray.nameOf(item), String(item.tooltipTitle || ""), String(item.title || ""), String(item.id || "")]
-    for (var i = 0; i < names.length; i++) {
-      if (!names[i]) continue
-      var entry = DesktopEntries.heuristicLookup(names[i])
-      if (entry && !entry.noDisplay) return entry
-    }
-    return null
-  }
 
   // The icon as TrayModel sees it.
   function iconOf(item) {
@@ -616,7 +583,6 @@ Item {
       cursorShape: Qt.PointingHandCursor
       onContainsMouseChanged: {
         if (tray.cfg.tooltip) tooltip.hovered(button, containsMouse)
-        if (containsMouse) tray.hovering(button.trayItem)
       }
 
       onPressed: function(event) {
