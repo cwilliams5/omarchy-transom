@@ -364,15 +364,13 @@ Item {
   // bar; without it this says so and changes nothing.
   function showTaskbar() {
     if (root.settings.visible !== false) return "shown"
-    if (root.settingsError !== "") {
-      // Showing is the way back, so it works while saving is paused, in
-      // memory only (R2-L3).
-      var next = JSON.parse(JSON.stringify(root.layout))
-      if (next.bar) delete next.bar.visible
-      root.layout = next
-      return "shown, but not saved: " + root.configPath + " has a problem"
-    }
-    return root.updateWidget("bar", { visible: undefined }) ? "shown" : "not shown: " + root.settingsProblem
+    if (root.updateWidget("bar", { visible: undefined })) return "shown"
+    // Showing is the way back, so it works while the file can't be saved
+    // over, in memory only (R2-L3).
+    var next = JSON.parse(JSON.stringify(root.layout))
+    if (next.bar) delete next.bar.visible
+    root.layout = next
+    return "shown, but not saved: " + root.configPath + " has a problem"
   }
   function hideTaskbar() {
     if (!root.widgetOnBar) return "not hidden: put Transom's widget on the top bar first (the bar menu's \"Top-bar icon\" does it; its \"Show the taskbar\" switch brings the taskbar back)"
@@ -429,17 +427,16 @@ Item {
     for (var i = 0; i < problems.length; i++) console.warn("transom: bar setting ignored: " + problems[i])
   }
 
-  // What's wrong with the user's file, or "" (Settings.readLayout). While
-  // it's set, nothing is saved: a click would otherwise replace a file the
-  // bar couldn't fully read (strict review R1-H4). The bar shows what it
-  // could read, or the last good settings, or the defaults.
+  // What's wrong with the user's file, or "" (Settings.readLayout, or a file
+  // that's there but can't be read), for the menus and the notification.
+  // Saving doesn't go by it: saveChange reads the file itself (rule 19).
+  // The bar shows what it could read, or the last good settings, or the
+  // defaults.
   property string settingsError: ""
   // The last save failed (an unwritable file or folder): the bar went back
   // to what's on disk, and says so until a save works (R1-L6, R2-L1).
   property string saveError: ""
   readonly property string settingsProblem: settingsError !== "" ? settingsError : saveError
-  // The text on disk as last read or saved, to go back to after a failed save.
-  property string diskText: ""
   // A good file has been read this session. Until then a broken one runs on
   // the defaults minus anything that closes or launches (R2-L4).
   property bool readGood: false
@@ -471,11 +468,11 @@ Item {
     }
   }
 
+  // The watcher's read of the file, for the bar to draw.
   function applyUserText(text) {
     if (text === root.layoutText && root.settingsError === "") return
     var read = Settings.readLayout(text, root.sections)
     root.layoutText = text
-    root.diskText = text
     if (read.problems.length > 0) {
       root.settingsError = read.problems.join("; ")
       if (read.layout) root.layout = read.layout
@@ -487,21 +484,57 @@ Item {
     root.layout = read.layout
   }
 
-  // Reads the file again right before a change is saved, so a change the
-  // watcher missed is never saved over (R2-M1): once a symlinked
-  // transom.json is replaced or re-pointed, the watching FileView keeps
-  // reading the old target, even on reload. diskCheck opens the path afresh
-  // (reload() on a FileView of its own, read synchronously), and anything
-  // new is applied before the change goes on top of it.
-  function refreshFromDisk() {
-    diskCheck.path = root.configPath
-    diskCheck.reload()
-    var text = diskCheck.text()
-    if (text !== "" && text !== root.diskText) {
-      console.log("transom: " + root.configPath + " changed on disk unseen; read it again before saving")
-      root.applyUserText(text)
+  // Every change to the settings file goes through saveChange: the file
+  // read afresh, right then, plus the one change. A file that isn't there
+  // starts from the defaults; one that's there but can't be read, or doesn't
+  // fully parse, is never written (rule 19). So the rule holds in one place,
+  // decided at the moment of saving, and memory (layout) only mirrors the
+  // file for the bar to draw: it's never what a save is built on. (Before,
+  // a save wrote memory out, and three review rounds each found a path that
+  // left memory out of step with the file: R1-H4, R2-M1, R3-5.)
+  //
+  // edit(layout) gets a copy of the file's layout and returns the next one,
+  // or null to change nothing. Returns whether it was saved.
+  function saveChange(edit) {
+    var disk = root.readNow()
+    if (disk.problem !== "") {
+      root.settingsError = disk.problem
+      console.warn("transom: not saved: " + root.configPath + ": " + disk.problem)
+      return false
+    }
+    // The watcher missed a change (once a symlinked transom.json is replaced
+    // or re-pointed, it keeps reading the old target, R2-M1): point it at
+    // the path afresh, before writing, so the write and later edits land on
+    // the file that's there now.
+    if (disk.exists && disk.text !== root.layoutText) {
+      console.log("transom: " + root.configPath + " changed on disk unseen; the change goes on top of it")
       root.reattachUserFile()
     }
+    var next = edit(JSON.parse(JSON.stringify(disk.exists ? disk.layout : root.defaultLayout)))
+    if (!next) return false
+    var text = JSON.stringify(next, null, 2) + "\n"
+    root.settingsError = ""
+    root.readGood = true
+    root.layoutText = text
+    root.userConfigExists = true
+    root.layout = next
+    userFile.setText(text)
+    return true
+  }
+
+  // The file as it is right now: { exists, text, layout, problem }. Read
+  // through a FileView of its own, pointed at the path afresh and read
+  // synchronously; it says at once whether the file was missing or
+  // couldn't be read.
+  function readNow() {
+    diskCheck.path = root.configPath
+    diskCheck.status = ""
+    diskCheck.reload()
+    var text = diskCheck.text()
+    if (diskCheck.status === "missing") return { exists: false, text: "", layout: null, problem: "" }
+    if (diskCheck.status !== "loaded") return { exists: true, text: "", layout: null, problem: "it couldn't be read (" + diskCheck.failure + ")" }
+    var read = Settings.readLayout(text, root.sections)
+    return { exists: true, text: text, layout: read.layout, problem: read.problems.join("; ") }
   }
 
   // Points the watching FileView at the path afresh, after a change it
@@ -516,12 +549,20 @@ Item {
     root.reattaching = false
   }
 
-  // blockAllReads: text() waits for the read, so the check is done before
-  // the save (blockLoading alone doesn't make reload() wait).
+  // blockAllReads: text() waits for the read, and loaded or loadFailed has
+  // come by the time it returns (blockLoading alone doesn't make reload()
+  // wait).
   FileView {
     id: diskCheck
     blockAllReads: true
     printErrors: false
+    property string status: ""
+    property string failure: ""
+    onLoaded: status = "loaded"
+    onLoadFailed: function(error) {
+      status = error === FileViewError.FileNotFound ? "missing" : "failed"
+      failure = FileViewError.toString(error)
+    }
   }
 
   FileView {
@@ -549,54 +590,31 @@ Item {
     }
     onLoadFailed: function(error) {
       if (root.reattaching) return
+      root.layoutText = ""
       // Only a file that isn't there means "no settings yet". One that is
       // there but can't be read (permissions, not a file) is a problem like
-      // invalid JSON: nothing is saved over it (rule 19), and until it's
-      // readable the bar runs on what it had, or the safe defaults.
-      if (error !== FileViewError.FileNotFound) {
-        root.userConfigExists = true
-        // Forgotten, so the next click's re-read (refreshFromDisk) applies
-        // the file once it's readable again, even unchanged.
-        root.layoutText = ""
-        root.diskText = ""
-        root.settingsError = "it couldn't be read (" + FileViewError.toString(error) + ")"
-        if (!root.readGood) root.layout = Settings.safeLayout(root.defaultLayout, root.sections)
+      // invalid JSON: shown, and until it's readable the bar runs on what it
+      // had, or the safe defaults (saveChange won't write over it).
+      if (error === FileViewError.FileNotFound) {
+        root.userConfigExists = false
+        root.settingsError = ""
+        root.layout = root.defaultLayout
         return
       }
-      root.userConfigExists = false
-      root.layoutText = ""
-      root.diskText = ""
-      root.settingsError = ""
-      root.layout = root.defaultLayout
+      root.userConfigExists = true
+      root.settingsError = "it couldn't be read (" + FileViewError.toString(error) + ")"
+      if (!root.readGood) root.layout = Settings.safeLayout(root.defaultLayout, root.sections)
     }
     onFileChanged: reload()
-    onSaved: {
-      root.diskText = root.layoutText
-      root.saveError = ""
-    }
+    onSaved: root.saveError = ""
     onSaveFailed: function(error) {
       // Back to what's on disk (memory had already moved on), then say so.
-      var disk = root.diskText
+      var disk = root.readNow()
       root.layoutText = ""
-      if (disk !== "") root.applyUserText(disk)
-      else root.layout = root.defaultLayout
+      if (disk.exists && disk.text !== "") root.applyUserText(disk.text)
+      else if (!disk.exists) root.layout = root.defaultLayout
       root.saveError = "it couldn't be saved (is it, or its folder, read-only?)"
     }
-  }
-
-  // Writes the whole layout to the user's file and applies it. Refused
-  // while the file has a problem (settingsError): returns false.
-  function saveLayout(next) {
-    if (root.settingsError !== "") {
-      console.warn("transom: not saved: " + root.configPath + ": " + root.settingsError)
-      return false
-    }
-    var text = JSON.stringify(next, null, 2) + "\n"
-    root.layoutText = text
-    root.userConfigExists = true
-    root.layout = next
-    userFile.setText(text)
-    return true
   }
 
   // The first entry for a widget id, or null.
@@ -613,36 +631,36 @@ Item {
     return !!entry && entry.enabled !== false
   }
 
-  // Merges changes into a widget's entry and saves. A change to undefined
-  // removes that key. A widget missing from the file is added to its home
-  // section.
+  // Merges changes into a widget's entry in the file and saves
+  // (saveChange). A change to undefined removes that key. A widget missing
+  // from the file is added to its home section.
   function updateWidget(id, changes) {
     if (typeof id !== "string" || id === "") return false
-    root.refreshFromDisk()
-    var next = JSON.parse(JSON.stringify(root.layout))
-    var entry = null
-    // "bar" is the bar-wide options object, not a widget.
-    if (id === "bar") {
-      if (!next.bar) next.bar = {}
-      entry = next.bar
-    }
-    for (var s = 0; s < root.sections.length && !entry; s++) {
-      var list = next[root.sections[s]]
-      for (var i = 0; i < list.length; i++) if (list[i].id === id) { entry = list[i]; break }
-    }
-    if (!entry) {
-      entry = { id: id }
-      // Show desktop stays at the very end, as on Windows.
-      var section = next[Object.prototype.hasOwnProperty.call(root.homeSection, id) ? root.homeSection[id] : "right"]
-      var last = section.length > 0 && section[section.length - 1].id === "showdesktop" && id !== "showdesktop"
-      section.splice(last ? section.length - 1 : section.length, 0, entry)
-    }
-    for (var key in changes) {
-      if (changes[key] === undefined) delete entry[key]
-      else entry[key] = changes[key]
-    }
     console.log("transom: setting " + id + " " + JSON.stringify(changes))
-    return root.saveLayout(next)
+    return root.saveChange(function(next) {
+      var entry = null
+      // "bar" is the bar-wide options object, not a widget.
+      if (id === "bar") {
+        if (!next.bar) next.bar = {}
+        entry = next.bar
+      }
+      for (var s = 0; s < root.sections.length && !entry; s++) {
+        var list = next[root.sections[s]]
+        for (var i = 0; i < list.length; i++) if (list[i].id === id) { entry = list[i]; break }
+      }
+      if (!entry) {
+        entry = { id: id }
+        // Show desktop stays at the very end, as on Windows.
+        var section = next[Object.prototype.hasOwnProperty.call(root.homeSection, id) ? root.homeSection[id] : "right"]
+        var last = section.length > 0 && section[section.length - 1].id === "showdesktop" && id !== "showdesktop"
+        section.splice(last ? section.length - 1 : section.length, 0, entry)
+      }
+      for (var key in changes) {
+        if (changes[key] === undefined) delete entry[key]
+        else entry[key] = changes[key]
+      }
+      return next
+    })
   }
 
   // Omarchy's own widgets (the start button, network, battery...) are
@@ -656,11 +674,8 @@ Item {
   // Moves a widget into section, before the widget beforeId (or to the
   // end, before show desktop), keeping its settings. From a drag.
   function moveWidget(id, section, beforeId) {
-    root.refreshFromDisk()
-    var next = Reorder.moveEntry(root.layout, id, section, beforeId)
-    if (!next) return
-    console.log("transom: moved " + id + " to " + section + (beforeId ? " before " + beforeId : ""))
-    root.saveLayout(next)
+    console.log("transom: move " + id + " to " + section + (beforeId ? " before " + beforeId : ""))
+    root.saveChange(function(layout) { return Reorder.moveEntry(layout, id, section, beforeId) })
   }
 
   function setWidgetEnabled(id, on) {
@@ -703,7 +718,7 @@ Item {
 
   // Opens the user's settings file in the editor, creating it first.
   function openSettingsFile() {
-    if (!root.userConfigExists) root.saveLayout(root.layout)
+    if (!root.readNow().exists) root.saveChange(function(layout) { return layout })
     Util.execDetached("omarchy launch config editor " + Util.shellQuote(root.configPath))
   }
 

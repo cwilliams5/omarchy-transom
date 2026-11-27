@@ -3,6 +3,37 @@
 What's left to build and fix. Read `CLAUDE.md` first; update this list in
 the same commit as the work.
 
+## 0.2.1 (in progress, branch review-r4)
+
+Main stays at 0.2.0 (`0c6072e`) until the marketplace has verified it
+(omacom/omarchy-plugin-marketplace#15885): any commit on main shows the
+listing as "Update unverified". A fix the marketplace reviewer asks for
+goes on main alone; this branch then moves on top of it.
+
+### R4. Redesigns, then the fourth strict review
+
+The strict-review skill's rule: an area with findings three rounds running
+gets a redesign, not another patch. Two areas qualified after R3.
+
+- [x] **Settings file: decided at the moment of saving** (Cody, 2026-11-25).
+  R1-H4, R2-M1 and R3-5 were each a path that left memory out of step with
+  the file, and the next click wrote memory out. Now every change goes
+  through `saveChange`: the file read afresh (missing, unreadable or
+  broken, said at once by a FileView of its own), plus the one change;
+  memory only mirrors the file. `refreshFromDisk`, `saveLayout`'s
+  flag-gate and `diskText` are gone. Tested: every R1/R2/R3 settings check
+  still passes; new checks for a broken file the watcher never saw and for
+  no file at all; the unreadable-file check now uses a write-only file
+  (with a locked one, a wrong save failed harmlessly and proved nothing).
+  Two new mutations, four repointed. Behaviour is the same as before for
+  every case we know; what changed is that the rule no longer depends on
+  other paths setting a flag.
+- [ ] **Tray left click: identify the app by its launcher?** Measure first:
+  the process route (`tray-window`) against the launcher route (icon name →
+  desktop entry → window class) on real tray icons; redesign only if the
+  launcher route matches at least as well (Cody, 2026-11-25).
+- [ ] **R4 strict review** of everything since R2, on the code we keep.
+
 ## 0.2.0 (released 2026-11-24)
 
 The optional top-bar widget, window icon styles, three review rounds and

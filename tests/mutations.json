@@ -156,9 +156,9 @@
   {
     "name": "save-over-broken-file",
     "file": "Service.qml",
-    "find": "    if (root.settingsError !== \"\") {\n      console.warn(\"transom: not saved: \"",
-    "replace": "    if (false) {\n      console.warn(\"transom: not saved: \"",
-    "why": "R1-H4: a click overwrites a broken file"
+    "find": "    if (disk.problem !== \"\") {\n      root.settingsError = disk.problem",
+    "replace": "    if (false) {\n      root.settingsError = disk.problem",
+    "why": "R1-H4: a click overwrites a broken file (the save's own read no longer refuses)"
   },
   {
     "name": "non-list-section-silent",
@@ -324,9 +324,9 @@
   {
     "name": "r2-no-reread-before-save",
     "file": "Service.qml",
-    "find": "    if (typeof id !== \"string\" || id === \"\") return false\n    root.refreshFromDisk()\n",
-    "replace": "    if (typeof id !== \"string\" || id === \"\") return false\n",
-    "why": "R2-M1: a click saves over a change the watcher missed"
+    "find": "    var next = edit(JSON.parse(JSON.stringify(disk.exists ? disk.layout : root.defaultLayout)))",
+    "replace": "    var next = edit(JSON.parse(JSON.stringify(root.layout)))",
+    "why": "R2-M1: a save built on memory, not the file, overwrites a change the watcher missed"
   },
   {
     "name": "r2-notify-without-settle",
@@ -345,8 +345,8 @@
   {
     "name": "r2-show-refused-while-paused",
     "file": "Service.qml",
-    "find": "    if (root.settingsError !== \"\") {\n      // Showing is the way back",
-    "replace": "    if (false) {\n      // Showing is the way back",
+    "find": "    // Showing is the way back, so it works while the file can't be saved\n    // over, in memory only (R2-L3).\n    var next = JSON.parse(JSON.stringify(root.layout))\n    if (next.bar) delete next.bar.visible\n    root.layout = next\n",
+    "replace": "",
     "why": "R2-L3: no way back while the file is broken"
   },
   {
@@ -590,9 +590,9 @@
   {
     "name": "r3-unreadable-is-no-file",
     "file": "Service.qml",
-    "find": "      if (error !== FileViewError.FileNotFound) {",
-    "replace": "      if (false) {",
-    "why": "R3-5: the next click writes the defaults over an unreadable settings file"
+    "find": "      if (error === FileViewError.FileNotFound) {\n        root.userConfigExists = false",
+    "replace": "      if (true) {\n        root.userConfigExists = false",
+    "why": "R3-5: an unreadable settings file shows no problem"
   },
   {
     "name": "r3-menu-icon-paths",
@@ -621,5 +621,19 @@
     "find": "if (( ${#found[@]} != 1 )); then",
     "replace": "if (( ${#found[@]} == 0 )); then",
     "why": "R3-10: two icons with one id: a guess that can bring another app forward"
+  },
+  {
+    "name": "r4-unreadable-read-as-missing",
+    "file": "Service.qml",
+    "find": "      status = error === FileViewError.FileNotFound ? \"missing\" : \"failed\"",
+    "replace": "      status = \"missing\"",
+    "why": "R4: the save takes an unreadable (write-only) file for a missing one and writes the defaults over it"
+  },
+  {
+    "name": "r4-missing-file-refused",
+    "file": "Service.qml",
+    "find": "    if (diskCheck.status === \"missing\") return { exists: false, text: \"\", layout: null, problem: \"\" }",
+    "replace": "    if (diskCheck.status === \"missing\") return { exists: false, text: \"\", layout: null, problem: \"missing\" }",
+    "why": "R4: with no settings file yet, no change can ever be saved"
   }
 ]

@@ -285,19 +285,23 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     (window addresses, workspace ids). The marketplace reviewer blocks
     untrusted text reaching Hyprland's Lua. `Service.target()` accepts only
     `0x` + hex. Quote shell arguments with `Util.shellQuote`.
-19. **Never save over a settings file Transom couldn't fully read.**
-    `Settings.readLayout` reports invalid JSON, a section that isn't a
-    list, entries without an id, and the FileView a file that's there but
-    can't be read (only "file not found" means no settings yet, R3); while
-    any is open (`settingsError`)
-    `saveLayout` refuses, the bar menu and the dropdown say so, and one
+19. **Never save over a settings file Transom couldn't fully read.** Every
+    change goes through `Service.saveChange`: the file read afresh, right
+    then (`readNow`, a FileView of its own read synchronously), plus the one
+    change. A missing file starts from the defaults; one that's there but
+    can't be read, or that `Settings.readLayout` finds a problem in (invalid
+    JSON, a section that isn't a list, entries without an id), is never
+    written. Memory (`layout`) only mirrors the file for the bar to draw and
+    is never what a save is built on, so the rule doesn't depend on the
+    watcher having seen every change (a replaced symlink, R2-M1) or on any
+    flag being set by another path (R3-5 was such a path). Redesigned this
+    way in R4, after three rounds each found a path that left memory out of
+    step with the file. The watcher's reads and the save's own read set
+    `settingsError`: the bar menu and the dropdown say so, and one
     notification is sent (once the problem has lasted half a second, so an
     editor's in-place save doesn't trigger it; again after one clears).
-    Keys Transom doesn't know are kept. Before every save the file is read
-    again through a FileView of its own (`refreshFromDisk`), so a change the
-    watcher missed (a replaced symlink) is never saved over (R2-M1). A failed
-    save rolls memory back to what's on disk and says so until a save works
-    (`saveError`). Showing the taskbar works while saving is paused, in
+    Keys Transom doesn't know are kept. A failed write puts the display back
+    to what's on disk and says so until a save works (`saveError`). Showing the taskbar works while saving is paused, in
     memory, since it's the way back (R2-L3). A file broken at start-up runs
     on the defaults minus anything that closes or launches
     (`Settings.safeLayout`, R2-L4). Why: a typo made the next click replace
@@ -337,9 +341,9 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
   reports anything it can't use; while it has a problem nothing is saved
   (rule 19). `Settings.parse` checks each entry against its widget's spec;
   bad values fall back to defaults and are logged. Menus save through
-  `updateWidget` → `saveLayout`, which writes the whole file; `layoutText`
-  stops our own write coming back through the file watcher as a second
-  rebuild.
+  `updateWidget` (or `moveWidget`) → `saveChange`, which reads the file
+  afresh and writes it whole with the change; `layoutText` stops our own
+  write coming back through the file watcher as a second rebuild.
 - **Widgets** are loaded by `WidgetSlot` (BarWindow.qml) from the `widgets`
   map in Service.qml, or `widgets/OmarchyWidget.qml` for an Omarchy widget
   id. A widget can declare `bar`, `panel`, `settings`, `screenCenterX`, and

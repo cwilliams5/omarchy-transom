@@ -382,8 +382,9 @@ check "...everything it started stopped too" "$(pgrep -f '^sleep 5[.]4321$' | wc
 
 # A settings file that's there but can't be read is a problem, not "no
 # file yet": nothing is saved over it, and it's read again once it can be.
+# Write-only (200), so a save that took it for missing could write over it.
 printf '{ "bar": { "locked": true }, "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$home/.config/omarchy/transom.json"; sleep 0.6
-cp "$home/.config/omarchy/transom.json" "$dir/unreadable.json"; chmod 000 "$dir/unreadable.json"
+cp "$home/.config/omarchy/transom.json" "$dir/unreadable.json"; chmod 200 "$dir/unreadable.json"
 mv "$dir/unreadable.json" "$home/.config/omarchy/transom.json"; sleep 0.6
 check "an unreadable settings file is a problem" "$(st '.problem | test("couldn.t be read")')" "true"
 wt cursor autohide >/dev/null; wt activate >/dev/null; sleep 0.5
@@ -391,6 +392,18 @@ chmod 644 "$home/.config/omarchy/transom.json"
 check "...and a click saves nothing over it" "$(file .bar)" '{"locked":true}'
 wt cursor autohide >/dev/null; wt activate >/dev/null; sleep 0.5
 check "readable again: the next click reads it and saves on top" "$(st .problem),$(file '[.bar.locked, .bar.autohide]')" ',[true,true]'
+
+# The save path decides from its own read of the file, at the moment of
+# saving: a broken file the watcher never saw (a symlink replaced by one)
+# is still never written over, and with no file at all a change starts from
+# the defaults.
+cp "$cfgfile" "$dir/target2.json"; rm "$cfgfile"; ln -s "$dir/target2.json" "$cfgfile"; sleep 0.6
+rm "$cfgfile"; printf '{ "bar": { "locked": tr' > "$cfgfile"; sleep 0.6
+said=$(qs ipc -p "$dir/cfg" call transom set bar '{"locked": false}' | cut -c1-9); sleep 0.4
+check "a broken file the watcher never saw: a change writes nothing, and says why" "$said,$(cat "$cfgfile"),$(st '.problem | test("JSON")')" 'not saved,{ "bar": { "locked": tr,true'
+rm "$cfgfile"; sleep 0.6
+qs ipc -p "$dir/cfg" call transom set bar '{"autohide": true}' >/dev/null; sleep 0.4
+check "no file at all: a change creates it from the defaults, with the change" "$(st .problem),$(file '[.bar.autohide, .bar.locked, (.center | map(.id) | join(",")), (.right | map(.id) | join(","))]')" ',[true,false,"tasks","tray,showdesktop"]'
 
 errors=$(grep -aE 'ReferenceError|TypeError|is not defined|Cannot assign|unavailable|Failed to load|Unable to assign' "$dir/log.txt" | grep -v qmlscanner || true)
 check "no QML errors" "$errors" ""
