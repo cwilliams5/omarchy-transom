@@ -518,8 +518,10 @@ Item {
     root.layoutText = text
     root.userConfigExists = true
     root.layout = next
+    // The write blocks, so saved or saveFailed has run by now: say whether
+    // it landed (a caller like "Show the taskbar" acts on the answer).
     userFile.setText(text)
-    return true
+    return root.saveError === ""
   }
 
   // The file as it is right now: { exists, text, layout, problem }. Read
@@ -537,16 +539,14 @@ Item {
     return { exists: true, text: text, layout: read.layout, problem: read.problems.join("; ") }
   }
 
-  // Points the watching FileView at the path afresh, after a change it
-  // missed (it was watching a replaced symlink's old target), so it sees
-  // later edits again. Its load while re-attaching changes nothing: the
-  // text is what Transom already has.
-  property bool reattaching: false
+  // Points the watching FileView at the path afresh: after a change it
+  // missed (its watch stays on a replaced symlink's old target), so it sees
+  // later edits again, and after a failed write, so it forgets the text that
+  // failed. Its load comes a moment later and changes nothing when the text
+  // is what Transom already has.
   function reattachUserFile() {
-    root.reattaching = true
     userFile.path = ""
     userFile.path = Qt.binding(function() { return root.configPath })
-    root.reattaching = false
   }
 
   // blockAllReads: text() waits for the read, and loaded or loadFailed has
@@ -594,7 +594,6 @@ Item {
       root.applyUserText(text())
     }
     onLoadFailed: function(error) {
-      if (root.reattaching) return
       root.layoutText = ""
       // Only a file that isn't there means "no settings yet". One that is
       // there but can't be read (permissions, not a file) is a problem like
@@ -614,11 +613,15 @@ Item {
     onSaved: root.saveError = ""
     onSaveFailed: function(error) {
       // Back to what's on disk (memory had already moved on), then say so.
+      root.saveError = "it couldn't be saved (is it, or its folder, read-only?)"
       var disk = root.readNow()
       root.layoutText = ""
       if (disk.exists && disk.text !== "") root.applyUserText(disk.text)
       else if (!disk.exists) root.layout = root.defaultLayout
-      root.saveError = "it couldn't be saved (is it, or its folder, read-only?)"
+      // Quickshell keeps the text that failed as the file's own, and skips
+      // a write of the same text without a word, so the same change tried
+      // again would never land: re-attaching makes it read the file again.
+      Qt.callLater(root.reattachUserFile)
     }
   }
 

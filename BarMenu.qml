@@ -21,6 +21,7 @@ AnchoredPopup {
   property var panel: null
   // "main", or "omarchy" for the page listing Omarchy's widgets.
   property string page: "main"
+  onPageChanged: card.toTop()
 
   function show(anchorItem) {
     if (menu.bar) menu.bar.claimPopup(menu)
@@ -68,6 +69,7 @@ AnchoredPopup {
   }
 
   MenuCard {
+    id: card
     // Wide enough for its longest row, "Click the active window to
     // minimize", indented (at 270 it was cut off).
     contentWidth: Style.space(310)

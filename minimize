@@ -58,7 +58,7 @@ move="hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, wi
 # Minimizing the focused window: focus would otherwise stay with it, and the
 # next window opened would join it on the hidden workspace. Any other window
 # (from a taskbar menu, or show desktop's chain): leave the screen where it
-# is (strict review R1-M6).
+# is.
 focus=""
 [[ $ADDRESS == "$ACTIVE" ]] && focus="hl.dsp.focus({ workspace = \"$WORKSPACE\" })"
 

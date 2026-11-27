@@ -4,7 +4,9 @@
 // A mutant the suite survives is behaviour no test really covers.
 //
 //   node tests/mutate.js            node and script tests (about a second each)
-//   node tests/mutate.js --all      also the widget test (tests/widget.test.sh, ~20 s each)
+//   node tests/mutate.js --all      also the widget test (tests/widget.test.sh, ~60 s each)
+//   node tests/mutate.js --confirm  run each kill's suite again: a check that
+//                                   doesn't fail twice is FLAKY, not a kill
 //   node tests/mutate.js <name>...  only these mutants
 //
 // It copies only files git knows about (`git add` new test files first),
@@ -20,6 +22,7 @@ const { execFileSync, spawnSync } = require("child_process")
 const repo = path.resolve(__dirname, "..")
 const args = process.argv.slice(2)
 const all = args.includes("--all")
+const confirm = args.includes("--confirm")
 const only = args.filter((arg) => !arg.startsWith("--"))
 const mutants = JSON.parse(fs.readFileSync(path.join(__dirname, "mutations.json"), "utf8"))
   .filter((mutant) => only.length === 0 || only.includes(mutant.name))
@@ -102,9 +105,20 @@ for (const mutant of mutants) {
     if (result.passed) {
       survivors++
       console.log("SURVIVED " + mutant.name + " (" + mutant.why + ")")
-    } else {
-      console.log("killed   " + mutant.name + "  <- " + result.failures[0] + (result.failures.length > 1 ? " (+" + (result.failures.length - 1) + ")" : ""))
+      continue
     }
+    if (confirm) {
+      const again = runSuite(dir)
+      if (!result.failures.some(function(name) { return again.failures.indexOf(name) >= 0 })) {
+        survivors++
+        console.log("FLAKY   " + mutant.name + ": " + result.failures[0] + " failed once, not again")
+        continue
+      }
+    }
+    // A mutant whose failures include QML errors may only have stopped the
+    // file loading, which proves little about the behaviour: worth a look.
+    const loadOnly = result.failures.indexOf("no QML errors") >= 0 ? "  [QML errors: check it loads]" : ""
+    console.log("killed   " + mutant.name + "  <- " + result.failures[0] + (result.failures.length > 1 ? " (+" + (result.failures.length - 1) + ")" : "") + loadOnly)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }

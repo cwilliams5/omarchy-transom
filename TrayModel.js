@@ -17,7 +17,7 @@ var SETTINGS = {
   tooltip: { default: true },                    // the app's name on hover
   tooltipDelay: { default: 600, min: 0, max: 5000 },
   iconSize: { default: 16, min: 8, max: 32 },   // px; Omarchy's widgets and tray use 12
-  replaceLeftClick: { default: true },           // step in when an app ignores a left click
+  replaceLeftClick: { default: true, safe: false }, // step in when an app ignores a left click
   replaceLeftClickWaitMs: { default: 300, min: 0, max: 5000 }, // how long the app gets first
   nativeClick: { default: [] },                  // names whose left click is only ever the app's
   restoreTo: { default: "origin", choices: ["origin", "current"] } // a minimized window comes back where it was, or here
@@ -238,9 +238,13 @@ function matchEntry(names, entries) {
 }
 
 // A launcher that opens a site as an app: its windows get a Chromium
-// web-app class, or it runs Omarchy's web-app launcher.
+// web-app class (an Omarchy web app's chrome-<site>__…, or crx_<id> for one
+// Chrome installed), or it runs Omarchy's web-app launcher or one of its
+// handlers (HEY, Zoom), or Chromium with --app= or --app-id=.
 function isWebAppEntry(entry) {
-  return WEB_APP.test(String(entry.startupClass || "")) || /(^|\/)omarchy-launch-webapp\b|--app=/.test(String(entry.execString || ""))
+  var startupClass = String(entry.startupClass || "")
+  return WEB_APP.test(startupClass) || /^crx_/i.test(startupClass)
+    || /(^|\/)omarchy-(launch-webapp|webapp-handler-)|--app(-id)?=/.test(String(entry.execString || ""))
 }
 
 // The window classes (app ids) that are the icon's app, lower-cased: the
@@ -260,13 +264,14 @@ function appClasses(entry, names) {
   return out
 }
 
-// A Chromium web app's window: its own app with its own taskbar button,
-// though Chrome and its web apps share a class prefix and a process.
+// A Chromium web app's window class (chrome-discord.com__…-Default).
+// Chrome's own icon never finds those windows anyway: its launcher names the
+// class google-chrome, and classes match exactly.
 var WEB_APP = /^(chrome|chromium|brave|msedge|vivaldi)-.*__/i
 
 // The app's view for the step-in, from the windows Hyprland has: those of
-// its classes (on a regular workspace, or minimized), the one a click
-// should bring forward (the most recently used), whether that one is
+// its classes, exactly (on a regular workspace, or minimized), the one a
+// click should bring forward (the most recently used), whether that one is
 // minimized and from where, and which of them has focus.
 // windows: [{ address, appId, focusHistoryID, workspaceName, minimizedFrom,
 // mapped, hidden }]; active: the focused window's address.
@@ -275,8 +280,7 @@ function appView(classes, windows, active) {
     if (!window || !window.address || window.mapped === false || window.hidden === true) return false
     var workspace = String(window.workspaceName || "")
     if (workspace.indexOf("special:") === 0 && workspace !== "special:minimized") return false
-    var appId = String(window.appId || "")
-    return !WEB_APP.test(appId) && (classes || []).indexOf(appId.toLowerCase()) >= 0
+    return (classes || []).indexOf(String(window.appId || "").toLowerCase()) >= 0
   })
   mine.sort(function(a, b) { return (Number(a.focusHistoryID) || 0) - (Number(b.focusHistoryID) || 0) })
   var first = mine[0] || null

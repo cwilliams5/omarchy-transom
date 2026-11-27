@@ -317,7 +317,7 @@
   {
     "name": "r2-show-refused-while-paused",
     "file": "Service.qml",
-    "find": "    // Showing is the way back, so it works while the file can't be saved\n    // over, in memory only (R2-L3).\n    var next = JSON.parse(JSON.stringify(root.layout))\n    if (next.bar) delete next.bar.visible\n    root.layout = next\n",
+    "find": "    // Showing is the way back, so it works while the file can't be saved\n    // over, in memory only.\n    var next = JSON.parse(JSON.stringify(root.layout))\n    if (next.bar) delete next.bar.visible\n    root.layout = next\n",
     "replace": "",
     "why": "R2-L3: no way back while the file is broken"
   },
@@ -588,13 +588,6 @@
     "why": "R4: an entry hidden from menus stands in for the app"
   },
   {
-    "name": "r4-tray-web-apps-count",
-    "file": "TrayModel.js",
-    "find": "    return !WEB_APP.test(appId) && (classes || []).indexOf(appId.toLowerCase()) >= 0",
-    "replace": "    return (classes || []).some(function(c) { return appId.toLowerCase().indexOf(c) === 0 })",
-    "why": "R4: Chrome's icon brings forward a web app (its own app)"
-  },
-  {
     "name": "r4-tray-scratchpad-counts",
     "file": "TrayModel.js",
     "find": "    if (workspace.indexOf(\"special:\") === 0 && workspace !== \"special:minimized\") return false\n",
@@ -712,5 +705,103 @@
     "find": "    if (!window || !window.address || window.mapped === false || window.hidden === true) return false",
     "replace": "    if (!window || !window.address || window.hidden === true) return false",
     "why": "R4-T: an unmapped window counts as the app's window"
+  },
+  {
+    "name": "r5-typo-destructive",
+    "file": "Settings.js",
+    "find": "    if (problems.length > problemsBefore && rule.safe !== undefined) settings[key] = rule.safe\n",
+    "replace": "",
+    "why": "R5-M1: a typo meant to turn middle-click-to-close off leaves it on"
+  },
+  {
+    "name": "r5-record-forgets",
+    "file": "widgets/ShowDesktop.qml",
+    "find": "      next[root.workspaceId] = root.stillMinimized().concat(open)",
+    "replace": "      next[root.workspaceId] = open",
+    "why": "R5-M2: with buttons off, windows show desktop minimized first have no way back"
+  },
+  {
+    "name": "r5-retry-skipped",
+    "file": "Service.qml",
+    "find": "      Qt.callLater(root.reattachUserFile)\n",
+    "replace": "",
+    "why": "R5-L1: the same change tried again after a failed save is never written"
+  },
+  {
+    "name": "r5-failed-save-says-saved",
+    "file": "Service.qml",
+    "find": "    return root.saveError === \"\"",
+    "replace": "    return true",
+    "why": "R5-L1: Show the taskbar says shown while it stays hidden"
+  },
+  {
+    "name": "r5-slider-steps-every-event",
+    "file": "BarWidget.qml",
+    "find": "    var steps = root.wheelNotches > 0 ? Math.floor(root.wheelNotches) : Math.ceil(root.wheelNotches)",
+    "replace": "    var steps = deltaY > 0 ? 1 : -1",
+    "why": "R5-L2: every wheel event steps the slider, sideways ones too"
+  },
+  {
+    "name": "r5-menu-stays-scrolled",
+    "file": "ui/MenuCard.qml",
+    "find": "  function toTop() { scroller.contentY = 0 }",
+    "replace": "  function toTop() {}",
+    "why": "R5-L2: a menu opens scrolled away from its first rows"
+  },
+  {
+    "name": "r5-web-app-handlers",
+    "file": "TrayModel.js",
+    "find": "omarchy-(launch-webapp|webapp-handler-)",
+    "replace": "omarchy-(launch-webapp)",
+    "why": "R5-L3: Omarchy's HEY and Zoom launchers count as native apps"
+  },
+  {
+    "name": "r5-web-app-crx",
+    "file": "TrayModel.js",
+    "find": " || /^crx_/i.test(startupClass)",
+    "replace": "",
+    "why": "R5-L3: an app Chrome installed counts as a native app"
+  },
+  {
+    "name": "r5-web-app-app-id",
+    "file": "TrayModel.js",
+    "find": "--app(-id)?=",
+    "replace": "--app=",
+    "why": "R5-L3: a launcher with --app-id= counts as a native app"
+  },
+  {
+    "name": "r5-web-app-window-hidden",
+    "file": "TrayModel.js",
+    "find": "    return (classes || []).indexOf(String(window.appId || \"\").toLowerCase()) >= 0",
+    "replace": "    return !WEB_APP.test(String(window.appId || \"\")) && (classes || []).indexOf(String(window.appId || \"\").toLowerCase()) >= 0",
+    "why": "R5-L3: a web app's launcher never finds its own window"
+  },
+  {
+    "name": "r5-relative-icon-path",
+    "file": "IconSource.js",
+    "find": "icon[1].indexOf(\"/\") < 0 ? \"image://icon/\"",
+    "replace": "icon[1].indexOf(\"/\") !== 0 ? \"image://icon/\"",
+    "why": "R5-T: a relative path in a menu icon reaches Quickshell's provider"
+  },
+  {
+    "name": "r5-unpadded-plain-chunk",
+    "file": "TasksModel.js",
+    "find": "  if (!keepPointer) return padRequest(body.join(\"; \"))",
+    "replace": "  if (!keepPointer) return body.join(\"; \")",
+    "why": "R5-T: a chunk without the pointer handling can freeze Hyprland"
+  },
+  {
+    "name": "r5-entry-names-any-order",
+    "file": "TrayModel.js",
+    "find": "  for (var n = 0; n < (names || []).length; n++) {\n    var want = lowered(names[n])",
+    "replace": "  for (var n = (names || []).length - 1; n >= 0; n--) {\n    var want = lowered(names[n])",
+    "why": "R5-T: an icon's later names win over its first"
+  },
+  {
+    "name": "r5-entry-id-not-a-class",
+    "file": "TrayModel.js",
+    "find": "    add(entry.id)\n",
+    "replace": "",
+    "why": "R5-T: a launcher with no class whose windows use its whole id has none"
   }
 ]

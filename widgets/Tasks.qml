@@ -15,8 +15,8 @@ import "../ui"
 // plus the windows minimized from it (dimmed), in the order they opened or
 // were dragged into.
 //
-//   left click    focus a window, or bring a minimized one back
-//                 (clicking the active window does nothing, by default)
+//   left click    focus a window, or bring a minimized one back; on the
+//                 active window, minimize it (activeClick, as on Windows)
 //   middle click  close it
 //   right click   menu: new window, pin to quick launch, minimize/restore, move to workspace,
 //                 float/tile, close

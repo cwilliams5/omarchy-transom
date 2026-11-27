@@ -227,10 +227,12 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
    window, one with no minimized-from tag, or one minimized on a screen
    with no bar. Otherwise nothing on screen could bring it back (R1-H1,
    R1-H2, R1-M2: each of those once vanished). `minimize` doesn't move a
-   window whose tag didn't land. The one exception is the user's choice:
-   the taskbar setting `minimized: "hidden"` takes minimized windows off
-   it, so a window minimized then (a click on the active one, Super+M) has
-   no button.
+   window whose tag didn't land. The exceptions are the user's choice: the
+   taskbar setting `minimized: "hidden"` takes minimized windows off it,
+   and the taskbar buttons can be switched off, so a window minimized then
+   (a click on the active one, Super+M) has no button. Show desktop keeps
+   every window it minimized that's still down, so its next click brings
+   them all back even then.
 10. **`isMaximized` means Hyprland's real maximized state (`fullscreen` 1).**
     Only those need the stacking workaround; a resize-style maximize (Sash)
     takes the plain raise.
@@ -308,7 +310,12 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     flag being set by another path (R3-5 was such a path). Writes block
     (`blockWrites`): Quickshell otherwise writes in the background and a
     newer write cancels a queued one, so the next save's read found the old
-    text and dropped a change (R4-M1). One known limit: a list setting's
+    text and dropped a change (R4-M1). A save reports only a write that
+    landed, and after a failed one the watcher is pointed at the file again:
+    Quickshell keeps the text that failed and skips a write of the same text
+    without a word (R5-L1). "Until a save works" holds for errors Quickshell
+    reports: a full disk is reported as saved (its atomic write logs the
+    failed commit and says saved), a known limit. One known limit more: a list setting's
     new value (tray pins, hidden and order, quick launch apps) is worked out
     from what the bar shows, so an editor's change to that same list is lost
     if the watcher missed it. Redesigned this
@@ -477,9 +484,13 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
 - **FileView** (Quickshell 0.3.2):
   - sends `saved` or `saveFailed` after `setText`, and nothing for text
     that's unchanged;
-  - once a watched symlink is replaced or re-pointed it keeps reading (and
-    watching) the old target, even on `reload()`: point it at the path
-    afresh (`reattachUserFile`);
+  - once a watched symlink is replaced or re-pointed, the watch stays on the
+    old file, so later edits go unseen: point it at the path afresh
+    (`reattachUserFile`). (`reload()` reads the path again; the watch is
+    the problem.) Clearing `path` reports nothing, and the load after
+    setting it again comes a moment later, even with `blockLoading`;
+  - `setText` of text equal to what it holds is skipped without a signal,
+    and after a failed write it holds the text that failed;
   - `blockLoading` doesn't make `reload()` wait; `blockAllReads` makes
     `text()` wait for the read.
   - `loadFailed(error)` comes for a missing file and an unreadable one
@@ -543,13 +554,13 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
 
 - **Tests:** `tests/run` before every commit (about a minute, nothing on
   screen, nothing written outside temp folders):
-  - `node tests/run.js` (131 tests): every pure `.js` file but `CaptureCache.js`
+  - `node tests/run.js` (134 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
   - `tests/scripts.test.sh` (14 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), and both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed).
-  - `tests/widget.test.sh` (91 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (97 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     with HOME and the XDG folders in a temp folder, no Hyprland connection,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
@@ -560,11 +571,14 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `toplevels` and `workspaceId` are settable for this), its minimize
     chain a `sleep`.
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about an hour and a half) plants each of the 102 entries in
+    test, about an hour and a half) plants each of the 115 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
-    is reported BROKEN, never as caught. Add an entry for every fix.
+    is reported BROKEN, never as caught. `--confirm` runs each kill's suite
+    again (a check that doesn't fail twice is FLAKY); a kill that includes
+    "no QML errors" is marked, since it may only have stopped a file
+    loading. Add an entry for every fix.
   - **Not covered by any test** (checked live, or by reading): the bars
     themselves (`BarWindow.qml`, auto-hide, drag), `Tasks.qml`'s actions,
     `Tray.qml`'s click wiring (its matching and decisions are tested in

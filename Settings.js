@@ -25,7 +25,10 @@ function toList(value) {
 }
 
 // Returns { settings, problems }: every setting (default unless the entry
-// has a valid value), and a sentence for each value that was ignored.
+// has a valid value), and a sentence for each value that was ignored. A
+// setting whose default acts on windows or apps can name a `safe` value:
+// a value that's there but invalid falls back to that instead of the
+// default, so a typo meant to turn it off ("Nothing") never leaves it on.
 function parse(entry, spec) {
   var source = entry && typeof entry === "object" ? entry : {}
   var settings = {}
@@ -37,6 +40,7 @@ function parse(entry, spec) {
     if (!(key in source) || source[key] === undefined) continue
     var value = source[key]
     var shown = JSON.stringify(value)
+    var problemsBefore = problems.length
     if (rule.accept) {
       var accepted = rule.accept(value)
       if (accepted !== undefined) settings[key] = accepted
@@ -72,6 +76,7 @@ function parse(entry, spec) {
         if (settings[key].length !== list.length) problems.push(key + " skipped entries that aren't names")
       }
     }
+    if (problems.length > problemsBefore && rule.safe !== undefined) settings[key] = rule.safe
   }
   // id and enabled belong to the bar, not the widget: every entry may have them.
   for (var extra in source) {

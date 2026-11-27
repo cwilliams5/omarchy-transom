@@ -27,6 +27,19 @@ BorderSurface {
   borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
   padding: Style.spacing.sm
 
+  // Back to the top: when the menu opens (its popup shows), and when a menu
+  // with pages turns one (BarMenu), so a row never opens scrolled away.
+  function toTop() { scroller.contentY = 0 }
+  property alias contentY: scroller.contentY
+  Connections {
+    target: card.QsWindow.window
+    ignoreUnknownSignals: true
+    function onVisibleChanged() {
+      var window = card.QsWindow.window
+      if (window && window.visible) card.toTop()
+    }
+  }
+
   Flickable {
     id: scroller
     x: card.contentLeftInset

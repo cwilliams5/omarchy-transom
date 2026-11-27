@@ -19,10 +19,11 @@ import "TopBarWidget.js" as TopBarWidget
 //   middle click  show or hide the taskbar
 //
 // The dropdown: "Show the taskbar" across the top, then two columns. Left:
-// the bar (auto-hide, lock, all displays) and the taskbar buttons. Right:
-// the tray, quick launch, and icon styles. A section that can be switched
-// off hides its rows while it's off. Keyboard: j/k or the arrows move, h/l
-// step the slider, Enter acts.
+// the bar (auto-hide, hide with the top bar, lock, the pointer, all
+// displays, this icon), the tray and quick launch. Right: the taskbar
+// buttons and icon styles. A section that can be switched off hides its
+// rows while it's off. Keyboard: j/k or the arrows move, h/l step the
+// slider, Enter acts; the wheel steps the slider by notches.
 //
 // Service.qml does the work; this reads its state and calls it. The
 // dropdown's "Top-bar icon" switch (the bar option topBarIcon, also in the
@@ -151,6 +152,33 @@ Panel {
 
   // h/l on the slider: held down, the key repeats; save once it stops.
   property int pendingMaxIcons: -1
+  // The wheel over the slider (Omarchy's own steps on every wheel event,
+  // sideways ones and each small touchpad event included, and keeps a
+  // scrolling panel from scrolling): when the panel scrolls, the wheel
+  // scrolls it; otherwise each vertical notch (120, or touchpad deltas
+  // adding up to it) is one step, saved once the wheel stops.
+  property real wheelNotches: 0
+  function sliderWheel(deltaY, scroller) {
+    if (scroller && scroller.interactive) {
+      var end = Math.max(0, scroller.contentHeight - scroller.height)
+      scroller.contentY = Math.max(0, Math.min(end, scroller.contentY - deltaY / 120 * Style.space(40)))
+      return 0
+    }
+    root.wheelNotches += deltaY / 120
+    var steps = root.wheelNotches > 0 ? Math.floor(root.wheelNotches) : Math.ceil(root.wheelNotches)
+    if (steps !== 0) {
+      root.wheelNotches -= steps
+      root.stepMaxIcons(steps)
+    }
+    return steps
+  }
+  function scrollerOf(item) {
+    for (var p = item ? item.parent : null; p; p = p.parent) {
+      if (p.contentY !== undefined && p.flickableDirection !== undefined) return p
+    }
+    return null
+  }
+
   function stepMaxIcons(delta) {
     var from = root.pendingMaxIcons >= 0 ? root.pendingMaxIcons : root.tray.maxIcons
     root.queueMaxIcons(Math.min(TopBarWidget.sliderMax(from), from + delta))
@@ -801,9 +829,15 @@ Panel {
       integer: true
       value: sliderRow.value
       enabled: root.serviceReady
-      // Released fires per wheel event too: through the same debounce as
-      // h/l, so a touchpad flick saves once.
       onReleased: function(value) { root.queueMaxIcons(value) }
+    }
+
+    // Over the slider, the wheel is Transom's (sliderWheel); presses and
+    // drags still reach the slider.
+    MouseArea {
+      anchors.fill: slider
+      acceptedButtons: Qt.NoButton
+      onWheel: function(wheel) { root.sliderWheel(wheel.angleDelta.y, root.scrollerOf(sliderRow)) }
     }
 
     // The cursor's mark, as a ring around the slider.

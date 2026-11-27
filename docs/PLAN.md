@@ -122,45 +122,60 @@ high from either, so with these fixed and the mutation check clean the
 loop stops here. Each finding checked by the author first. Their own
 mutants: safety 7 of 23 survived (2 equivalent), fit 13 of 25 killed.
 
-- [ ] **R5-M1 A typo can switch on a destructive default** (S M1): an
+- [x] **R5-M1 A typo can switch on a destructive default** (S M1): an
   invalid `middleClick` falls back to "close", an invalid
   `replaceLeftClick` to stepping in. Fix: an invalid value falls back to
   the safe choice for those two (the values a file broken at start-up
   already uses).
-- [ ] **R5-M2 Buttons off + show desktop strands windows** (S M2): a click
+- [x] **R5-M2 Buttons off + show desktop strands windows** (S M2): a click
   after something opened replaced show desktop's record, so the windows it
   minimized first had no way back with the taskbar buttons off. Fix: the
   record keeps every window it minimized that's still minimized. Docs:
   buttons off is a second case with no button (rule 9, README).
-- [ ] **R5-L1 After a failed save** (S L1, F F1, F F2): retrying the same
+- [x] **R5-L1 After a failed save** (S L1, F F1, F F2): retrying the same
   change was never written (Quickshell skips a write identical to the one
   that failed, and signals nothing); "Show the taskbar" said shown while
   it stayed hidden. Fix: the file's state is read again after a failure;
   a save reports only a write that landed. The test hid it (its chmod
   reset Quickshell's cached text).
-- [ ] **R5-L2 Menus** (F F4, F F5, S L3): a card kept its scroll offset
+- [x] **R5-L2 Menus** (F F4, F F5, S L3): a card kept its scroll offset
   across pages and opening; the dropdown's slider took every wheel event
   (a touchpad flick, a sideways swipe, and the panel's own scrolling).
   Fix: back to the top on opening and on a page change; the slider's
   wheel handled by Transom (vertical notches; the panel scrolls when it
   can).
-- [ ] **R5-L3 Web apps** (F F9, S L4): Omarchy's handler launchers (HEY,
+- [x] **R5-L3 Web apps** (F F9, S L4): Omarchy's handler launchers (HEY,
   Zoom) and Chrome-installed apps (`crx_…`, `--app-id=`) weren't seen as
   web apps; the tray's "never a web app's window" check hid a web-app
   launcher's own window. Fix: wider launcher detection, the window check
   removed (exact classes already keep Chrome's web apps out).
-- [ ] **R5-T Tests:** the survivors that matter (menu icon `../` paths,
+- [x] **R5-T Tests:** the survivors that matter (menu icon `../` paths,
   each web-app rule, the order of an icon's names, the launcher id as a
   class, padding that really reaches 1023, scrolling across pages); dead
   code (show desktop's exit-137 branch, the re-attach guard); the mutation
   runner re-runs each kill once (a flaky check isn't a kill) and marks
   kills that are only QML load errors.
-- [ ] **R5-D Docs:** README "tray menus don't scroll yet", "about 20 s"
+- [x] **R5-D Docs:** README "tray menus don't scroll yet", "about 20 s"
   (three places), a review ID in `minimize`, stale header comments in
   Tasks.qml and BarWidget.qml, rule 19's "until a save works", the
   symlink platform fact, Omarchy's bottom bar with auto-hide (not
   documented), the audio panel's media card, and the tray icon's limit
   (an app's icon name can point Quickshell at any readable file).
+
+Fixed 2026-11-26, each with a test that fails without it (mutation entries
+r5-*, all killed). The show desktop record now keeps earlier windows; the
+re-attach guard and the exit-137 branch were dead (clearing a FileView's
+path reports nothing; timeout ends by a signal when it kills) and are gone;
+the tray's window-level web-app check went with them (exact classes already
+keep Chrome's web apps out, and it hid a web-app launcher's own window).
+The scrolling menus' reset on opening (the popup's visibility) is by
+reading and live.
+
+Weight of the round (code, comments and tests left out): 51 lines added,
+13 removed; branches +22, -12. New state: the slider's wheel remainder
+(`wheelNotches`: touchpad deltas adding up to a notch); removed: the
+re-attach guard (`reattaching`). The settings' `safe` value is one field
+in two specs, used in one place.
 
 Accepted as known limits (Cody, 2026-11-26): a full disk reads as a saved
 file (Quickshell's atomic write reports success; F F3, S L6); a hung
@@ -268,7 +283,9 @@ Cody chose what to fix.
 - [x] **R3-9 Docs:** the README's pointer row named one setting of two and
   didn't mention focus following the mouse; CLAUDE.md rule 17 claimed more
   than `minimize` does.
-- [x] **R3-10 Two tray icons with the same id** brought forward the first
+- [x] **R3-10 Two tray icons with the same id** (superseded in R4: the
+  tray no longer goes by the icon's id over D-Bus; an icon's tooltip
+  and title name its launcher) brought forward the first
   one's app. Fix: `failed` then (Cody, 2026-11-24). Checked live: current
   Chromium-based apps name their ids after the app (`chrome_status_icon_1`,
   `Bitwarden_status_icon_1`, `Claude_status_icon_1`), so this needs a

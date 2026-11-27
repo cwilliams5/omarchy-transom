@@ -187,6 +187,15 @@ ShellRoot {
       return "ok"
     }
     // Base64: qs ipc splits an argument at its commas.
+    // The slider's wheel, as the overlay on it calls it (no scrolling panel).
+    function wheel(deltaY: int): string { return String(w.sliderWheel(deltaY, null)) }
+    function menuTop(): string {
+      card.maxHeight = 300
+      card.contentY = 200
+      var scrolled = card.contentY
+      card.toTop()
+      return scrolled + "," + card.contentY
+    }
     function menuCard(room: int): string {
       card.maxHeight = room
       return JSON.stringify({ height: Math.round(card.height), full: Math.round(card.fullHeight), scrolls: card.scrolls })
@@ -328,15 +337,21 @@ before=$(grep -c '^notify-send' "$dir/calls.txt" 2>/dev/null || true)
 text=$(cat "$cfgfile"); : > "$cfgfile"; sleep 0.15; printf '%s\n' "$text" > "$cfgfile"; sleep 1
 check "an in-place save doesn't notify" "$(( $(grep -c '^notify-send' "$dir/calls.txt" 2>/dev/null || true) - before ))" "0"
 
-# A failed save: rolled back, and said until a save works (R2-L1).
-chmod 444 "$cfgfile"; chmod 555 "$home/.config/omarchy"
+# A failed save: rolled back, and said until a save works (R2-L1). Only the
+# folder is made read-only (Quickshell writes through a temporary file
+# there): the file itself stays untouched, as on a disk gone read-only, so
+# nothing makes Quickshell read it again by chance (R5-L1).
+wt hideBar >/dev/null; sleep 0.4
+chmod 555 "$home/.config/omarchy"
+check "the taskbar shown while saving fails: shown, and says it wasn't saved" "$(wt showBar | cut -c1-22),$(st .shown),$(file .bar.visible)" "shown, but not saved: ,true,false"
 wt cursor autohide >/dev/null; wt activate >/dev/null; sleep 0.6
 check "a save that fails rolls back and says so" "$(st '.problem | test("couldn.t be saved")'),$(file .bar.autohide),$(st .autohide)" "true,true,true"
 sleep 0.6
 check "...and keeps saying so" "$(st '.problem | test("couldn.t be saved")')" "true"
-chmod 755 "$home/.config/omarchy"; chmod 644 "$cfgfile"
+chmod 755 "$home/.config/omarchy"
 wt cursor autohide >/dev/null; wt activate >/dev/null; sleep 0.6
-check "...until a save works" "$(st .problem),$(file .bar.autohide)" ",false"
+check "...until a save works: the same change tried again is written (R5-L1)" "$(st .problem),$(file .bar.autohide)" ",false"
+wt showBar >/dev/null; sleep 0.3
 
 # A typo in transom.json: shown, and nothing saved over it (R1-H4).
 printf '{ "bar": { "locked": true, }, "right": [] }\n' > "$home/.config/omarchy/transom.json"; sleep 0.6
@@ -397,6 +412,16 @@ sdreset "sleep 0.2" 5000 200; wt sdWindows "$open2" >/dev/null
 wt sdClick >/dev/null; sleep 0.8; wt sdWindows "$stale" >/dev/null; wt sdClick >/dev/null
 wt sdWindows "$down" >/dev/null; wt sdClick >/dev/null
 check "...a click that finds nothing to bring back (tags not read yet) keeps the record" "$(sdst .restores)" '["2:","2:0xa,0xb"]'
+# Something opened between two clicks: the second minimizes it and keeps the
+# first click's windows, so the next brings all of them back (with the
+# taskbar buttons off, show desktop is their only way back).
+sdreset "sleep 0.2" 5000 200; wt sdWindows "$open2" >/dev/null
+wt sdClick >/dev/null; sleep 0.8
+wt sdWindows "$(windows "$(win 0xa -98 special:minimized "$tag" 1)" "$(win 0xb -98 special:minimized "$tag" 2)" "$(win 0xc 2 2 '[]' 0)")" >/dev/null
+wt sdClick >/dev/null; sleep 0.8
+wt sdWindows "$(windows "$(win 0xa -98 special:minimized "$tag" 1)" "$(win 0xb -98 special:minimized "$tag" 2)" "$(win 0xc -98 special:minimized "$tag" 0)")" >/dev/null
+wt sdClick >/dev/null; sleep 0.3
+check "...something opened between clicks: the next brings all of them back" "$(sdst '[.minimizes, .restores]')" '[["0xa,0xb","0xc"],["2:0xa,0xb,0xc"]]'
 sdreset "sleep 0.5" 5000 300; wt sdWindows "$open2" >/dev/null
 wt sdClick >/dev/null; wt sdClick >/dev/null; wt sdClick >/dev/null; sleep 1.2
 check "...a third click takes the queued one back" "$(sdst '[.minimizes, .restores, .queued]')" '[["0xa,0xb"],[],false]'
@@ -445,6 +470,16 @@ rm "$cfgfile"; sleep 0.6
 qs ipc -p "$dir/cfg" call transom set bar '{"autohide": true}' >/dev/null; sleep 0.4
 check "no file at all: a change creates it from the defaults, with the change" "$(st .problem),$(file '[.bar.autohide, (.center | map(.id) | join(",")), (.right | map(.id) | join(","))]')" ',[true,"tasks","tray,showdesktop"]'
 check "...and freezes no default into it (a default changed later still applies)" "$(file '[(.bar | keys), (.center[0] | keys), (.right[0] | keys)]')" '[["autohide"],["id"],["id"]]'
+
+# The slider's wheel: a sideways swipe does nothing, small touchpad steps add
+# up to one notch before they count, and the change is saved once.
+was=$(file '.right[] | select(.id == "tray") | .maxIcons // 6'); sleep 0.4
+check "the wheel on the slider: sideways does nothing" "$(wt wheel 0)" "0"
+steps=""; for i in 1 2 3 4 5 6 7; do steps+=$(wt wheel 15); done; steps+=$(wt wheel 15)
+check "...touchpad steps count once they add up to a notch" "$steps" "00000001"
+sleep 0.6
+check "...and the change is saved once the wheel stops" "$(file '.right[] | select(.id == "tray") | .maxIcons')" "$((was + 1))"
+check "a menu card goes back to the top (on opening, or a page turned)" "$(wt menuTop)" "200,0"
 
 # A menu taller than the room above the bar scrolls inside that room; one
 # that fits is its own height (a long bar menu ran off a short screen).

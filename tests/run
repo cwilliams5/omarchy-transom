@@ -1,6 +1,6 @@
 #!/bin/bash
 # Every test: the pure logic (node), the shell helpers (stand-in commands),
-# and the top-bar widget with the real service (offscreen, about 20 s).
+# and the top-bar widget with the real service (offscreen, about a minute).
 # Nothing reaches the desktop. `tests/run quick` skips the widget test.
 cd "$(dirname "$0")/.." || exit 1
 status=0

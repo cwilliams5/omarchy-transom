@@ -49,6 +49,15 @@ test("valid settings override the defaults", () => {
   assert.strictEqual(settings.windows, "all")
 })
 
+test("a typo in a setting that acts on windows or apps never leaves it on (its safe value, not its default)", () => {
+  const tasks = S.parse({ middleClick: "Nothing" }, M.SETTINGS)
+  assert.strictEqual(tasks.settings.middleClick, "nothing")
+  assert.strictEqual(tasks.problems.length, 1, "and it's still reported")
+  assert.strictEqual(S.parse({}, M.SETTINGS).settings.middleClick, "close", "left out, it's the default")
+  assert.strictEqual(S.parse({ replaceLeftClick: "false" }, T.SETTINGS).settings.replaceLeftClick, false)
+  assert.strictEqual(S.parse({ replaceLeftClick: true }, T.SETTINGS).settings.replaceLeftClick, true)
+})
+
 test("invalid settings are ignored and reported", () => {
   const { settings, problems } = S.parse({ id: "tasks", align: "right", tooltip: "yes", buttonWidth: "wide", colour: 1 }, M.SETTINGS)
   assert.strictEqual(settings.align, "center")
@@ -729,6 +738,7 @@ const ENTRIES = [
 ]
 const trayIcon = (id, tooltipTitle, title) => ({ id, tooltipTitle: tooltipTitle || "", title: title || "" })
 const entryFor = (i) => { const e = TM.findEntry(TM.iconNames(i), ENTRIES); return e ? e.id : null }
+const W = (address, appId, focusHistoryID, extra) => Object.assign({ address, appId, focusHistoryID, workspaceName: "1", mapped: true, hidden: false }, extra || {})
 
 test("tray step-in: an icon finds its app's launcher by id, class, name or the id's last part", () => {
   assert.strictEqual(entryFor(trayIcon("chrome_status_icon_1", "Google Chrome")), "google-chrome", "by display name (Quickshell's lookup found none)")
@@ -752,13 +762,38 @@ test("tray step-in: a native app's icon never picks Omarchy's web app of the sam
   assert.strictEqual(TM.findEntry(names, [native, webApp]).id, "discord", "whatever order Quickshell lists them in")
   assert.strictEqual(TM.findEntry(names, [webApp, flatpak]).id, "com.discordapp.Discord", "the Flatpak's id matches later than the web app's, and still wins")
   assert.strictEqual(TM.findEntry(names, [webApp]).id, "Discord", "with nothing else, the web app's launcher is still used")
+  // ...and then its own window is the app's window.
+  const own = TM.appView(TM.appClasses(webApp, names), [W("0xwa", "chrome-discord.com__channels_@me-Default", 0)], "")
+  assert.deepStrictEqual(own.windows, ["0xwa"], "a web app's launcher finds its own window")
 })
 
-const W = (address, appId, focusHistoryID, extra) => Object.assign({ address, appId, focusHistoryID, workspaceName: "1", mapped: true, hidden: false }, extra || {})
+test("tray step-in: every kind of web-app launcher counts as one", () => {
+  const native = { id: "hey", name: "HEY", startupClass: "hey", execString: "/usr/bin/hey" }
+  const kinds = {
+    "Omarchy's web-app launcher": { id: "HEY", name: "HEY", startupClass: "", execString: "omarchy-launch-webapp https://app.hey.com" },
+    "Omarchy's handler": { id: "HEY", name: "HEY", startupClass: "", execString: "omarchy-webapp-handler-hey %u" },
+    "a web-app window class": { id: "HEY", name: "HEY", startupClass: "chrome-app.hey.com__-Default", execString: "" },
+    "Chrome's own install": { id: "HEY", name: "HEY", startupClass: "crx_abcdefghijklmnop", execString: "" },
+    "Chromium with --app-id=": { id: "HEY", name: "HEY", startupClass: "", execString: "/opt/google/chrome/google-chrome --profile-directory=Default --app-id=abcdefghijklmnop" },
+    "Chromium with --app=": { id: "HEY", name: "HEY", startupClass: "", execString: "chromium --app=https://app.hey.com" }
+  }
+  for (const [kind, webApp] of Object.entries(kinds)) {
+    assert.strictEqual(TM.findEntry(["hey"], [webApp, native]).id, "hey", kind)
+  }
+})
+
+test("tray step-in: the icon's first name that matches wins, and a launcher's own id is a window class", () => {
+  const entries = [{ id: "steam", name: "Steam", startupClass: "" }, { id: "valve-tools", name: "Steam Tools", startupClass: "" }]
+  assert.strictEqual(TM.findEntry(["steam", "Steam Tools"], entries).id, "steam")
+  assert.strictEqual(TM.findEntry(["Steam Tools", "steam"], entries).id, "valve-tools")
+  const files = { id: "org.gnome.Nautilus", name: "Files", startupClass: "" }
+  assert.deepStrictEqual(TM.appView(TM.appClasses(files, ["files"]), [W("0xf", "org.gnome.Nautilus", 0)], "").windows, ["0xf"], "by the whole id")
+})
+
 const WINDOWS = [
   W("0xc1", "google-chrome", 2),
   W("0xc2", "google-chrome", 1),
-  W("0xwa", "chrome-abcdef-Default__", 0),
+  W("0xwa", "chrome-discord.com__channels_@me-Default", 0),
   W("0xcl", "com.anthropic.Claude", 3),
   W("0xst", "steam", 5),
   W("0xgm", "steam_app_440", 4),
@@ -775,7 +810,7 @@ test("tray step-in: the app's windows are its own classes, the most recent first
   assert.deepStrictEqual(chrome.windows, ["0xc2", "0xc1"], "no web app (its own app), nothing on the scratchpad")
   assert.strictEqual(chrome.window, "0xc2")
   assert.strictEqual(chrome.focused, null, "a web app has focus, not Chrome")
-  const onlyWebApps = viewOf(trayIcon("chrome_status_icon_1", "Google Chrome"), [W("0xwa", "chrome-abcdef-Default__", 0)])
+  const onlyWebApps = viewOf(trayIcon("chrome_status_icon_1", "Google Chrome"), [W("0xwa", "chrome-discord.com__channels_@me-Default", 0)])
   assert.strictEqual(onlyWebApps.window, null, "with only web apps open, Chrome has no window (so the click starts it)")
   const steam = viewOf(trayIcon("steam"))
   assert.deepStrictEqual(steam.windows, ["0xst"], "Steam, never a game (steam_app_…)")
@@ -844,6 +879,8 @@ test("icon sources: an app's menu icon is never a file path (a pipe would hang t
   assert.strictEqual(I.appIcon("/run/user/1000/a-pipe", fakeIconPath), "")
   assert.strictEqual(I.appIcon("file:///run/user/1000/a-pipe", fakeIconPath), "")
   assert.strictEqual(I.appIcon("image://icon//run/user/1000/a-pipe", fakeIconPath), "")
+  assert.strictEqual(I.appIcon("image://icon/../../run/user/1000/a-pipe", fakeIconPath), "", "nor a relative path")
+  assert.strictEqual(I.appIcon("image://icon/icons/../a-pipe?path=/tmp", fakeIconPath), "")
   assert.strictEqual(I.appIcon("~/a-pipe", fakeIconPath), "")
   assert.strictEqual(I.appIcon("https://example.com/x.png", fakeIconPath), "")
   assert.strictEqual(I.appIcon("", fakeIconPath), "")
@@ -1149,6 +1186,17 @@ test("no request to Hyprland is k * 1023 bytes long (it would freeze until hyprc
   assert.strictEqual(M.padRequest("x".repeat(1017)), "x".repeat(1017) + " ", "the space moves it off 1023")
   assert.strictEqual(M.padRequest("x".repeat(1016)), "x".repeat(1016))
   assert.strictEqual(M.padRequest("x".repeat(2040)), "x".repeat(2040) + " ")
+  // The real chunks, both kinds, through every length around 1023 and 2046:
+  // none lands there, and some needed the space.
+  for (const keep of [true, false]) {
+    let padded = 0
+    for (let n = 900; n <= 2100; n++) {
+      const chunk = M.dispatchChunk(["x".repeat(n)], keep)
+      assert.notStrictEqual((6 + chunk.length) % 1023, 0, n + " bytes of step, pointer kept: " + keep)
+      if (chunk.endsWith(" ")) padded++
+    }
+    assert.ok(padded >= 1, "the boundary was reached (pointer kept: " + keep + ")")
+  }
   // Show desktop's restore, for every window count up to 80, both chunks.
   for (let n = 1; n <= 80; n++) {
     const steps = []

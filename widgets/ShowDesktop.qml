@@ -121,7 +121,9 @@ Item {
       // start sends no exit).
       backstop.interval = root.chainDeadlineMs + 3000
       backstop.restart()
-      next[root.workspaceId] = open
+      // Kept with any it minimized before that are still down: with the
+      // taskbar buttons switched off, this record is their only way back.
+      next[root.workspaceId] = root.stillMinimized().concat(open)
     } else {
       var back = root.stillMinimized()
       root.bar.restoreWindows(back, root.workspaceId)
@@ -148,7 +150,7 @@ Item {
   // Quickshell) rather than with an exit code.
   function chainEnded(code, status) {
     if (!root.busy) return
-    if (code === 124 || code === 137 || (status !== undefined && status !== 0)) {
+    if (code === 124 || (status !== undefined && status !== 0)) {
       console.warn("transom: show desktop: minimizing took over " + root.chainDeadlineMs + " ms; stopped")
       root.giveUp()
       return

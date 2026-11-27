@@ -157,20 +157,23 @@ Then, if you want everything back as it was:
 - **Omarchy widgets on two bars** (two screens, or top and bottom): their
   keyboard shortcuts open the first copy's panel.
 - **Omarchy's bar at the bottom:** Transom always takes the bottom edge, so
-  with Omarchy's "Bottom Bar" setting the two bars stack there.
+  with Omarchy's "Bottom Bar" setting the two bars stack there, and with
+  auto-hide on, Transom covers Omarchy's bar while it's up.
 - **Each click on the bar empties `hyprctl configerrors`.** The bar's actions
   run as one Lua chunk inside Hyprland (that's how the pointer stays put),
   and any Lua chunk clears Hyprland's list of config errors. The red error
   bar Hyprland draws at load stays on screen; a script that reads the list
   after a reload may find it empty once you've clicked the bar.
 - **Tray icons from an app's own folder:** the tray protocol lets an app
-  give a folder its icon is read from, and Quickshell reads it on the
+  give a folder (and an icon name) its icon is read from, so an app can
+  point the shell at any file you can read, and Quickshell reads it on the
   shell's main thread (Omarchy's own tray does the same). Transom uses only
   theme icons for the apps' menus, but the tray icon itself still comes
   from there.
 - **Hidden minimized windows:** with the taskbar setting `minimized:
-  "hidden"`, a click on the active window minimizes it out of sight, as
-  that setting asks; Super+M does the same.
+  "hidden"`, or the taskbar buttons switched off, a minimized window has
+  no button; a click on the active window (or Super+M) minimizes it out of
+  sight. Show desktop still brings back what it minimized.
 - English only, for now.
 
 ---
@@ -661,7 +664,8 @@ e.g. `{ "id": "omarchy.network" }` after the tray. Other plugins' widgets
 aren't offered: on this bar they get Transom's access to the shell, not
 their own, so most can't reach their plugin. Neither are Omarchy's Media
 and Indicators widgets: they read services Omarchy gives only to its own
-bar, so on this one Media never appears and most indicators never light. (Typed into the file, one
+bar, so on this one Media never appears and most indicators never light
+(the same goes for the media card in the audio widget's panel). (Typed into the file, one
 still loads, which suits those that find their plugin another way.)
 Transom's own top-bar widget is never hosted here: it would hide along
 with the taskbar it brings back. Ids are the
@@ -801,7 +805,7 @@ their id in a section (see "Omarchy's own widgets").
 `CLAUDE.md` has the maintainer's notes: the rules and why they exist, the
 platform facts Transom depends on, and how to test it live.
 
-- **Tests:** `tests/run` (about 20 s; nothing appears on screen and nothing
+- **Tests:** `tests/run` (about a minute; nothing appears on screen and nothing
   outside temp folders is touched). `node tests/mutate.js` checks that every
   regression in `tests/mutations.json` fails a test. CLAUDE.md says what each
   suite covers and what none does.
@@ -853,7 +857,6 @@ platform facts Transom depends on, and how to test it live.
 
 ## Not built yet
 
-- Very long tray menus don't scroll yet
 - Translations (menus and tooltips are English only)
 
 Decided against: flashing for attention, and a per-window audio indicator

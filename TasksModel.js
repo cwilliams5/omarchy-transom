@@ -15,7 +15,7 @@ var SETTINGS = {
   windows: { default: "workspace", choices: ["workspace", "monitor", "all"] },
   minimized: { default: "dimmed", choices: ["dimmed", "normal", "hidden"] },
   activeClick: { default: "minimize", choices: ["nothing", "minimize"] },  // clicking the active window (Windows minimizes it)
-  middleClick: { default: "close", choices: ["close", "nothing"] },
+  middleClick: { default: "close", choices: ["close", "nothing"], safe: "nothing" },
   tooltip: { default: true },                                              // full title when cut off
   tooltipDelay: { default: 600, min: 0, max: 5000 },                      // ms of hovering first
   scroll: { default: true },                                               // scroll steps through windows
