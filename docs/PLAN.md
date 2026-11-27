@@ -3,12 +3,16 @@
 What's left to build and fix. Read `CLAUDE.md` first; update this list in
 the same commit as the work.
 
-## 0.2.1 (in progress, branch review-r4)
+## 0.2.1 (ready on branch review-r4, held)
 
-Main stays at 0.2.0 (`0c6072e`) until the marketplace has verified it
-(omacom/omarchy-plugin-marketplace#15885): any commit on main shows the
-listing as "Update unverified". A fix the marketplace reviewer asks for
-goes on main alone; this branch then moves on top of it.
+R5 met the strict-review stopping rule (no critical or high; the full
+mutation check killed 115 of 115 on the final code, 2026-11-27). Held off
+main until 0.2.0's verification (omacom/omarchy-plugin-marketplace#15885)
+is approved: the reviewer finished it on 2026-11-27 (no Medium or higher;
+we ticked the standard-installation box they asked for), and approvals
+wait on a marketplace-wide hold. Then: merge, tag, release (notes drafted
+with Cody), and a new verification request for 0.2.1 (Cody chose this
+over moving #15885's target after its review).
 
 ### R4. Redesigns, then the fourth strict review
 

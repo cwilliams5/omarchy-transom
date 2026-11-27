@@ -8,29 +8,32 @@ palette). The reasons below matter as much as the rules.
 This file is public with the repo: no personal details, nothing about the
 maintainer's work setup.
 
-## Status (2026-11-26)
+## Status (2026-11-27)
 
 Released and listed. 0.2.0 (2026-11-24, `0c6072e`) is the latest release;
 0.1.0 came out 2026-11-19. Listed on the Omarchy plugin marketplace
 (omarchyplugins.com, id `io.github.cwilliams5.transom`, issue
 omacom/omarchy-plugin-marketplace#15342, approved-and-verified at
 `eb20a13`, 0.1.0). The "Plugin verification" request for 0.2.0 is
-omacom/omarchy-plugin-marketplace#15885 (filed 2026-11-24; both automated
-checks passed). Every commit on main after `0c6072e` would show the
-listing as "Update unverified" again, so nothing goes on main until it's
-verified, except a fix the marketplace reviewer asks for.
+omacom/omarchy-plugin-marketplace#15885: the reviewer reviewed the whole
+update (eb20a13 to 0c6072e) on 2026-11-27 and found no Medium or higher;
+the standard-installation box they asked for is ticked; approval waits on
+a marketplace-wide hold. Main stays at `0c6072e` until it's approved
+(moving it would move the commit they verified).
 
-0.2.1 is in progress on branch `review-r4` (`docs/PLAN.md`, 0.2.1):
-- the settings save rebuilt: every save is the file read afresh plus the
-  one change (rule 19);
-- the tray's left click finds the app through its launcher, in the shell
-  (`TrayModel.findEntry`, `appView`); the helper script that went by
-  process over D-Bus is gone, and with it a 0.2.0 bug (Chrome's and
-  Claude's launchers were never found);
-- the fourth strict review's fixes (R4): blocking writes, menu icons by
-  theme name only, web-app launchers last, Hyprland's 1023-byte read, a
-  layout-only `defaults.json`, scrolling menus, and tests for what the
-  review found untested.
+0.2.1 is ready on branch `review-r4` (version 0.2.1, release notes drafted)
+and goes out after #15885 is approved, with its own verification request
+for the small delta (Cody, 2026-11-27).
+
+What 0.2.1 changes (`docs/PLAN.md`, 0.2.1): the settings save rebuilt
+(every save is the file read afresh plus the one change, rule 19); the
+tray's left click finds the app through its launcher, in the shell
+(`TrayModel.findEntry`, `appView`; the helper script that went by process
+over D-Bus is gone); and two strict-review rounds (R4, R5) fixed: blocking
+writes, safe fallbacks for settings that act, menu icons by theme name
+only, web-app launchers last, Hyprland's 1023-byte read, a layout-only
+`defaults.json`, scrolling menus, show desktop's record and its killed
+chain, and failed saves.
 
 Unreleased work stays on a branch until its release (rule 21).
 
@@ -118,7 +121,7 @@ user's call, and the README tells them how.
     `skip-taskbar` (leave a window off the taskbar)
   - widget ids in the layout: `tasks`, `quicklaunch`, `tray`, `showdesktop`,
     plus any Omarchy bar widget id (`omarchy.network`, `omarchy.menu`...)
-- Version: 0.2.0 in `manifest.json`; tag `v0.2.0`.
+- Version: 0.2.1 in `manifest.json`; tag `v0.2.1`.
 - Branding: `branding/` (`python3 branding/build.py` regenerates it); the
   mark is "Crossbar", `icon.svg` at the root is the app icon.
 
