@@ -8,32 +8,31 @@ palette). The reasons below matter as much as the rules.
 This file is public with the repo: no personal details, nothing about the
 maintainer's work setup.
 
-## Status (2026-11-24)
+## Status (2026-11-26)
 
-Released and listed. 0.2.0 (2026-11-24) is the latest release; 0.1.0 came
-out 2026-11-19. Listed on the Omarchy plugin marketplace (omarchyplugins.com,
-id `io.github.cwilliams5.transom`, issue
+Released and listed. 0.2.0 (2026-11-24, `0c6072e`) is the latest release;
+0.1.0 came out 2026-11-19. Listed on the Omarchy plugin marketplace
+(omarchyplugins.com, id `io.github.cwilliams5.transom`, issue
 omacom/omarchy-plugin-marketplace#15342, approved-and-verified at
-`eb20a13`, 0.1.0). Every commit after that shows as "Update unverified" on
-the listing until a newer one is verified: the "Plugin verification"
-request for 0.2.0 waits for the maintainer's go.
+`eb20a13`, 0.1.0). The "Plugin verification" request for 0.2.0 is
+omacom/omarchy-plugin-marketplace#15885 (filed 2026-11-24; both automated
+checks passed). Every commit on main after `0c6072e` would show the
+listing as "Update unverified" again, so nothing goes on main until it's
+verified, except a fix the marketplace reviewer asks for.
 
-What 0.2.0 added since `eb20a13`:
-- the optional top-bar widget (`BarWidget.qml`): show or hide the taskbar,
-  and a two-column dropdown with nearly every bar-menu setting; the bar
-  menu's "Top-bar icon" brings it back, even after it was dragged off;
-- window icons styled apart from the tray's (`windowIconStyle`);
-- clicking the active window minimizes it (`activeClick`, default now
-  "minimize" for new installs); the bar's clicks keep the pointer still
-  (rule 17, `pointerToWindow`); `hideWithTopBar` (off: Transom as the only
-  bar); show desktop's quick double-click; the tray's own-process-first
-  guess;
-- three review rounds' fixes (`docs/PLAN.md`, R1, R2, R3), with
-  `tests/widget.test.sh`, `tests/scripts.test.sh` and the mutation check
-  (`tests/mutate.js`); `NOTICE` for the code adapted from Omarchy.
+0.2.1 is in progress on branch `review-r4` (`docs/PLAN.md`, 0.2.1):
+- the settings save rebuilt: every save is the file read afresh plus the
+  one change (rule 19);
+- the tray's left click finds the app through its launcher, in the shell
+  (`TrayModel.findEntry`, `appView`); the helper script that went by
+  process over D-Bus is gone, and with it a 0.2.0 bug (Chrome's and
+  Claude's launchers were never found);
+- the fourth strict review's fixes (R4): blocking writes, menu icons by
+  theme name only, web-app launchers last, Hyprland's 1023-byte read, a
+  layout-only `defaults.json`, scrolling menus, and tests for what the
+  review found untested.
 
-Unreleased work stays on a branch until its release (rule 21): 0.2.0 was
-reviewed on `review-r1` and merged to main for the release.
+Unreleased work stays on a branch until its release (rule 21).
 
 Decided 2026-11-23: removing the widget turns Transom off for installs
 made with `--enable` (see "Platform facts", the bar-widget kind), and
@@ -140,7 +139,7 @@ Registry.js           hands the service to the widget on non-Omarchy bars
 IconStyle.js          which style each app icon gets: app icons (tray,
                       quick launch) and window icons apart
 Hosting.js            which of Omarchy's widgets the bottom bar hosts
-defaults.json         the release layout (plain on purpose)
+defaults.json         the release layout (widgets and sections only)
 Settings.js           reads transom.json (readLayout: problems pause saving)
                       and checks an entry against a widget's spec
 TasksModel.js         taskbar settings spec + pure logic (which windows,
@@ -192,10 +191,15 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
    ids, group keys and setting names go into `Object.create(null)` maps or
    are read through `hasOwnProperty`. A window class named `constructor`
    crashed the grouping (marketplace review round 2, fixed in `eb20a13`).
-4. **Icons never load from the network.** Anything an app controls (a
-   window's app id, a tray menu icon) is only a theme icon name; any other
-   reference becomes a local URL or nothing (`IconSource.js`). Qt's Image
-   fetches whatever URL it's given (review round 1, fixed in `d17665e`).
+4. **Icons never load from the network, and an app's menu icon never from
+   a file.** Anything an app controls (a window's app id, a tray menu
+   icon) is only a theme icon name; any other reference becomes a local
+   URL or nothing (`IconSource.js`). Qt's Image fetches whatever URL it's
+   given. A menu icon loses the folder an app gives it
+   (`image://icon/<name>?path=`): Quickshell's icon provider reads a file
+   there on the shell's main thread, so a pipe would hang the shell. The
+   tray icon itself still uses the app's folder (the tray protocol's own
+   way to ship icons, as Omarchy's tray does): a known limit.
 5. **Windows hidden from screen capture are never captured.** Omarchy marks
    password managers `no_screen_share`; thumbnails show their icon and say so
    instead (`ui/WindowPreview.qml`, `CaptureCache.js`). A check with no
@@ -210,6 +214,11 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
    tray and show desktop on the right, everything else off). Anything
    optional is a setting with a sensible default, and the important ones are
    a switch in the bar menu. Nobody's personal setup goes in the defaults.
+   `defaults.json` holds the layout only (which widgets, where), never a
+   setting's value: the first save copies it into the user's file, and a
+   value written there stays even when its default changes (0.1.0 wrote
+   `"activeClick": "nothing"` into every file, so 0.2.0's new default never
+   reached those users). Defaults live in each widget's spec.
 8. **Minimize the way Omarchy does:** the window goes to `special:minimized`
    with the tag `omarchy-minimized-from-<workspace id>`. Omarchy's own
    minimize, Latch and Transom all read it; don't invent another protocol.
@@ -218,7 +227,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
    window, one with no minimized-from tag, or one minimized on a screen
    with no bar. Otherwise nothing on screen could bring it back (R1-H1,
    R1-H2, R1-M2: each of those once vanished). `minimize` doesn't move a
-   window whose tag didn't land.
+   window whose tag didn't land. The one exception is the user's choice:
+   the taskbar setting `minimized: "hidden"` takes minimized windows off
+   it, so a window minimized then (a click on the active one, Super+M) has
+   no button.
 10. **`isMaximized` means Hyprland's real maximized state (`fullscreen` 1).**
     Only those need the stacking workaround; a resize-style maximize (Sash)
     takes the plain raise.
@@ -290,10 +302,16 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     change. A missing file starts from the defaults; one that's there but
     can't be read, or that `Settings.readLayout` finds a problem in (invalid
     JSON, a section that isn't a list, entries without an id), is never
-    written. Memory (`layout`) only mirrors the file for the bar to draw and
-    is never what a save is built on, so the rule doesn't depend on the
+    written. Memory (`layout`) mirrors the file for the bar to draw; a save
+    is built on the file it just read, so the rule doesn't depend on the
     watcher having seen every change (a replaced symlink, R2-M1) or on any
-    flag being set by another path (R3-5 was such a path). Redesigned this
+    flag being set by another path (R3-5 was such a path). Writes block
+    (`blockWrites`): Quickshell otherwise writes in the background and a
+    newer write cancels a queued one, so the next save's read found the old
+    text and dropped a change (R4-M1). One known limit: a list setting's
+    new value (tray pins, hidden and order, quick launch apps) is worked out
+    from what the bar shows, so an editor's change to that same list is lost
+    if the watcher missed it. Redesigned this
     way in R4, after three rounds each found a path that left memory out of
     step with the file. The watcher's reads and the save's own read set
     `settingsError`: the bar menu and the dropdown say so, and one
@@ -311,7 +329,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     outlives a shell that killed only its direct child. Show desktop's chain
     runs under `timeout`, which ends everything the chain started, not just
     its shell (R3: a QML watchdog that set `running = false` signalled bash
-    only). Better still is nothing to wait for: the tray's left click reads
+    only; each `hyprctl` inside has its own 2 s deadline, in a process group
+    of its own). A chain timeout had to kill ends by a signal, not an exit
+    code: that counts as past the deadline too. Better still is nothing to
+    wait for: the tray's left click reads
     the app's windows from the shell's own window list at the moment of the
     click (R4). Its helper script, which asked D-Bus and the process tree,
     needed deadlines, staleness rules and failure flags, and every review
@@ -462,7 +483,29 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
   - `blockLoading` doesn't make `reload()` wait; `blockAllReads` makes
     `text()` wait for the read.
   - `loadFailed(error)` comes for a missing file and an unreadable one
-    alike: tell them apart with `FileViewError.FileNotFound`.
+    alike: tell them apart with `FileViewError.FileNotFound`. A FileView
+    with `blockAllReads` says which, synchronously, by the time `text()`
+    returns (`loaded` or `loadFailed` has run).
+  - `setText` writes on a background thread unless `blockWrites`, and a
+    newer write cancels one still queued (`fileview.cpp`, `saveAsync`).
+- **Quickshell's icon provider draws on the main thread** (a Pixmap
+  provider: `asynchronous` doesn't apply), and for
+  `image://icon/<name>?path=<folder>` it reads `<folder>/<name>` itself
+  when the theme has no such icon (`iconimageprovider.cpp`). A tray item's
+  icon and its menu entries' icons come with the app's folder.
+- **`hyprctl repl` and `eval` empty `hyprctl configerrors`** (any Lua chunk
+  does). Transom's actions are Lua chunks, so each click clears the list.
+- **A request of exactly k * 1023 bytes freezes Hyprland 0.56** until
+  hyprctl gives up: it reads 1023 bytes at a time and waits after a full
+  read. The request is `/repl ` and the chunk (measured in a nested
+  Hyprland, 2026-11-26: a 1017-byte chunk hung for the whole 4 s timeout,
+  1016 and 1018 answered in 8 ms). `TasksModel.padRequest` adds a space.
+- **GNU `timeout` kills its own process group, itself included,** when it
+  has to send KILL (`-k`): it then ends by a signal (Quickshell: exit
+  status 1, a crash), not with exit code 137.
+- **Omarchy ships web apps as desktop entries named like native apps**
+  (`~/.local/share/applications/Discord.desktop`: `Exec=omarchy-launch-webapp
+  https://discord.com/...`, `StartupWMClass=chrome-discord.com__…`).
 - **Omarchy's `Dropdown` assigns its own `value` on a pick**, which breaks
   a binding on it: re-bind in `onChanged` (R2-M3). `PanelSlider` emits
   `released` on every wheel event, so debounce saves (R2-L8).
@@ -498,15 +541,15 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
 
 ## Working on it
 
-- **Tests:** `tests/run` before every commit (about 40 s, nothing on
+- **Tests:** `tests/run` before every commit (about a minute, nothing on
   screen, nothing written outside temp folders):
-  - `node tests/run.js` (126 tests): every pure `.js` file but `CaptureCache.js`
+  - `node tests/run.js` (131 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh`: `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (14 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), and both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed).
-  - `tests/widget.test.sh` (79 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (91 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     with HOME and the XDG folders in a temp folder, no Hyprland connection,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
@@ -517,10 +560,11 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `toplevels` and `workspaceId` are settable for this), its minimize
     chain a `sleep`.
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about an hour) plants each of the 89 entries in
+    test, about an hour and a half) plants each of the 102 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
-    It runs the unmutated suite first and stops if that fails. Add an
-    entry for every fix.
+    It runs the unmutated suite first and stops if that fails, and a
+    mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
+    is reported BROKEN, never as caught. Add an entry for every fix.
   - **Not covered by any test** (checked live, or by reading): the bars
     themselves (`BarWindow.qml`, auto-hide, drag), `Tasks.qml`'s actions,
     `Tray.qml`'s click wiring (its matching and decisions are tested in

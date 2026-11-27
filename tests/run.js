@@ -228,12 +228,11 @@ test("the refresh is started, never restarted, so a stream of events can't starv
   assert.ok(service.includes("if (TasksModel.startsRefresh(name, refreshTimer.running, activeWasHidden)) refreshTimer.start()"), "Service.qml uses it")
 })
 
-test("a tray click whose lookup failed or timed out is left to the app (R1-M3)", () => {
+test("a tray click with a view missing is left to the app", () => {
   const same = { windows: [], focused: null, window: null }
-  assert.strictEqual(T.afterClick({ failed: true }, same, { hasLauncher: true }), "app")
-  assert.strictEqual(T.afterClick(same, { failed: true }, { hasLauncher: true }), "app")
   assert.strictEqual(T.afterClick(null, same, { hasLauncher: true }), "app")
-  assert.strictEqual(T.afterClick(same, same, { hasLauncher: true }), "launch", "a real unchanged view still steps in")
+  assert.strictEqual(T.afterClick(same, null, { hasLauncher: true }), "app")
+  assert.strictEqual(T.afterClick(same, same, { hasLauncher: true }), "launch", "an unchanged view steps in")
 })
 
 test("monitor mode: every workspace on this screen", () => {
@@ -743,6 +742,18 @@ test("tray step-in: an icon finds its app's launcher by id, class, name or the i
   assert.strictEqual(TM.findEntry(["constructor"], ENTRIES), null, "an outside name never reaches an object's own keys")
 })
 
+test("tray step-in: a native app's icon never picks Omarchy's web app of the same name", () => {
+  // As Omarchy ships it, and as Arch and Flatpak install Discord.
+  const webApp = { id: "Discord", name: "Discord", startupClass: "chrome-discord.com__channels_@me-Default", execString: "omarchy-launch-webapp https://discord.com/channels/@me" }
+  const native = { id: "discord", name: "Discord", startupClass: "discord", execString: "/usr/bin/discord" }
+  const flatpak = { id: "com.discordapp.Discord", name: "Discord", startupClass: "discord", execString: "/usr/bin/flatpak run com.discordapp.Discord" }
+  const names = TM.iconNames(trayIcon("discord", "Discord"))
+  assert.strictEqual(TM.findEntry(names, [webApp, native]).id, "discord")
+  assert.strictEqual(TM.findEntry(names, [native, webApp]).id, "discord", "whatever order Quickshell lists them in")
+  assert.strictEqual(TM.findEntry(names, [webApp, flatpak]).id, "com.discordapp.Discord", "the Flatpak's id matches later than the web app's, and still wins")
+  assert.strictEqual(TM.findEntry(names, [webApp]).id, "Discord", "with nothing else, the web app's launcher is still used")
+})
+
 const W = (address, appId, focusHistoryID, extra) => Object.assign({ address, appId, focusHistoryID, workspaceName: "1", mapped: true, hidden: false }, extra || {})
 const WINDOWS = [
   W("0xc1", "google-chrome", 2),
@@ -775,6 +786,12 @@ test("tray step-in: the app's windows are its own classes, the most recent first
   const unknown = viewOf(trayIcon("discord"), [W("0xd", "discord", 0), W("0xe", "discord-canary", 1)])
   assert.deepStrictEqual(unknown.windows, ["0xd"], "no launcher: the icon's own names, exactly")
   assert.deepStrictEqual(viewOf(trayIcon("nothing-here")).windows, [])
+  // A launcher that names no class, whose windows use its id's last part.
+  const element = { id: "io.element.Element", name: "Element", startupClass: "" }
+  assert.deepStrictEqual(TM.appView(TM.appClasses(element, ["element"]), [W("0xel", "Element", 0)], "").windows, ["0xel"], "by the id's last part")
+  const claudeClasses = TM.appClasses(TM.findEntry(["Claude"], ENTRIES), ["Claude"])
+  assert.deepStrictEqual(TM.appView(claudeClasses, [W("0xg", "com.anthropic.Claude", 0, { hidden: true }), W("0xu", "com.anthropic.Claude", 1, { mapped: false }), W("0xok", "com.anthropic.Claude", 2)], "").windows,
+    ["0xok"], "a group's hidden tab and an unmapped window aren't windows to bring forward")
 })
 
 test("tray step-in: a click the app answered is left alone; one it ignored gets a step-in", () => {
@@ -821,7 +838,8 @@ test("icon sources: names, paths and ~ paths resolve locally", () => {
 test("icon sources: an app's menu icon is never a file path (a pipe would hang the read)", () => {
   assert.strictEqual(I.appIcon("document-save", fakeIconPath), "image://icon/document-save")
   assert.strictEqual(I.appIcon("image://icon/document-save", fakeIconPath), "image://icon/document-save")
-  assert.strictEqual(I.appIcon("image://icon/app?path=/usr/share/app/icons", fakeIconPath), "image://icon/app?path=/usr/share/app/icons")
+  assert.strictEqual(I.appIcon("image://icon/app?path=/run/user/1000/the-app", fakeIconPath), "image://icon/app", "the app's own folder is dropped: Quickshell would read a file there on the UI thread")
+  assert.strictEqual(I.appIcon("image://icon/app?fallback=other", fakeIconPath), "image://icon/app")
   assert.strictEqual(I.appIcon("image://qsimage/1/2", fakeIconPath), "image://qsimage/1/2")
   assert.strictEqual(I.appIcon("/run/user/1000/a-pipe", fakeIconPath), "")
   assert.strictEqual(I.appIcon("file:///run/user/1000/a-pipe", fakeIconPath), "")
@@ -1125,6 +1143,24 @@ test("a click on the active window minimizes it, Windows-style, unless the point
   assert.ok(M.activeClickMinimizes("minimize", t - 300, t, t - 300), "the guard held back one click already: the next one minimizes")
   assert.ok(!M.activeClickMinimizes("minimize", t - 300, t, t - 9000), "...but not for a window focused since")
   assert.ok(!M.activeClickMinimizes("nothing", t - 300, t, t - 300), "...and never with activeClick: nothing")
+})
+
+test("no request to Hyprland is k * 1023 bytes long (it would freeze until hyprctl gives up)", () => {
+  assert.strictEqual(M.padRequest("x".repeat(1017)), "x".repeat(1017) + " ", "the space moves it off 1023")
+  assert.strictEqual(M.padRequest("x".repeat(1016)), "x".repeat(1016))
+  assert.strictEqual(M.padRequest("x".repeat(2040)), "x".repeat(2040) + " ")
+  // Show desktop's restore, for every window count up to 80, both chunks.
+  for (let n = 1; n <= 80; n++) {
+    const steps = []
+    for (let i = 0; i < n; i++) {
+      const t = 'window = "address:0x' + (0x5564d7a66bb0 + i * 0x1000).toString(16) + '"'
+      steps.push('hl.dsp.window.set_prop({ prop = "no_anim", value = "1", ' + t + " })", 'hl.dsp.window.move({ workspace = "3", ' + t + " })")
+    }
+    for (const keep of [true, false]) {
+      const chunk = M.dispatchChunk(steps, keep)
+      assert.notStrictEqual((6 + chunk.length) % 1023, 0, n + " windows")
+    }
+  }
 })
 
 test("bar clicks keep the pointer where it is, as Latch does: off for exactly those steps, then the user's value back", () => {

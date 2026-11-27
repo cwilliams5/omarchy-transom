@@ -8,13 +8,13 @@ var OWN_ID = "io.github.cwilliams5.transom"
 
 // Omarchy widgets that read Omarchy's own services (firstPartyServiceFor),
 // which Omarchy gives only to plugins of kind "bar": on Transom's bar media
-// never appears and most indicators never light (strict review R2-M4). Not
+// never appears and most indicators never light. Not
 // offered in the menu; typed into transom.json they still load.
 var NEEDS_BAR_SERVICES = ["omarchy.media", "omarchy.indicators"]
 
 // Whether an id in transom.json may be loaded as a hosted widget. Never
 // Transom's own: on its own bar it would hide with the taskbar it's the
-// way back to (strict review R1-H3).
+// way back to.
 function canHost(id, widgets) {
   var key = String(id || "")
   if (key === OWN_ID || !widgets) return false
@@ -23,7 +23,7 @@ function canHost(id, widgets) {
 
 // What the bar menu's "Omarchy widgets" page offers, as [{ id, name }]
 // sorted by name: Omarchy's own widgets only. Another plugin's widget gets
-// no service of its own on a bar that isn't Omarchy's (R1-H3), and
+// no service of its own on a bar that isn't Omarchy's, and
 // Omarchy's tray is replaced here by Transom's.
 function menuList(widgets) {
   var out = []

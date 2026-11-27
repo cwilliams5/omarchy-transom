@@ -32,6 +32,14 @@ PopupWindow {
   property Item anchorTarget: null
   onTargetChanged: if (target) anchorTarget = target
 
+  // The room above the bar on this screen, less Omarchy's top bar and a
+  // margin, as Omarchy's own PopupCard works it out. A MenuCard taller than
+  // this scrolls (a long menu on a short screen would run off it).
+  readonly property var anchorWindow: anchorTarget ? anchorTarget.QsWindow.window : null
+  readonly property real availableHeight: anchorWindow && anchorWindow.screen
+    ? Math.max(120, anchorWindow.screen.height - anchorWindow.height - Style.bar.sizeHorizontal - Style.spacing.sm * 4)
+    : 0
+
   visible: open && !!anchorTarget
   color: "transparent"
   implicitWidth: Math.max(1, Math.ceil(holder.childrenRect.width))

@@ -182,8 +182,7 @@ function clickIsNative(icon, settings) {
 // the window class that entry names (StartupWMClass) or its id. Quickshell's
 // own lookup (DesktopEntries.heuristicLookup) matches ids only, so "chrome"
 // and "Google Chrome" never found google-chrome.desktop, nor "Claude"
-// com.anthropic.Claude (checked live, 2026-11-25). Until 0.2.1 a helper
-// script found the app by process over D-Bus instead (strict review R4).
+// com.anthropic.Claude (checked on a real machine).
 
 // The names an icon goes by, most telling first.
 function iconNames(icon) {
@@ -201,8 +200,12 @@ function lastPart(id) { var parts = String(id || "").split("."); return parts[pa
 // The desktop entry for those names: for each name in turn, an entry whose
 // id, window class, display name or the last part of its id
 // (com.anthropic.Claude) is that name, ignoring case. Entries hidden from
-// menus don't count. entries: Quickshell's DesktopEntry objects, or plain
-// { id, name, startupClass, noDisplay }.
+// menus don't count, and a web app's launcher only when no other entry
+// matches: Omarchy ships web apps under the names of native apps
+// (Discord.desktop opens discord.com in Chromium), and a native app's tray
+// icon must never start the web app beside it. entries: Quickshell's
+// DesktopEntry objects, or plain { id, name, startupClass, execString,
+// noDisplay }.
 var ENTRY_KEYS = [
   function(entry) { return entry.id },
   function(entry) { return entry.startupClass },
@@ -210,18 +213,34 @@ var ENTRY_KEYS = [
   function(entry) { return lastPart(entry.id) }
 ]
 function findEntry(names, entries) {
+  var apps = []
+  var webApps = []
   var list = entries || []
+  for (var i = 0; i < list.length; i++) {
+    var entry = list[i]
+    if (!entry || entry.noDisplay) continue
+    ;(isWebAppEntry(entry) ? webApps : apps).push(entry)
+  }
+  return matchEntry(names, apps) || matchEntry(names, webApps)
+}
+
+function matchEntry(names, entries) {
   for (var n = 0; n < (names || []).length; n++) {
     var want = lowered(names[n])
     if (!want) continue
     for (var k = 0; k < ENTRY_KEYS.length; k++) {
-      for (var i = 0; i < list.length; i++) {
-        var entry = list[i]
-        if (entry && !entry.noDisplay && lowered(ENTRY_KEYS[k](entry)) === want) return entry
+      for (var i = 0; i < entries.length; i++) {
+        if (lowered(ENTRY_KEYS[k](entries[i])) === want) return entries[i]
       }
     }
   }
   return null
+}
+
+// A launcher that opens a site as an app: its windows get a Chromium
+// web-app class, or it runs Omarchy's web-app launcher.
+function isWebAppEntry(entry) {
+  return WEB_APP.test(String(entry.startupClass || "")) || /(^|\/)omarchy-launch-webapp\b|--app=/.test(String(entry.execString || ""))
 }
 
 // The window classes (app ids) that are the icon's app, lower-cased: the
@@ -277,10 +296,9 @@ function appView(classes, windows, active) {
 // changed, the app handled the click. If nothing did, step in, Windows-style:
 // bring its window forward, else start it, else open its menu.
 // Returns "app", "focus", "restore", "launch", "menu" or "nothing".
-// A view that failed (no answer, a timeout) proves nothing, so the app's own
-// click stands: "app" (strict review R1-M3: it used to read as "launch").
+// With a view missing, the app's own click stands.
 function afterClick(before, after, options) {
-  if (!before || !after || before.failed || after.failed) return "app"
+  if (!before || !after) return "app"
   if (snapshot(before) !== snapshot(after)) return "app"
   var now = after || {}
   if (now.window) return now.minimized ? "restore" : "focus"

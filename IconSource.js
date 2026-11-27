@@ -3,7 +3,7 @@
 // Apps control some of the strings that end up as icon sources: a window's
 // app id, a tray menu entry's icon. Qt's Image loads whatever URL it is
 // given, network included, so an app could otherwise make the shell fetch
-// a URL of its choosing (reported by a marketplace reviewer). Two rules:
+// a URL of its choosing. Two rules:
 //
 //   themeName(value)  a string an app controls is only ever a theme icon
 //                     name: letters, digits and . _ + - (no URL, no path)
@@ -12,11 +12,12 @@
 //                     path) or qrc:. http, https and every other scheme
 //                     are refused.
 //   appIcon(value)    an icon an app names for its own menu entries: a
-//                     theme name or a Quickshell image:// provider, never
-//                     a file path (an app could name a pipe, and a read
-//                     from one never returns: a marketplace reviewer's
-//                     finding on another plugin). Images showing these
-//                     load asynchronously too (ui/MenuItemRow.qml).
+//                     theme icon by name, or Quickshell's in-memory
+//                     pixmaps; never a file. Quickshell's icon provider
+//                     reads image://icon/<name>?path=<folder> from that
+//                     folder when the theme has no such icon, on the UI
+//                     thread, so an app could hang the shell with a pipe
+//                     there: the folder is dropped and the name stays.
 
 function themeName(value) {
   var text = String(value || "").trim()
@@ -47,7 +48,8 @@ function appIcon(value, iconPath) {
   if (!text) return ""
   if (/^image:\/\//i.test(text)) {
     var icon = /^image:\/\/icon\/([^?]*)/i.exec(text)
-    return icon && icon[1].indexOf("/") >= 0 ? "" : text
+    if (!icon) return text
+    return icon[1] && icon[1].indexOf("/") < 0 ? "image://icon/" + icon[1] : ""
   }
   var name = themeName(text)
   return name && iconPath ? String(iconPath(name) || "") : ""

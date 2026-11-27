@@ -158,6 +158,19 @@ Then, if you want everything back as it was:
   keyboard shortcuts open the first copy's panel.
 - **Omarchy's bar at the bottom:** Transom always takes the bottom edge, so
   with Omarchy's "Bottom Bar" setting the two bars stack there.
+- **Each click on the bar empties `hyprctl configerrors`.** The bar's actions
+  run as one Lua chunk inside Hyprland (that's how the pointer stays put),
+  and any Lua chunk clears Hyprland's list of config errors. The red error
+  bar Hyprland draws at load stays on screen; a script that reads the list
+  after a reload may find it empty once you've clicked the bar.
+- **Tray icons from an app's own folder:** the tray protocol lets an app
+  give a folder its icon is read from, and Quickshell reads it on the
+  shell's main thread (Omarchy's own tray does the same). Transom uses only
+  theme icons for the apps' menus, but the tray icon itself still comes
+  from there.
+- **Hidden minimized windows:** with the taskbar setting `minimized:
+  "hidden"`, a click on the active window minimizes it out of sight, as
+  that setting asks; Super+M does the same.
 - English only, for now.
 
 ---
@@ -279,7 +292,9 @@ widget then takes no room on the top bar and Transom keeps running; the
 bottom bar's right-click menu has **Top-bar icon** to bring it back. That
 row also puts the widget back on Omarchy's bar if it was dragged off
 (through Omarchy's own command, the one change to Omarchy's config
-Transom ever asks for, and only on that click).
+Transom ever asks for, and only on that click). That only helps an install
+listed in `shell.json`'s `plugins`: on an `--enable` install, dragging the
+widget off turns Transom off, bar and all (below).
 
 Why not remove it: Omarchy runs a plugin that has a top-bar widget only
 while that widget is on a bar, unless the plugin is also in the `plugins`
@@ -689,7 +704,7 @@ top bar runs, with its real panel, which opens upward.
 | `BarWidget.qml`, `TopBarWidget.js`, `Registry.js` | The optional top-bar widget: its icon and dropdown; when the taskbar may be hidden and the dropdown's choices; how the widget finds the service on a bar that isn't Omarchy's. |
 | `IconStyle.js` | Which style each app icon gets (`iconStyle`, `windowIconStyle`, `iconStyleOn`, exceptions). |
 | `ui/CrossbarIcon.qml` | The Transom mark, drawn for the top-bar widget. |
-| `defaults.json` | The layout and settings used until `~/.config/omarchy/transom.json` exists. |
+| `defaults.json` | The layout used until `~/.config/omarchy/transom.json` exists: which widgets, in which section. Settings left out of a file take each widget's own defaults. |
 | `widgets/Tasks.qml` | The taskbar buttons (`tasks`) and their right-click menu. |
 | `widgets/QuickLaunch.qml`, `QuickLaunchModel.js` | Quick launch: buttons, launching, its menu; the model parses `apps` and does pinning. |
 | `ui/AppIcon.qml` | An app icon that falls back through candidate images, in the bar's icon style. |

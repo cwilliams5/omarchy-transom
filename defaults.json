@@ -1,49 +1,5 @@
 {
-  "bar": {
-    "maximizedRaiseWorkaround": true,
-    "locked": false
-  },
   "left": [],
-  "center": [
-    {
-      "id": "tasks",
-      "align": "center",
-      "labels": "title",
-      "buttonWidth": 180,
-      "minTextWidth": 90,
-      "windows": "workspace",
-      "minimized": "dimmed",
-      "activeClick": "minimize",
-      "middleClick": "close",
-      "tooltip": true,
-      "tooltipDelay": 600,
-      "scroll": true,
-      "reorder": true,
-      "urgentTint": true,
-      "workspaces": 5,
-      "titleSymbols": "keep",
-      "combine": "never",
-      "thumbnails": false
-    }
-  ],
-  "right": [
-    {
-      "id": "tray",
-      "overflow": true,
-      "maxIcons": 6,
-      "pinned": [],
-      "order": [],
-      "hidden": [],
-      "reorder": true,
-      "tooltip": true,
-      "tooltipDelay": 600,
-      "replaceLeftClick": true,
-      "replaceLeftClickWaitMs": 300,
-      "nativeClick": [],
-      "restoreTo": "origin"
-    },
-    {
-      "id": "showdesktop"
-    }
-  ]
+  "center": [{ "id": "tasks" }],
+  "right": [{ "id": "tray" }, { "id": "showdesktop" }]
 }

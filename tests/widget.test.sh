@@ -61,10 +61,15 @@ Item {
 EOF
 
 # Every command Transom runs, logged instead of run.
-for c in hyprctl omarchy omarchy-shell omarchy-launch-tui uwsm-app gtk-launch xdg-terminal-exec notify-send busctl; do
+for c in hyprctl omarchy omarchy-shell omarchy-launch-tui uwsm-app gtk-launch xdg-terminal-exec notify-send; do
   printf '#!/bin/sh\necho "%s $*" >> "%s/calls.txt"\n' "$c" "$dir" > "$dir/bin/$c"
   chmod +x "$dir/bin/$c"
 done
+# timeout: its deadline and the command it guards are logged (not the
+# command's arguments, which that command's own stand-in logs), then the
+# real timeout runs it, so deadlines still apply.
+printf '#!/bin/sh\necho "timeout $1 $2 $3" >> "%s/calls.txt"\nexec /usr/bin/timeout "$@"\n' "$dir" > "$dir/bin/timeout"
+chmod +x "$dir/bin/timeout"
 
 # Omarchy's bar layout with the widget on it, and Transom not in plugins
 # (an `omarchy plugin add --enable` install).
@@ -81,6 +86,7 @@ import Quickshell
 import qs.Commons
 import "file://$dir/repo" as T
 import "file://$dir/repo/widgets" as TW
+import "file://$dir/repo/ui" as TU
 ShellRoot {
   // The bar config the plugin host hands a service: Omarchy's bar section.
   QtObject {
@@ -122,6 +128,13 @@ ShellRoot {
     function dismissPopups() {}
   }
   TW.ShowDesktop { id: sd; bar: fakeTaskbar; workspaceId: 2; toplevels: [] }
+  // A menu card with 30 rows of 30 px, to see it scroll past its room.
+  Item {
+    TU.MenuCard {
+      id: card
+      Repeater { model: 30; delegate: Rectangle { width: 100; height: 30 } }
+    }
+  }
   // Not loaded at first: the start-up grace is tested before it appears.
   Loader { id: widgetLoader; active: false; sourceComponent: Component { T.BarWidget { bar: fakeBar } } }
   readonly property var w: widgetLoader.item
@@ -132,7 +145,8 @@ ShellRoot {
         loaded: !!w, ready: !!w && w.serviceReady, copies: svc.widgetCopies, problem: svc.settingsProblem,
         onBar: svc.widgetOnBar, shown: svc.taskbarShown, iconShown: svc.topBarIconShown,
         warn: svc.iconKeepsTransomOn, width: w ? w.implicitWidth : -1,
-        keys: w ? w.navKeys : [], cursor: w ? w.cursorKey : "", hidden: svc.hidden
+        keys: w ? w.navKeys : [], cursor: w ? w.cursorKey : "", hidden: svc.hidden,
+        autohide: svc.settings.autohide === true
       })
     }
     function move(dx: int, dy: int): string { w.moveCursor(dx, dy); return w.cursorKey }
@@ -155,14 +169,28 @@ ShellRoot {
     function visibleIcon(): string { return String(w.visible) }
     function focus(address: string): string { svc.focusWindow(address); return "ok" }
     function restore(address: string, workspace: int): string { svc.restoreWindow(address, workspace); return "ok" }
+    function minimizeCmd(address: string): string { return svc.minimizeCommand([address]) }
     function setIcon(on: bool): string { svc.setTopBarIconShown(on); return "ok" }
     function layout(on: bool): string { fakeShell.widgetOnLayout = on; return String(svc.widgetOnBar) }
+    // Several changes in one tick, as a script or a fast hand could make.
+    function fiveSaves(): string {
+      svc.updateWidget("bar", { locked: true })
+      svc.updateWidget("bar", { autohide: true })
+      svc.updateWidget("bar", { pointerToWindow: true })
+      svc.updateWidget("bar", { hideWithTopBar: false })
+      svc.updateWidget("bar", { iconTint: "text" })
+      return "ok"
+    }
     function sdReset(chain: string, deadline: int, settle: int): string {
       fakeTaskbar.minimizes = []; fakeTaskbar.restores = []; fakeTaskbar.chainCommand = chain
       sd.chainDeadlineMs = deadline; sd.settleMs = settle; sd.workspaceId = 2; sd.minimizedByUs = ({})
       return "ok"
     }
     // Base64: qs ipc splits an argument at its commas.
+    function menuCard(room: int): string {
+      card.maxHeight = room
+      return JSON.stringify({ height: Math.round(card.height), full: Math.round(card.fullHeight), scrolls: card.scrolls })
+    }
     function sdWindows(json64: string): string { sd.toplevels = JSON.parse(Qt.atob(json64)); return "ok" }
     function sdWorkspace(id: int): string { sd.workspaceId = id; return "ok" }
     function sdClick(): string { sd.clicked(); return "ok" }
@@ -238,7 +266,7 @@ check "a file edited to hide both: the taskbar still shows (no way back otherwis
 jq 'del(.bar.visible) | del(.bar.topBarIcon)' "$home/.config/omarchy/transom.json" > "$dir/t.tmp" && mv "$dir/t.tmp" "$home/.config/omarchy/transom.json"; sleep 0.6
 
 wt cursor maxIcons >/dev/null; wt move 1 0 >/dev/null; wt move 1 0 >/dev/null; wt move -1 0 >/dev/null; sleep 0.1
-check "l and h on the slider wait for the key to stop" "$(file '.right[] | select(.id == "tray") | .maxIcons')" "6"
+check "l and h on the slider wait for the key to stop (nothing written yet)" "$(file '.right[] | select(.id == "tray") | .maxIcons')" "null"
 sleep 0.5
 check "...then save once: one icon more" "$(file '.right[] | select(.id == "tray") | .maxIcons'),$(grep -c 'setting tray {"maxIcons":' "$dir/log.txt")" "7,1"
 wt maxIcons 3 >/dev/null; sleep 0.4
@@ -288,6 +316,13 @@ wt cursor locked >/dev/null; wt activate >/dev/null; sleep 0.5
 check "a symlink replaced by a plain file: the next click keeps what's there" "$(file ._marker)" '"kept"'
 check "...and saves its change on top" "$(file .bar.locked)" "false"
 
+# Five changes in one tick: every one is saved (writes in the background
+# made the next save read the old file and drop the one before, R4-M1).
+cp "$cfgfile" "$dir/before-five.json"
+wt fiveSaves >/dev/null; sleep 0.5
+check "five changes in one tick are all saved" "$(file '[.bar.locked, .bar.autohide, .bar.pointerToWindow, .bar.hideWithTopBar, .bar.iconTint]')" '[true,true,true,false,"text"]'
+cp "$dir/before-five.json" "$cfgfile"; sleep 0.6
+
 # In-place saves (an editor truncating first): no notification (R2-L2).
 before=$(grep -c '^notify-send' "$dir/calls.txt" 2>/dev/null || true)
 text=$(cat "$cfgfile"); : > "$cfgfile"; sleep 0.15; printf '%s\n' "$text" > "$cfgfile"; sleep 1
@@ -296,7 +331,7 @@ check "an in-place save doesn't notify" "$(( $(grep -c '^notify-send' "$dir/call
 # A failed save: rolled back, and said until a save works (R2-L1).
 chmod 444 "$cfgfile"; chmod 555 "$home/.config/omarchy"
 wt cursor autohide >/dev/null; wt activate >/dev/null; sleep 0.6
-check "a save that fails rolls back and says so" "$(st '.problem | test("couldn.t be saved")'),$(file .bar.autohide)" "true,true"
+check "a save that fails rolls back and says so" "$(st '.problem | test("couldn.t be saved")'),$(file .bar.autohide),$(st .autohide)" "true,true,true"
 sleep 0.6
 check "...and keeps saying so" "$(st '.problem | test("couldn.t be saved")')" "true"
 chmod 755 "$home/.config/omarchy"; chmod 644 "$cfgfile"
@@ -377,6 +412,11 @@ check "...a click on another workspace meanwhile (one was queued here) runs ther
 sdreset "sleep 5.4321; true" 800 300; wt sdWindows "$open2" >/dev/null
 wt sdClick >/dev/null; started=$(sdst '[.minimizes, .busy]'); wt sdClick >/dev/null; sleep 1.5
 check "...a chain past its deadline is stopped and the queued click dropped (rule 20)" "$started,$(sdst '[.restores, .queued, .busy]')" '[["0xa,0xb"],true],[[],false,false]'
+# A chain that ignores the polite stop is killed a second later (timeout's
+# exit 137): the queued click is dropped all the same.
+sdreset "trap '' TERM; sleep 2.7; true" 800 300; wt sdWindows "$open2" >/dev/null
+wt sdClick >/dev/null; wt sdClick >/dev/null; sleep 2.6
+check "...a chain killed past its deadline drops the queued click too" "$(sdst '[.minimizes, .restores, .queued, .busy]')" '[["0xa,0xb"],[],false,false]'
 # Anchored: only the sleep itself, not a shell whose command line names it.
 check "...everything it started stopped too" "$(pgrep -f '^sleep 5[.]4321$' | wc -l)" "0"
 
@@ -403,13 +443,20 @@ said=$(qs ipc -p "$dir/cfg" call transom set bar '{"locked": false}' | cut -c1-9
 check "a broken file the watcher never saw: a change writes nothing, and says why" "$said,$(cat "$cfgfile"),$(st '.problem | test("JSON")')" 'not saved,{ "bar": { "locked": tr,true'
 rm "$cfgfile"; sleep 0.6
 qs ipc -p "$dir/cfg" call transom set bar '{"autohide": true}' >/dev/null; sleep 0.4
-check "no file at all: a change creates it from the defaults, with the change" "$(st .problem),$(file '[.bar.autohide, .bar.locked, (.center | map(.id) | join(",")), (.right | map(.id) | join(","))]')" ',[true,false,"tasks","tray,showdesktop"]'
+check "no file at all: a change creates it from the defaults, with the change" "$(st .problem),$(file '[.bar.autohide, (.center | map(.id) | join(",")), (.right | map(.id) | join(","))]')" ',[true,"tasks","tray,showdesktop"]'
+check "...and freezes no default into it (a default changed later still applies)" "$(file '[(.bar | keys), (.center[0] | keys), (.right[0] | keys)]')" '[["autohide"],["id"],["id"]]'
+
+# A menu taller than the room above the bar scrolls inside that room; one
+# that fits is its own height (a long bar menu ran off a short screen).
+check "a menu card taller than its room is the room's height, and scrolls" "$(wt menuCard 300 | jq -c '[.height, .scrolls, .full > 900]')" '[300,true,true]'
+check "...one that fits is its own height" "$(wt menuCard 2000 | jq -c '[.height == .full, .scrolls]')" '[true,false]'
+check "...and with no room known (0), never limited" "$(wt menuCard 0 | jq -c '[.height == .full, .scrolls]')" '[true,false]'
 
 errors=$(grep -aE 'ReferenceError|TypeError|is not defined|Cannot assign|unavailable|Failed to load|Unable to assign' "$dir/log.txt" | grep -v qmlscanner || true)
 check "no QML errors" "$errors" ""
 # Omarchy's own Style reads a few Hyprland options (hyprctl -j getoption):
 # read-only, and not Transom's. Anything else is a failure.
-check "nothing else ran on the desktop" "$(grep -v -e '^hyprctl -j getoption ' -e '^notify-send ' "$dir/calls.txt" 2>/dev/null)" ""
+check "nothing else ran on the desktop" "$(grep -v -e '^hyprctl -j getoption ' -e '^notify-send ' -e '^timeout ' "$dir/calls.txt" 2>/dev/null)" ""
 # The real dispatch path (Service.qml), through the stand-in hyprctl, with
 # a good settings file again (the checks above leave it broken).
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$home/.config/omarchy/transom.json"; sleep 0.6
@@ -419,9 +466,13 @@ check "a target that isn't an address never reaches Hyprland's Lua (R1-L4)" "$(g
 check "...an action runs as one chunk, the pointer kept where it is by default" "$(grep -c '^hyprctl repl .*no_warps = true.*address:0x0.*no_warps = w' "$dir/calls.txt")" "1"
 check "a restore to a workspace that isn't one does nothing; a real one dispatches there" \
   "$(grep -c 'workspace = "-1"' "$dir/calls.txt"),$(grep -c 'workspace = "2"' "$dir/calls.txt")" "0,1"
+check "...and turns the window's animation back on afterwards" "$(grep -c '^hyprctl repl .*no_anim", value = "unset"' "$dir/calls.txt")" "1"
+check "every action reaches Hyprland under a 2 s deadline (rule 20)" "$(grep -c '^timeout 2 hyprctl repl' "$dir/calls.txt"),$(grep -c '^hyprctl repl' "$dir/calls.txt")" "3,3"
+check "the bar's minimizes keep the pointer too" "$(wt minimizeCmd 0xabc | grep -c -- '--keep-pointer')" "1"
 qs ipc -p "$dir/cfg" call transom set bar '{"pointerToWindow": true}' >/dev/null; sleep 0.3; : > "$dir/calls.txt"
 wt focus 0xabc >/dev/null; sleep 0.4
 check "Move pointer to window on: Hyprland's own behaviour" "$(grep -c 'address:0xabc' "$dir/calls.txt"),$(grep -c 'no_warps' "$dir/calls.txt")" "1,0"
+check "...for its minimizes too" "$(wt minimizeCmd 0xabc | grep -c -- '--keep-pointer')" "0"
 
 # The widget dragged off the top bar: the bar menu's "Top-bar icon" puts it
 # back, through Omarchy's own command, and only when it isn't on a bar. A

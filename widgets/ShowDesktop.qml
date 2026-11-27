@@ -141,11 +141,14 @@ Item {
     if (again) root.clicked()
   }
 
-  // The chain's end: done, or stopped at its deadline (timeout's 124, or
-  // 137 once it had to kill), when a queued click is dropped.
-  function chainEnded(code) {
+  // The chain's end: done, or stopped at its deadline, when a queued click
+  // is dropped. timeout exits 124 once it stopped the chain; when the chain
+  // ignored that, timeout kills its whole process group a second later, its
+  // own process included, so it ends by a signal (status 1, a crash to
+  // Quickshell) rather than with an exit code.
+  function chainEnded(code, status) {
     if (!root.busy) return
-    if (code === 124 || code === 137) {
+    if (code === 124 || code === 137 || (status !== undefined && status !== 0)) {
       console.warn("transom: show desktop: minimizing took over " + root.chainDeadlineMs + " ms; stopped")
       root.giveUp()
       return
@@ -163,7 +166,7 @@ Item {
 
   Process {
     id: chain
-    onExited: function(code) { root.chainEnded(code) }
+    onExited: function(code, status) { root.chainEnded(code, status) }
   }
 
   Timer {

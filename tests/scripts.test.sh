@@ -61,6 +61,17 @@ check "an address that isn't one is refused before any dispatch" "$status,$(wc -
 start=$(date +%s%N); HYPR_HANGS=1 "$repo/minimize" 0xb2; status=$?; took=$(( ($(date +%s%N) - start) / 1000000 ))
 check "Hyprland not answering: minimize gives up within its deadline, moving nothing" "$status,$((took < 4000)),$(wc -l < "$dir/dispatches.txt")" "1,1,0"
 
+# minimize's chunk is never a request of k * 1023 bytes (Hyprland would
+# freeze): measure it, then make an address that would land it on 1023.
+: > "$dir/dispatches.txt"; "$repo/minimize" --keep-pointer 0xb2
+base=$(sed -n 's/^repl //p' "$dir/dispatches.txt" | head -1 | tr -d '\n' | wc -c)
+long="0xb2$(printf 'a%.0s' $(seq 1 $(( 1017 - base ))))"
+echo "[{\"address\":\"$long\",\"workspace\":{\"id\":3,\"name\":\"3\"},\"tags\":[]}]" > "$dir/clients.json"
+: > "$dir/dispatches.txt"; "$repo/minimize" --keep-pointer "$long"
+sent=$(sed -n 's/^repl //p' "$dir/dispatches.txt" | head -1 | tr -d '\n' | wc -c)
+check "minimize's chunk is moved off a 1023-byte request by a space" "$(( (6 + sent) % 1023 != 0 )),$(( sent == 1018 ))" "1,1"
+echo '[{"address":"0xa1","workspace":{"id":2,"name":"2"},"tags":[]},{"address":"0xb2","workspace":{"id":3,"name":"3"},"tags":["omarchy-minimized-from-1"]},{"address":"0xc3","workspace":{"id":-98,"name":"special:scratchpad"},"tags":[]}]' > "$dir/clients.json"
+
 # The pointer chunks (Transom's TasksModel.dispatchChunk and minimize's),
 # run in Lua against a stand-in Hyprland API: the steps run with the
 # pointer's moves off and the user's values come back; with an option

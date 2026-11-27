@@ -55,43 +55,58 @@ gets a redesign, not another patch. Two areas qualified after R3.
 
 **R4 findings** (S = safety report, F = fit report; Cody chose, 2026-11-26)
 
-- [ ] **R4-M1 Two saves in one write lose the first** (S F1, F F2;
+- [x] **R4-M1 Two saves in one write lose the first** (S F1, F F2;
   reproduced 3 in 10). Quickshell writes in the background and a newer
   write cancels a queued one; the redesigned save re-reads the file, so a
   second save read the old text. A regression from the settings redesign.
   Fix: blocking writes. Test: two changes in one tick.
-- [ ] **R4-M2 A tray menu icon can freeze the shell** (S F2). Quickshell's
+- [x] **R4-M2 A tray menu icon can freeze the shell** (S F2). Quickshell's
   `image://icon/<name>?path=<the app's folder>` falls back to reading
   `<folder>/<name>` on the UI thread (a pixmap provider ignores
   `asynchronous`); a pipe there hangs it. The R3 test pinned the bypass.
   Fix: menu icons by theme name only. The tray icon itself has the same
   exposure (the tray protocol's own icon folder), as Omarchy's tray does:
   kept, documented.
-- [ ] **R4-M3 An Omarchy web-app launcher wins over the native app** (S F3):
+- [x] **R4-M3 An Omarchy web-app launcher wins over the native app** (S F3):
   Omarchy ships `Discord.desktop` (a web app); with native Discord a click
   could open the web app. Fix: web-app launchers only when nothing else
   matches; fixtures with Omarchy's web-app entries.
-- [ ] **R4-L1 The bar menu can't scroll** (F F3): about 672 px tall; off a
+- [x] **R4-L1 The bar menu can't scroll** (F F3): about 672 px tall; off a
   720 px screen with one extra row. Fix: the menu card scrolls when taller
   than the screen (every menu).
-- [ ] **R4-L2 Hyprland's 1023-byte read** (S nit, F nit): the restore
+- [x] **R4-L2 Hyprland's 1023-byte read** (S nit, F nit): the restore
   request grows with the window count. Fix: pad by a space (Tracery's rule).
-- [ ] **R4-L3 The first save freezes every default** (F F6): `defaults.json`
+- [x] **R4-L3 The first save freezes every default** (F F6): `defaults.json`
   spelled out each setting. Fix: the layout only. Files already saved keep
   theirs.
-- [ ] **R4-L4 The tray's "most recent window" leaned on Omarchy** refreshing
+- [x] **R4-L4 The tray's "most recent window" leaned on Omarchy** refreshing
   window data on focus changes (F F5). Fix: refresh at the click.
-- [ ] **R4-T Tests:** the mutation runner counted a mutant that doesn't
+- [x] **R4-T Tests:** the mutation runner counted a mutant that doesn't
   compile as caught (F T1; `settings-choice-unchecked` was one); the
   failed-save rollback untested (F F4); survivors F2, F3, F5, Q1b, Q2, Q3,
   Q4, Q6, SD-137 to cover where a seam allows; dead `failed` path in
   `afterClick` and its test and mutation (F D1).
-- [ ] **R4-D Docs and comments:** 39 comments citing review IDs or dates
+- [x] **R4-D Docs and comments:** 39 comments citing review IDs or dates
   (F); CLAUDE.md status, counts, suite time; claims: menu icons "never a
   path", saves "never built on memory" (S F5, F F1), rule 9 (S F4), rule 20
   (nested timeouts); the README: each click empties `hyprctl
   configerrors`; the put-back row can't help `--enable` installs (Transom
   isn't running then).
+
+Fixed 2026-11-26, each with a test that fails without it (mutation entries
+r4-*, all killed; the R3-6 and R4-L3 ones repointed). Found while testing
+the fixes: show desktop took a chain that `timeout` had to kill for a
+finished one (timeout then kills itself, so it ends by a signal, not exit
+137), and ran the queued click on it; the R4 test for the killed chain
+caught it, now fixed. The tray's refresh at the click (R4-L4) and the
+menu's scrolling in a real popup are by reading and live.
+
+Weight of the round (code, comments and tests left out): 56 lines added,
+14 removed; branches +27, -12. New state: the menu card's limit
+(`maxHeight`, set from the popup's room) and two values worked out from it
+and the screen; nothing new in the save path or show desktop. The tray
+lost its dead "failed view" branch; 32 comments lost their review IDs and
+dates.
 
 Accepted as known limits (Cody, 2026-11-26): with minimized windows hidden
 from the taskbar (`minimized: "hidden"`), a click on the active window

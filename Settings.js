@@ -86,8 +86,8 @@ function parse(entry, spec) {
 // of entries with a string id; "bar" when it's an object; and every other
 // top-level key as it is, so a save never drops it. Anything left out is
 // said in problems. The service refuses to save while there are any, so a
-// file it doesn't fully understand is never overwritten (strict review
-// R1-H4: a typo made the next click replace the whole file).
+// file it doesn't fully understand is never overwritten (a typo in it
+// would otherwise let the next click replace the whole file).
 function readLayout(text, sections) {
   var parsed
   try {
@@ -127,7 +127,7 @@ function readLayout(text, sections) {
 // The layout to run on while the user's file has never been read whole
 // this session (broken at start-up): as given (the defaults), minus anything
 // that closes or launches, which the user may have switched off in the file
-// that can't be read (strict review R2-L4).
+// that can't be read.
 function safeLayout(layout, sections) {
   var out = JSON.parse(JSON.stringify(layout || {}))
   for (var s = 0; s < sections.length; s++) {

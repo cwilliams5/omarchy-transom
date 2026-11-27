@@ -42,7 +42,7 @@ Item {
   // Captured for a while and still no picture.
   property bool gaveUp: false
   // The check gave no answer (hyprctl failed, or the window had gone): no
-  // capture then, "No preview" instead (strict review R1-L5: it captured).
+  // capture then, "No preview" instead.
   property bool unknown: false
 
   readonly property string address: {

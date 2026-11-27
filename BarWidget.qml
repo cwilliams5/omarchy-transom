@@ -112,7 +112,7 @@ Panel {
 
   // Without its icon the widget is invisible and takes no room, so Omarchy's
   // bar skips it for Tab and for its numbered panel keys (they count the
-  // panels a user can see; strict review R2-L11). It still exists, so it
+  // panels a user can see). It still exists, so it
   // still counts itself with the service.
   visible: showIcon
   implicitWidth: showIcon ? button.implicitWidth : 0
@@ -748,7 +748,7 @@ Panel {
       hasCursor: root.cursorKey === choiceRow.key
       // Omarchy's Dropdown sets its own value on a pick, which breaks this
       // binding: re-bind, so the row follows the setting again (a change from
-      // the bar menu or the file, or a save that was refused; R2-M3).
+      // the bar menu or the file, or a save that was refused).
       onChanged: function(value) {
         choiceRow.picked(value)
         choice.value = Qt.binding(function() { return choiceRow.value })
@@ -802,7 +802,7 @@ Panel {
       value: sliderRow.value
       enabled: root.serviceReady
       // Released fires per wheel event too: through the same debounce as
-      // h/l, so a touchpad flick saves once (strict review R2-L8).
+      // h/l, so a touchpad flick saves once.
       onReleased: function(value) { root.queueMaxIcons(value) }
     }
 

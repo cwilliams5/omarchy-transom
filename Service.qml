@@ -274,7 +274,7 @@ Item {
   // too, until a copy has had time to count itself, so a hidden taskbar
   // doesn't flash up at every shell start. After that only a live copy is a
   // way back: a widget in the layout that never loads (broken by an update,
-  // or a replacement bar that doesn't draw it) isn't (strict review R1-M1).
+  // or a replacement bar that doesn't draw it) isn't.
   property int startupGraceMs: 10000
   property bool startupGrace: true
   Timer {
@@ -322,8 +322,8 @@ Item {
     if (on && !root.widgetOnBar) {
       // Put back from the taskbar's own menu: the taskbar stays, even if
       // it was saved as hidden before the widget went (a saved "hidden"
-      // otherwise applies again when the widget is back, R2-L7, and the
-      // bar just clicked would vanish).
+      // otherwise applies again when the widget is back, and the bar
+      // just clicked would vanish).
       root.putWidgetOnTopBar()
       root.updateWidget("bar", { topBarIcon: undefined, visible: undefined })
       return
@@ -348,8 +348,8 @@ Item {
 
   // When the last copy has been gone for a second, the taskbar shows
   // (taskbarShown). Nothing is written: a saved "hidden" applies again when
-  // the widget comes back, as the user left it (R2-L7: a monitor change
-  // could otherwise rewrite the file).
+  // the widget comes back, as the user left it (a monitor change would
+  // otherwise rewrite the file).
   Timer {
     id: widgetGoneTimer
     interval: 1000
@@ -366,7 +366,7 @@ Item {
     if (root.settings.visible !== false) return "shown"
     if (root.updateWidget("bar", { visible: undefined })) return "shown"
     // Showing is the way back, so it works while the file can't be saved
-    // over, in memory only (R2-L3).
+    // over, in memory only.
     var next = JSON.parse(JSON.stringify(root.layout))
     if (next.bar) delete next.bar.visible
     root.layout = next
@@ -404,7 +404,7 @@ Item {
 
   // Omarchy creates its defaults folder only when an agent is first picked,
   // and a watch on a missing folder never fires, so while no agent is known
-  // the file is read again on window events too (strict review R1-L10).
+  // the file is read again on window events too.
   FileView {
     id: agentFile
     path: Quickshell.env("HOME") + "/.config/omarchy/defaults/agent"
@@ -434,16 +434,16 @@ Item {
   // defaults.
   property string settingsError: ""
   // The last save failed (an unwritable file or folder): the bar went back
-  // to what's on disk, and says so until a save works (R1-L6, R2-L1).
+  // to what's on disk, and says so until a save works.
   property string saveError: ""
   readonly property string settingsProblem: settingsError !== "" ? settingsError : saveError
   // A good file has been read this session. Until then a broken one runs on
-  // the defaults minus anything that closes or launches (R2-L4).
+  // the defaults minus anything that closes or launches.
   property bool readGood: false
 
   // A problem is notified once it has lasted half a second (an editor
-  // saving in place empties the file for a moment, R2-L2), and a later one
-  // again once the first has cleared (R2-L1). The bar menu and the
+  // saving in place empties the file for a moment), and a later one again
+  // once the first has cleared. The bar menu and the
   // dropdown say it too, for as long as it lasts.
   property string notifiedProblem: ""
   onSettingsProblemChanged: {
@@ -489,9 +489,9 @@ Item {
   // starts from the defaults; one that's there but can't be read, or doesn't
   // fully parse, is never written (rule 19). So the rule holds in one place,
   // decided at the moment of saving, and memory (layout) only mirrors the
-  // file for the bar to draw: it's never what a save is built on. (Before,
-  // a save wrote memory out, and three review rounds each found a path that
-  // left memory out of step with the file: R1-H4, R2-M1, R3-5.)
+  // file for the bar to draw: it's never what a save is built on. (When a
+  // save wrote memory out, every path that left memory out of step with
+  // the file could overwrite it.)
   //
   // edit(layout) gets a copy of the file's layout and returns the next one,
   // or null to change nothing. Returns whether it was saved.
@@ -503,7 +503,7 @@ Item {
       return false
     }
     // The watcher missed a change (once a symlinked transom.json is replaced
-    // or re-pointed, it keeps reading the old target, R2-M1): point it at
+    // or re-pointed, it keeps reading the old target): point it at
     // the path afresh, before writing, so the write and later edits land on
     // the file that's there now.
     if (disk.exists && disk.text !== root.layoutText) {
@@ -582,6 +582,11 @@ Item {
     id: userFile
     path: root.configPath
     blockLoading: true
+    // A save waits for its write, so the next save's fresh read finds it:
+    // Quickshell writes in the background otherwise, and a newer write
+    // cancels one still queued, so a second save straight after a first
+    // read the old text and dropped the first change.
+    blockWrites: true
     watchChanges: true
     printErrors: false
     onLoaded: {
@@ -730,7 +735,7 @@ Item {
   // ------------------------------------------------- windows and apps
 
   // A dispatch's window. Only ever a Hyprland address (0x and hex): nothing
-  // else may reach Hyprland's Lua (rule 18; strict review R1-L4).
+  // else may reach Hyprland's Lua (rule 18).
   function target(address) {
     var value = TasksModel.normalizeAddress(address)
     if (!/^0x[0-9a-fA-F]+$/.test(value)) value = "0x0"
@@ -775,8 +780,8 @@ Item {
   // once it has focus (no raise or bring_to_top helps), and those windows
   // then look clickable but aren't. Taking it out of maximized, raising it
   // and maximizing it again does put it on top. Animation is off meanwhile,
-  // so it isn't seen. Found 2026-11-17 with a floating window over a
-  // maximized browser; reproduced with test windows.
+  // so it isn't seen. Seen with a floating window over a maximized
+  // browser, and reproduced with test windows.
   function raiseSteps(t, maximized) {
     if (!maximized) return { steps: ["hl.dsp.window.alter_zorder({ mode = \"top\", " + t + " })"], after: [] }
     return {
@@ -880,7 +885,7 @@ Item {
 
   // Which screen each workspace was last on, kept after Hyprland drops an
   // empty workspace, so a window minimized from a screen with no bar keeps
-  // its button on the bars there are (strict review R2-L5). As
+  // its button on the bars there are. As
   // [{ id, monitorName }] for TasksModel.barlessWorkspaces.
   property var workspaceScreenNames: Object.create(null)
   readonly property var currentWorkspaceScreens: Hyprland.workspaces.values.map(function(workspace) {

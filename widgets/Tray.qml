@@ -58,7 +58,7 @@ Item {
   }
 
   // The top bar's layout and this bar's (only the widgets switched on), to
-  // spot icons a widget stands in for (strict review R1-L7).
+  // spot icons a widget stands in for.
   readonly property var layouts: bar ? [bar.topBarLayout, bar.shownLayout] : []
 
   // { bar: [items], overflow: [items] }
@@ -121,8 +121,7 @@ Item {
   // replaceLeftClick: false, or the app in nativeClick, skips 2 and 3.
   // The app's windows are found through its launcher, in Hyprland's window
   // list as the shell has it (appView), at the moment: nothing to run and
-  // nothing to wait for, so no answer can come late (strict review R4: a
-  // helper script used to find them by process, over D-Bus).
+  // nothing to wait for, so no answer can come late.
   function leftClick(item, anchor) {
     var icon = tray.iconOf(item)
     var name = tray.nameOf(item)
@@ -145,6 +144,10 @@ Item {
     tray.clickItem = item
     tray.clickAnchor = anchor
     tray.clickBefore = tray.appView(item)
+    // Which of the app's windows was used last comes from the window data
+    // (focusHistoryID), which Quickshell only updates on a refresh: ask for
+    // one now, so the view after the click has it fresh.
+    Hyprland.refreshToplevels()
     console.log("transom: tray " + name + " -> its own click first")
     item.activate()
     clickTimer.interval = tray.cfg.replaceLeftClickWaitMs

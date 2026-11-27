@@ -45,7 +45,7 @@ var REFRESH_EVENTS = ["openwindow", "movewindowv2", "changefloatingmode", "fulls
 // stream of events can't keep pushing the refresh back. activewindowv2
 // fires on every focus change (often, with focus following the pointer), so
 // it counts only when the window now active was hidden or grouped in the
-// last snapshot: a group tab switch (strict review R2-L9).
+// last snapshot: a group tab switch.
 function startsRefresh(name, timerRunning, activeWasHidden) {
   var event = String(name || "")
   if (timerRunning || REFRESH_EVENTS.indexOf(event) < 0) return false
@@ -134,20 +134,30 @@ function activeClickMinimizes(setting, activeSince, barEnteredAt, spentFor) {
 // cursor.warp_on_change_workspace 0, then the user's values back), the way
 // Latch does it. Hyprland runs the chunk start to finish, so nothing else
 // can focus a window while they're off: the user's setting never visibly
-// changes (verified in a nested Hyprland, 2026-11-24). Saving and setting
+// changes (verified in a nested Hyprland). Saving and setting
 // are guarded too: should Hyprland rename or drop one of those options, the
 // steps still run (the pointer just moves) and nothing is left switched
 // off; unguarded, a missing option stopped every action, or left
 // warp_on_change_workspace at 0 for the session (tried in a nested
-// Hyprland, 2026-11-24).
+// Hyprland).
 var POINTER_SAVE = "local ok, w, c = pcall(function() return hl.get_config(\"cursor.no_warps\"), hl.get_config(\"cursor.warp_on_change_workspace\") end)"
   + "; local saved = ok and w ~= nil and c ~= nil"
   + "; if saved then pcall(function() hl.config({ cursor = { no_warps = true, warp_on_change_workspace = 0 } }) end) end"
 var POINTER_RESTORE = "if saved then pcall(function() hl.config({ cursor = { no_warps = w, warp_on_change_workspace = c } }) end) end"
 function dispatchChunk(steps, keepPointer) {
   var body = (steps || []).map(function(step) { return "pcall(function() hl.dispatch(" + step + ") end)" })
-  if (!keepPointer) return body.join("; ")
-  return [POINTER_SAVE].concat(body, [POINTER_RESTORE]).join("; ")
+  if (!keepPointer) return padRequest(body.join("; "))
+  return padRequest([POINTER_SAVE].concat(body, [POINTER_RESTORE]).join("; "))
+}
+
+// Hyprland 0.56 reads a request 1023 bytes at a time and waits for more
+// after a full read, so a request of exactly k * 1023 bytes freezes it until
+// hyprctl gives up (measured in a nested Hyprland). The request is
+// "/repl " and the chunk, all ASCII (addresses, numbers, Lua), so a chunk
+// that would land there gets a trailing space. Show desktop's restore grows
+// with the number of windows, so some count would hit it every time.
+function padRequest(chunk) {
+  return (6 + chunk.length) % 1023 === 0 ? chunk + " " : chunk
 }
 
 // Whether a window's last snapshot shows it maximized: Hyprland's
@@ -159,7 +169,7 @@ function isMaximizedIpc(ipc) {
 
 // Whether show desktop may bring a window back to workspaceId: still
 // minimized, and minimized from there. Hyprland reuses a closed window's
-// address (strict review R1-L1).
+// address.
 function restorable(window, workspaceId) {
   return !!window && String(window.workspaceName || "") === MINIMIZED_WORKSPACE && minimizedFrom(window.tags) === workspaceId
 }
@@ -235,7 +245,7 @@ function belongsTo(window, view) {
   if (skipsTaskbar(window.tags)) return false
   if (mode === "all") return true
   // A screen with no bar: its windows show on the bars there are, as on
-  // Windows with the taskbar on the main display only (strict review R2-L5).
+  // Windows with the taskbar on the main display only.
   if (mode === "monitor") return onMonitor.indexOf(window.workspaceId) >= 0 || (view.barlessWorkspaces || []).indexOf(window.workspaceId) >= 0
   return window.workspaceId === view.workspaceId || (view.barlessActive || []).indexOf(window.workspaceId) >= 0
 }
@@ -425,6 +435,7 @@ if (typeof module !== "undefined") {
     hiddenOrGrouped: hiddenOrGrouped,
     isMaximizedIpc: isMaximizedIpc,
     dispatchChunk: dispatchChunk,
+    padRequest: padRequest,
     APPROACH_MS: APPROACH_MS,
     activeClickMinimizes: activeClickMinimizes,
     restorable: restorable,

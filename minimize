@@ -70,7 +70,11 @@ if (( KEEP_POINTER )); then
   [[ -n $focus ]] && steps+="; pcall(function() hl.dispatch($focus) end)"
   save='local ok, w, c = pcall(function() return hl.get_config("cursor.no_warps"), hl.get_config("cursor.warp_on_change_workspace") end); local saved = ok and w ~= nil and c ~= nil; if saved then pcall(function() hl.config({ cursor = { no_warps = true, warp_on_change_workspace = 0 } }) end) end'
   restore='if saved then pcall(function() hl.config({ cursor = { no_warps = w, warp_on_change_workspace = c } }) end) end'
-  hc repl "$save; $steps; $restore" >/dev/null
+  # Hyprland freezes on a request of exactly k * 1023 bytes ("/repl " and
+  # the chunk): a space moves it off (TasksModel.padRequest).
+  chunk="$save; $steps; $restore"
+  (( (6 + ${#chunk}) % 1023 == 0 )) && chunk+=" "
+  hc repl "$chunk" >/dev/null
 else
   hc dispatch "$move" >/dev/null
   [[ -n $focus ]] && hc dispatch "$focus" >/dev/null

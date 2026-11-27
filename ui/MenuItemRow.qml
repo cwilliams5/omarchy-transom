@@ -60,8 +60,9 @@ Rectangle {
     height: Style.space(16)
     sourceSize: Qt.size(width * 2, height * 2)
     fillMode: Image.PreserveAspectFit
-    // Off the UI thread: a menu's icon can come from an app, and a slow
-    // read must not stall the shell. Local images only (IconSource.js).
+    // Off the UI thread where Qt can: a file is read in the background.
+    // Quickshell's icon provider always draws on the UI thread, which is why
+    // an app's menu icon never names a file (IconSource.appIcon).
     asynchronous: true
     source: IconSource.isLocalUrl(row.iconSource) ? row.iconSource : ""
   }

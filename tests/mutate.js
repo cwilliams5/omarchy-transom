@@ -37,6 +37,23 @@ function copyRepo() {
   return dir
 }
 
+// Whether a file still parses: a mutant that doesn't is "BROKEN", never a
+// kill (a test that fails on load proves nothing about the behaviour).
+// Checked against the unmutated file too, since a file the check can't read
+// (a .pragma library) says nothing either way.
+function parses(file) {
+  const ext = path.extname(file)
+  if (ext === ".json") {
+    try { JSON.parse(fs.readFileSync(file, "utf8")); return true } catch (error) { return false }
+  }
+  if (ext === ".js") return spawnSync("node", ["--check", file]).status === 0
+  if (ext === ".qml") {
+    const run = spawnSync("/usr/lib/qt6/bin/qmllint", ["--bare", file], { encoding: "utf8" })
+    return !/\[syntax\]/.test((run.stdout || "") + (run.stderr || ""))
+  }
+  return spawnSync("bash", ["-n", file]).status === 0
+}
+
 // Runs the suite in dir: { passed, failures: [names of failed checks] }.
 function runSuite(dir) {
   const commands = [["node", ["tests/run.js"]], ["bash", ["tests/scripts.test.sh"]]]
@@ -74,7 +91,13 @@ for (const mutant of mutants) {
       survivors++
       continue
     }
+    const checkable = parses(file)
     fs.writeFileSync(file, text.replace(mutant.find, mutant.replace))
+    if (checkable && !parses(file)) {
+      console.log("BROKEN  " + mutant.name + ": the mutant doesn't parse, so it proves nothing (" + mutant.file + ")")
+      survivors++
+      continue
+    }
     const result = runSuite(dir)
     if (result.passed) {
       survivors++
