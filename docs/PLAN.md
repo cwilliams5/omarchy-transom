@@ -46,7 +46,59 @@ gets a redesign, not another patch. Two areas qualified after R3.
   Tray.qml by reading and live. Trade-off, accepted: an app whose launcher
   names no class its windows use is started rather than focused (most apps
   are single-instance; `nativeClick` is the escape hatch).
-- [ ] **R4 strict review** of everything since R2, on the code we keep.
+- [x] **R4 strict review** of everything since R2, on the code we keep
+  (2026-11-26): two fresh reviewers, `transom-review4-{safety,fit}.md` in
+  the maintainer's review folder. No critical or high. Every finding below
+  checked by the author before fixing (Quickshell's source, the installed
+  launchers, Tracery's notes); the fit reviewer's own mutants: 3 of 19
+  killed in the behaviour changed since R2.
+
+**R4 findings** (S = safety report, F = fit report; Cody chose, 2026-11-26)
+
+- [ ] **R4-M1 Two saves in one write lose the first** (S F1, F F2;
+  reproduced 3 in 10). Quickshell writes in the background and a newer
+  write cancels a queued one; the redesigned save re-reads the file, so a
+  second save read the old text. A regression from the settings redesign.
+  Fix: blocking writes. Test: two changes in one tick.
+- [ ] **R4-M2 A tray menu icon can freeze the shell** (S F2). Quickshell's
+  `image://icon/<name>?path=<the app's folder>` falls back to reading
+  `<folder>/<name>` on the UI thread (a pixmap provider ignores
+  `asynchronous`); a pipe there hangs it. The R3 test pinned the bypass.
+  Fix: menu icons by theme name only. The tray icon itself has the same
+  exposure (the tray protocol's own icon folder), as Omarchy's tray does:
+  kept, documented.
+- [ ] **R4-M3 An Omarchy web-app launcher wins over the native app** (S F3):
+  Omarchy ships `Discord.desktop` (a web app); with native Discord a click
+  could open the web app. Fix: web-app launchers only when nothing else
+  matches; fixtures with Omarchy's web-app entries.
+- [ ] **R4-L1 The bar menu can't scroll** (F F3): about 672 px tall; off a
+  720 px screen with one extra row. Fix: the menu card scrolls when taller
+  than the screen (every menu).
+- [ ] **R4-L2 Hyprland's 1023-byte read** (S nit, F nit): the restore
+  request grows with the window count. Fix: pad by a space (Tracery's rule).
+- [ ] **R4-L3 The first save freezes every default** (F F6): `defaults.json`
+  spelled out each setting. Fix: the layout only. Files already saved keep
+  theirs.
+- [ ] **R4-L4 The tray's "most recent window" leaned on Omarchy** refreshing
+  window data on focus changes (F F5). Fix: refresh at the click.
+- [ ] **R4-T Tests:** the mutation runner counted a mutant that doesn't
+  compile as caught (F T1; `settings-choice-unchecked` was one); the
+  failed-save rollback untested (F F4); survivors F2, F3, F5, Q1b, Q2, Q3,
+  Q4, Q6, SD-137 to cover where a seam allows; dead `failed` path in
+  `afterClick` and its test and mutation (F D1).
+- [ ] **R4-D Docs and comments:** 39 comments citing review IDs or dates
+  (F); CLAUDE.md status, counts, suite time; claims: menu icons "never a
+  path", saves "never built on memory" (S F5, F F1), rule 9 (S F4), rule 20
+  (nested timeouts); the README: each click empties `hyprctl
+  configerrors`; the put-back row can't help `--enable` installs (Transom
+  isn't running then).
+
+Accepted as known limits (Cody, 2026-11-26): with minimized windows hidden
+from the taskbar (`minimized: "hidden"`), a click on the active window
+minimizes it out of sight, as that setting asks (S F4); list settings
+(tray pins, hidden and order, quick launch apps) are computed from what the
+bar shows, so an editor's change to the same list is lost only if the
+watcher missed it, a replaced symlink (S F5, F F1; as in 0.2.0).
 
 ## 0.2.0 (released 2026-11-24)
 
