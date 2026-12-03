@@ -26,6 +26,28 @@ of your screen, holding your windows. Several more meanings fit too:
 (The nautical transom, the flat back of a boat, is a coincidence; the
 branding doesn't use it.)
 
+## The logo
+
+**Crossbar:** a four-pane window whose bottom rail is a solid bar in the
+accent color. It's a window, and it's a taskbar. All three options, and why
+Crossbar won, are below.
+
+## Palette
+
+Crossbar's slate, glass and amber: cool, Nord-like, calm.
+
+| Role | Name | Hex |
+|---|---|---|
+| Background | Slate | `#2E3440` |
+| Accent | Glass | `#88C0D0` |
+| Highlight | Amber | `#EBCB8B` |
+| Text | Snow | `#ECEFF4` |
+
+**Family:** Sash uses this palette too, amber-led, so the two read as a family.
+
+Transom itself follows the user's Omarchy theme: this palette is for the
+logo, README art and the social preview.
+
 ## Rules for every option
 
 - **One color first.** Every icon and wordmark works in a single color
