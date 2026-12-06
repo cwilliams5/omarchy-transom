@@ -803,5 +803,12 @@
     "find": "    add(entry.id)\n",
     "replace": "",
     "why": "R5-T: a launcher with no class whose windows use its whole id has none"
+  },
+  {
+    "name": "widget-test-on-real-bus",
+    "file": "tests/widget.test.sh",
+    "find": "  DBUS_SESSION_BUS_ADDRESS=\"$bus\" \\\n",
+    "replace": "",
+    "why": "the widget test's Quickshell joins the desktop's session bus (a second tray host, the real portals)"
   }
 ]

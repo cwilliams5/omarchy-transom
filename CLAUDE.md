@@ -162,6 +162,8 @@ tests/run.js          node tests for the .js files
 tests/widget.test.sh  the real top-bar widget and service, offscreen, on
                       scratch files: dropdown, keyboard, saves, way back
 tests/scripts.test.sh minimize against a stand-in hyprctl; the pointer chunks in Lua
+tests/sealed.sh,      the widget test's private D-Bus (a bus that can start
+  nested-bus.conf     nothing) and the checks on its own seals
 tests/mutate.js       plants tests/mutations.json one at a time; every
                       mutant must fail a test (--all adds the widget test)
 dev/                  vclick.py (scripted clicks/drags), clicklog.py
@@ -559,11 +561,20 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     logs and answers from fixtures (one that never answers, too), and both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed).
-  - `tests/widget.test.sh` (97 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (101 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
-    with HOME and the XDG folders in a temp folder, no Hyprland connection,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
+    It's sealed off the desktop: a private D-Bus that can start nothing
+    (`tests/sealed.sh`, `tests/nested-bus.conf`), HOME and the XDG folders
+    in a temp folder, no Hyprland connection, and no display
+    (`WAYLAND_DISPLAY`, `DISPLAY` and `QT_QPA_PLATFORMTHEME` unset: a gtk3
+    platform theme starts GTK even offscreen and would reach the real
+    compositor). Its `qs ipc` calls need `--any-display` for that. The
+    test ends by checking each seal on the running Quickshell
+    (`sealed_problems`); never give it the display or the real bus back to
+    make something pass. On the desktop's bus its SystemTray joined the
+    session as a second tray host, and Qt reached the real portals.
     Every command Transom could run is a logging stand-in, and the test
     fails if any but a notification ran. It also loads the real
     `widgets/ShowDesktop.qml` on a stand-in bar with fake windows (its

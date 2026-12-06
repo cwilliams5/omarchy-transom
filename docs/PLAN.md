@@ -21,6 +21,20 @@ verification request.
   It also corrects a false platform fact written in R3/R4 ("the icon
   provider draws on the main thread"): on Wayland it runs on the loader
   thread when the Image is asynchronous.
+- [x] **The widget test sat on the desktop's session bus** (test
+  isolation, medium; an audit of every test rig on the maintainer's
+  machine, 2026-12-03). `tests/widget.test.sh` gave its Quickshell a
+  scratch HOME but the caller's D-Bus and display: the real
+  `Service.qml`'s SystemTray joined the desktop's session as a second tray
+  host (seeing the real tray apps' items), Qt connected to the real portals
+  and accessibility bus, and a gtk3 platform theme held a connection to the
+  real compositor. Nothing checked it. Fixed: a private bus that can start
+  nothing (`tests/sealed.sh`, `tests/nested-bus.conf`, from the
+  omarchy-plugin skill's template), `WAYLAND_DISPLAY`, `DISPLAY` and
+  `QT_QPA_PLATFORMTHEME` unset, `qs ipc --any-display`, and four checks at
+  the end read the seals from the running process. Mutation
+  `widget-test-on-real-bus` (the launch without the private bus) is killed.
+  Test-only; no check needed anything from the real session.
 - [ ] Release: notes with Cody, ff main, tag, GitHub release, then a new
   `[Verify]: Transom` (both acknowledgment boxes ticked).
 

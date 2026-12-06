@@ -11,7 +11,14 @@
 #   dropdown's content in place; every other Ui component is Omarchy's own.
 # - HOME and the XDG folders point into a throwaway folder, so transom.json
 #   and shell.json are scratch files (Transom finds both through HOME).
-# - No Hyprland connection (HYPRLAND_INSTANCE_SIGNATURE unset).
+# - No Hyprland connection (HYPRLAND_INSTANCE_SIGNATURE unset), and no
+#   display: WAYLAND_DISPLAY, DISPLAY and QT_QPA_PLATFORMTHEME unset (a gtk3
+#   platform theme starts GTK even offscreen, and it would connect to the
+#   real compositor through a display left set).
+# - A private D-Bus that can start nothing (nested-bus.conf, sealed.sh), so
+#   the service's SystemTray never joins the desktop's session bus as a
+#   second tray host, and no portal or accessibility bus answers it. The
+#   end of the test checks every one of these seals on the running process.
 # - It runs a copy of the repo with BarWindow.qml (the bars, layer-shell
 #   windows the offscreen platform can't make) swapped for a stub; the
 #   service and the widget are the real files.
@@ -21,7 +28,11 @@ set -uo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 dir=$(mktemp -d -t transom-widget.XXXXXX)
 qs_pid=""
-trap '[ -n "$qs_pid" ] && kill $qs_pid 2>/dev/null; rm -rf "$dir"' EXIT
+real_bus=${DBUS_SESSION_BUS_ADDRESS:-}
+source "$repo/tests/sealed.sh"
+sealed_bus_start "$repo/tests/nested-bus.conf" || exit 1
+bus=$SEALED_BUS
+trap '[ -n "$qs_pid" ] && kill $qs_pid 2>/dev/null; sealed_bus_stop; rm -rf "$dir"' EXIT
 
 # The repo (code only), with the bars stubbed.
 mkdir -p "$dir/repo"
@@ -215,14 +226,18 @@ EOF
 jq '.bar.visible = false' "$dir/repo/defaults.json" > "$home/.config/omarchy/transom.json"
 
 export PATH="$dir/bin:$PATH"
-unset HYPRLAND_INSTANCE_SIGNATURE
-HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_STATE_HOME="$home/.local/state" \
+env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u QT_QPA_PLATFORMTHEME \
+  DBUS_SESSION_BUS_ADDRESS="$bus" \
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_STATE_HOME="$home/.local/state" \
   XDG_CACHE_HOME="$home/.cache" XDG_DATA_HOME="$home/.local/share" \
   QT_QPA_PLATFORM=offscreen qs -p "$dir/cfg" > "$dir/log.txt" 2>&1 &
 qs_pid=$!
 
 fail=0
-wt() { qs ipc -p "$dir/cfg" call transom.widgettest "$@" 2>/dev/null; }
+# --any-display: the test's Quickshell has no display, and qs ipc otherwise
+# looks only on this one; -p still finds only the test's own instance.
+ipc() { qs ipc -p "$dir/cfg" --any-display call "$@"; }
+wt() { ipc transom.widgettest "$@" 2>/dev/null; }
 st() { wt state | jq -r "$1"; }
 file() { jq -c "$1" "$home/.config/omarchy/transom.json" 2>/dev/null; }
 check() { if [ "$2" = "$3" ]; then echo "ok - $1"; else echo "not ok - $1"; echo "    got:  $2"; echo "    want: $3"; fail=1; fi; }
@@ -308,14 +323,14 @@ wt showBar >/dev/null; sleep 0.4
 # The dropdown's choice rows follow the setting after a pick (R2-M3).
 wt pick combine always >/dev/null; sleep 0.4
 check "a pick in the dropdown is saved" "$(file '.center[] | select(.id == "tasks") | .combine')" '"always"'
-qs ipc -p "$dir/cfg" call transom set tasks '{"combine": "never"}' >/dev/null; sleep 0.4
+ipc transom set tasks '{"combine": "never"}' >/dev/null; sleep 0.4
 check "...and a change from elsewhere shows in the row afterwards" "$(wt dropdownValue combine)" "never"
 
 # The slider: a burst of releases (a touchpad flick) saves once (R2-L8).
 before=$(grep -c 'setting tray {"maxIcons":' "$dir/log.txt")
 for n in 4 5 6 7 8; do wt queueMaxIcons $n >/dev/null; done; sleep 0.6
 check "a burst on the slider saves once" "$(( $(grep -c 'setting tray {"maxIcons":' "$dir/log.txt") - before )),$(file '.right[] | select(.id == "tray") | .maxIcons')" "1,8"
-check "an empty widget id is refused, not saved" "$(qs ipc -p "$dir/cfg" call transom set '' '{}' | cut -c1-9)" "not saved"
+check "an empty widget id is refused, not saved" "$(ipc transom set '' '{}' | cut -c1-9)" "not saved"
 
 # A change the file watcher misses (a symlinked file replaced) isn't saved over (R2-M1).
 cfgfile="$home/.config/omarchy/transom.json"
@@ -464,10 +479,10 @@ check "readable again: the next click reads it and saves on top" "$(st .problem)
 # the defaults.
 cp "$cfgfile" "$dir/target2.json"; rm "$cfgfile"; ln -s "$dir/target2.json" "$cfgfile"; sleep 0.6
 rm "$cfgfile"; printf '{ "bar": { "locked": tr' > "$cfgfile"; sleep 0.6
-said=$(qs ipc -p "$dir/cfg" call transom set bar '{"locked": false}' | cut -c1-9); sleep 0.4
+said=$(ipc transom set bar '{"locked": false}' | cut -c1-9); sleep 0.4
 check "a broken file the watcher never saw: a change writes nothing, and says why" "$said,$(cat "$cfgfile"),$(st '.problem | test("JSON")')" 'not saved,{ "bar": { "locked": tr,true'
 rm "$cfgfile"; sleep 0.6
-qs ipc -p "$dir/cfg" call transom set bar '{"autohide": true}' >/dev/null; sleep 0.4
+ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.4
 check "no file at all: a change creates it from the defaults, with the change" "$(st .problem),$(file '[.bar.autohide, (.center | map(.id) | join(",")), (.right | map(.id) | join(","))]')" ',[true,"tasks","tray,showdesktop"]'
 check "...and freezes no default into it (a default changed later still applies)" "$(file '[(.bar | keys), (.center[0] | keys), (.right[0] | keys)]')" '[["autohide"],["id"],["id"]]'
 
@@ -504,7 +519,7 @@ check "a restore to a workspace that isn't one does nothing; a real one dispatch
 check "...and turns the window's animation back on afterwards" "$(grep -c '^hyprctl repl .*no_anim", value = "unset"' "$dir/calls.txt")" "1"
 check "every action reaches Hyprland under a 2 s deadline (rule 20)" "$(grep -c '^timeout 2 hyprctl repl' "$dir/calls.txt"),$(grep -c '^hyprctl repl' "$dir/calls.txt")" "3,3"
 check "the bar's minimizes keep the pointer too" "$(wt minimizeCmd 0xabc | grep -c -- '--keep-pointer')" "1"
-qs ipc -p "$dir/cfg" call transom set bar '{"pointerToWindow": true}' >/dev/null; sleep 0.3; : > "$dir/calls.txt"
+ipc transom set bar '{"pointerToWindow": true}' >/dev/null; sleep 0.3; : > "$dir/calls.txt"
 wt focus 0xabc >/dev/null; sleep 0.4
 check "Move pointer to window on: Hyprland's own behaviour" "$(grep -c 'address:0xabc' "$dir/calls.txt"),$(grep -c 'no_warps' "$dir/calls.txt")" "1,0"
 check "...for its minimizes too" "$(wt minimizeCmd 0xabc | grep -c -- '--keep-pointer')" "0"
@@ -524,6 +539,14 @@ wt layout true >/dev/null; wt widget true >/dev/null; sleep 0.6
 : > "$dir/calls.txt"
 wt setIcon true >/dev/null; sleep 0.4
 check "...and not while it's on a bar" "$(grep -c 'putBarWidget' "$dir/calls.txt")" "0"
+
+# The seals, read from the running Quickshell itself: a private bus that
+# can start nothing, not the desktop's; scratch HOME and XDG folders; no
+# display of the desktop's. A regression here would otherwise pass unseen.
+check "the test's Quickshell is on the private bus" "$(sealed_env "$qs_pid" DBUS_SESSION_BUS_ADDRESS)" "$bus"
+check "...not on the desktop's session bus" "$([ "$(sealed_env "$qs_pid" DBUS_SESSION_BUS_ADDRESS)" = "$real_bus" ] && echo yes || echo no)" "no"
+check "...the private bus can start nothing" "$(sealed_activatable "$bus")" 'string "org.freedesktop.DBus"'
+check "...and every seal holds (bus, HOME and XDG folders, no display)" "$(sealed_problems "$qs_pid" "$home" "$bus")" ""
 
 [ $fail = 0 ] || { echo "--- shell log (last 30 lines)"; tail -30 "$dir/log.txt"; }
 exit $fail
