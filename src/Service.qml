@@ -671,7 +671,8 @@ Item {
   // from the file is added to its home section.
   function updateWidget(id, changes) {
     if (typeof id !== "string" || id === "") return false
-    console.log("transom: setting " + id + " " + JSON.stringify(changes))
+    // Keys only: values can be app lists and names (the log is no place for them).
+    console.log("transom: setting " + id + " " + Object.keys(changes || {}).join(" "))
     return root.saveChange(function(next) {
       var entry = null
       // "bar" is the bar-wide options object, not a widget.

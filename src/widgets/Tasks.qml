@@ -1032,10 +1032,14 @@ Item {
           var addresses = taskbar.groupMenuGroup ? taskbar.groupMenuGroup.addresses.slice() : []
           taskbar.closeMenu()
           console.log("transom: close all " + addresses.join(" "))
+          // One chunk for all of them (each step in its own pcall), not a
+          // process per window.
+          var steps = []
           for (var i = 0; i < addresses.length; i++) {
             var entry = taskbar.byAddress[addresses[i]]
-            if (entry) taskbar.closeWindow(entry)
+            if (entry) steps.push("hl.dsp.window.close({ " + taskbar.target(entry.address) + " })")
           }
+          if (steps.length > 0) taskbar.dispatch(steps)
         }
       }
     }

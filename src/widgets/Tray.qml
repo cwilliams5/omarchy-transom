@@ -438,7 +438,8 @@ Item {
       tray.enterSubmenu(entry, label)
       return
     }
-    console.log("transom: tray menu \"" + label + "\" for " + (tray.menuItem ? tray.nameOf(tray.menuItem) : "?"))
+    // The app's menu labels stay out of the log (they can name a person or a file).
+    console.log("transom: tray menu item chosen for " + (tray.menuItem ? tray.nameOf(tray.menuItem) : "?"))
     entry.triggered()
     tray.menuOpen = false
   }

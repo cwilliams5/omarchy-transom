@@ -12,6 +12,17 @@
 // reject it (hint then says what's wanted).
 // Anything else is ignored and reported, so a typo never breaks the bar.
 
+// A value from the settings file, as a problem message shows it: numbers,
+// true, false and null as they are, text cut at 40 characters, a list or
+// an object only by kind. A message is logged, and the log is no place
+// for a whole entry (an app list, a name, a command an old version ran).
+function briefly(value) {
+  if (typeof value === "string") return JSON.stringify(value.length > 40 ? value.slice(0, 39) + "…" : value)
+  if (Array.isArray(value) || (value && typeof value.length === "number" && typeof value !== "function")) return "a list"
+  if (value && typeof value === "object") return "an object"
+  return String(JSON.stringify(value))
+}
+
 // A list from QML as a plain array. A list that came through a QML property
 // (a layout entry handed to a widget) can arrive as a Qt sequence,
 // which Array.isArray rejects but which still has length and indexes.
@@ -39,7 +50,7 @@ function parse(entry, spec) {
     settings[key] = Array.isArray(fallback) ? fallback.slice() : fallback
     if (!(key in source) || source[key] === undefined) continue
     var value = source[key]
-    var shown = JSON.stringify(value)
+    var shown = briefly(value)
     var problemsBefore = problems.length
     if (rule.accept) {
       var accepted = rule.accept(value)
@@ -68,7 +79,7 @@ function parse(entry, spec) {
         for (var n = 0; n < list.length; n++) {
           var made = rule.item(list[n], n)
           if (made) settings[key].push(made)
-          else problems.push(key + " skipped " + JSON.stringify(list[n]))
+          else problems.push(key + " skipped entry " + (n + 1) + " (" + briefly(list[n]) + ")")
         }
       } else {
         settings[key] = list.filter(function(item) { return typeof item === "string" && item.trim() !== "" })
@@ -105,8 +116,10 @@ function readLayout(text, sections) {
   var layout = {}
   var problems = []
   for (var key in parsed) {
-    if (!own(key) || key === "__proto__" || key === "bar" || sections.indexOf(key) >= 0) continue
-    layout[key] = parsed[key]
+    if (!own(key) || key === "bar" || sections.indexOf(key) >= 0) continue
+    // A "__proto__" key is kept as a key (assigned, it would set the
+    // object's prototype and be dropped on the next save).
+    Object.defineProperty(layout, key, { value: parsed[key], enumerable: true, writable: true, configurable: true })
   }
   if (own("bar")) {
     if (parsed.bar && typeof parsed.bar === "object" && !Array.isArray(parsed.bar)) layout.bar = parsed.bar

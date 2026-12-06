@@ -1,6 +1,7 @@
 import QtQuick
 import qs.Commons
 import qs.Commons as Commons
+import "../Hosting.js" as Hosting
 
 // The `bar` object an Omarchy widget (omarchy.network, omarchy.power...)
 // expects, answered by the bottom bar, so Omarchy's own widgets can sit on it
@@ -63,8 +64,11 @@ QtObject {
     readonly property var barConfig: scoped ? scoped.barConfig : ({})
     readonly property var idleConfig: ({})
 
+    // Through omarchy-shell (a service may summon only its own panels), so
+    // the payload is on a command line: Hosting.argvPayload keeps private
+    // ones (the Wi-Fi QR card's network name) off it.
     function summon(id, payloadJson) {
-      Util.execArgv(["omarchy-shell", "-q", "shell", "summon", String(id || ""), String(payloadJson || "{}")])
+      Util.execArgv(["omarchy-shell", "-q", "shell", "summon", String(id || ""), Hosting.argvPayload(id, payloadJson)])
       return true
     }
     function hide(id) {
@@ -72,7 +76,7 @@ QtObject {
       return true
     }
     function toggle(id, payloadJson) {
-      Util.execArgv(["omarchy-shell", "-q", "shell", "toggle", String(id || ""), String(payloadJson || "{}")])
+      Util.execArgv(["omarchy-shell", "-q", "shell", "toggle", String(id || ""), Hosting.argvPayload(id, payloadJson)])
       return true
     }
     function isPluginOpen(id) { return scoped ? scoped.isPluginOpen(id) : false }

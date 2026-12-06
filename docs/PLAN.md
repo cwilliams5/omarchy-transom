@@ -89,10 +89,16 @@ check; release; the `[Verify]`.
 - [ ] **7. A budget for live previews.** A group's hover strip gives every
   window a live screen copy and a privacy check (#15760: a combined
   texture budget). At most 6 live; the rest show icon and title.
-- [ ] **8. Hygiene.** The Wi-Fi QR payload stays out of argv if Omarchy's
-  panel works without it (check first); no tray menu labels or setting
-  values in the log (ids and keys only); "Close all windows" as one
-  Hyprland chunk; a `__proto__` key in the file kept on save.
+- [x] **8. Hygiene.** The Wi-Fi QR payload stays out of argv
+  (`Hosting.argvPayload`: Omarchy's network panel says the card finds the
+  network itself with none; every other payload Omarchy's widgets send is
+  an OSD's icon and value or a menu's name; Transom can't summon
+  in-process, a service may summon only its own panels); no tray menu
+  labels or setting values in the log (keys only; settings problems show
+  values briefly, `Settings.briefly`, never a whole entry); "Close all
+  windows" as one Hyprland chunk (by reading: Tasks.qml's actions have no
+  test); a `__proto__` key in the file kept on save (node and the widget
+  test, in Quickshell's engine). Five mutations, killed.
 - [ ] **9. Every save read back.** After a write, the file is read back
   (the bounded helper) and compared, so a full disk is no longer reported
   as saved (today a documented limit; #17096, #17077); "put back" says it

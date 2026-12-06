@@ -39,6 +39,20 @@ function menuList(widgets) {
   return out
 }
 
+// The payload a hosted widget's summon or toggle may carry on the command
+// line. Omarchy's own bar summons in-process; Transom can't (a service may
+// summon only its own panels), so it runs omarchy-shell, whose arguments
+// any account on the machine can read (/proc/<pid>/cmdline). The Wi-Fi QR
+// card's payload is the network's name and interface: dropped, and the card
+// finds the network itself (Omarchy's network panel says it does with
+// none). Every other payload Omarchy's widgets send is display data (an
+// OSD's icon and value, a menu's name).
+var PRIVATE_PAYLOADS = { "omarchy.wifiqr": true }
+function argvPayload(id, payloadJson) {
+  if (Object.prototype.hasOwnProperty.call(PRIVATE_PAYLOADS, String(id || ""))) return "{}"
+  return String(payloadJson || "{}")
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { OWN_ID: OWN_ID, NEEDS_BAR_SERVICES: NEEDS_BAR_SERVICES, canHost: canHost, menuList: menuList }
+  module.exports = { OWN_ID: OWN_ID, NEEDS_BAR_SERVICES: NEEDS_BAR_SERVICES, canHost: canHost, menuList: menuList, argvPayload: argvPayload }
 }

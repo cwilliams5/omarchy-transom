@@ -978,5 +978,40 @@
     "find": "  var name = themeName(icon[1])\n  return name && iconPath ? String(iconPath(name) || \"\") : \"\"\n}",
     "replace": "  var name = themeName(icon[1])\n  return name ? \"image://icon/\" + name : \"\"\n}",
     "why": "a name the theme lacks draws Quickshell's placeholder instead of the launcher's icon"
+  },
+  {
+    "name": "wifiqr-payload-on-argv",
+    "file": "src/Hosting.js",
+    "find": "var PRIVATE_PAYLOADS = { \"omarchy.wifiqr\": true }",
+    "replace": "var PRIVATE_PAYLOADS = {}",
+    "why": "the Wi-Fi network's name goes on a command line other accounts can read"
+  },
+  {
+    "name": "problem-shows-entry",
+    "file": "src/Settings.js",
+    "find": "          else problems.push(key + \" skipped entry \" + (n + 1) + \" (\" + briefly(list[n]) + \")\")",
+    "replace": "          else problems.push(key + \" skipped \" + JSON.stringify(list[n]))",
+    "why": "a skipped entry (an old quick launch command) is written to the log whole"
+  },
+  {
+    "name": "problem-text-uncut",
+    "file": "src/Settings.js",
+    "find": "  if (typeof value === \"string\") return JSON.stringify(value.length > 40 ? value.slice(0, 39) + \"…\" : value)",
+    "replace": "  if (typeof value === \"string\") return JSON.stringify(value)",
+    "why": "any text from the file goes to the log whole"
+  },
+  {
+    "name": "proto-key-dropped",
+    "file": "src/Settings.js",
+    "find": "    if (!own(key) || key === \"bar\" || sections.indexOf(key) >= 0) continue",
+    "replace": "    if (!own(key) || key === \"__proto__\" || key === \"bar\" || sections.indexOf(key) >= 0) continue",
+    "why": "a __proto__ key in the file is lost on the next save"
+  },
+  {
+    "name": "setting-values-logged",
+    "file": "src/Service.qml",
+    "find": "    console.log(\"transom: setting \" + id + \" \" + Object.keys(changes || {}).join(\" \"))",
+    "replace": "    console.log(\"transom: setting \" + id + \" \" + JSON.stringify(changes))",
+    "why": "setting values (app lists, names) go to the log"
   }
 ]
