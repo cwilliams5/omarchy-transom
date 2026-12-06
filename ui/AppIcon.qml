@@ -20,6 +20,14 @@ import "../IconSource.js" as IconSource
 //
 // Mono and themed go through shaders/tint.frag: each pixel's brightness
 // becomes a shade of one color, lifted so dark icons (Steam's) stay visible.
+//
+// Theme icons (image://, from Quickshell's icon provider) load synchronously,
+// on the main thread; only files load in the background. Asynchronous, the
+// provider runs on Qt's loader thread and shares Qt's icon cache, which has
+// no lock, with every icon the main thread looks up (other plugins' icons,
+// Quickshell.iconPath): the whole shell crashed as windows opened. The split
+// is bound to each Image's own source, so it's decided before that source
+// loads (bound to what source is worked out from, a load could start first).
 Item {
   id: icon
 
@@ -51,6 +59,12 @@ Item {
   readonly property color barColor: Commons.Color.bar.background
   readonly property bool darkBar: 0.2126 * barColor.r + 0.7152 * barColor.g + 0.0722 * barColor.b < 0.5
 
+  // Past a candidate that failed to load, if it's still the one showing (the
+  // candidates may have changed meanwhile).
+  function skip(failed) {
+    if (String(icon.current) === failed && icon.tried + 1 < icon.candidates.length) icon.tried++
+  }
+
   // A theme icon name, a path or a local URL, as something Image can load.
   // Never a network URL (IconSource.js says why).
   function resolve(name) {
@@ -63,13 +77,17 @@ Item {
     source: icon.current
     sourceSize: Qt.size(icon.width * 2, icon.height * 2)
     fillMode: Image.PreserveAspectFit
-    asynchronous: true
+    // async-image-ok: async only for file:// sources; theme icons load on the main thread
+    asynchronous: !String(source).startsWith("image://")
     smooth: true
     mipmap: true
     visible: !icon.symbolic && !icon.restyled
     layer.enabled: icon.symbolic
-    // Failed: on to the next candidate.
-    onStatusChanged: if (status === Image.Error && icon.tried + 1 < icon.candidates.length) icon.tried++
+    // Failed: on to the next candidate, once this load is over. A theme
+    // icon loads synchronously, so a failure can come while source is still
+    // being set, and moving on from there is a binding loop that leaves the
+    // failed one showing.
+    onStatusChanged: if (status === Image.Error) Qt.callLater(icon.skip, String(source))
   }
 
   // Symbolic: the icon's shape filled with tint.
@@ -93,7 +111,8 @@ Item {
     source: icon.restyled ? icon.current : ""
     sourceSize: Qt.size(icon.width * 2, icon.height * 2)
     fillMode: Image.PreserveAspectFit
-    asynchronous: true
+    // async-image-ok: async only for file:// sources; theme icons load on the main thread
+    asynchronous: !String(source).startsWith("image://")
     smooth: true
     mipmap: true
     layer.enabled: icon.restyled

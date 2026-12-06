@@ -60,10 +60,14 @@ Rectangle {
     height: Style.space(16)
     sourceSize: Qt.size(width * 2, height * 2)
     fillMode: Image.PreserveAspectFit
-    // Off the UI thread where Qt can: a file is read in the background.
-    // Quickshell's icon provider always draws on the UI thread, which is why
-    // an app's menu icon never names a file (IconSource.appIcon).
-    asynchronous: true
+    // A theme icon (image://) loads on the main thread: on Qt's loader
+    // thread, Quickshell's icon provider races the main thread's icons in
+    // Qt's unlocked icon cache, and the shell crashed (AppIcon.qml says
+    // more). Synchronous, its folder fallback (?path=) would read a file on
+    // the main thread, which is why an app's menu icon never names a folder
+    // (IconSource.appIcon).
+    // async-image-ok: async only for file:// sources; theme icons load on the main thread
+    asynchronous: !String(source).startsWith("image://")
     source: IconSource.isLocalUrl(row.iconSource) ? row.iconSource : ""
   }
 

@@ -17,9 +17,8 @@ approved-and-verified 2026-12-03; the first listing was #15342 at
 "Update unverified" until a newer one is verified.
 
 0.2.1 is on branch `review-r4` (version 0.2.1, release notes drafted, not
-yet approved). One item before it ships: theme icons must load on the main
-thread (a shell crash; `docs/PLAN.md`, 0.2.1). Then release, and one new
-verification request for 0.2.1.
+yet approved), with everything planned for it done. Next: release, and one
+new verification request for 0.2.1.
 
 What 0.2.1 changes (`docs/PLAN.md`, 0.2.1): the settings save rebuilt
 (every save is the file read afresh plus the one change, rule 19); the
@@ -29,7 +28,10 @@ over D-Bus is gone); and two strict-review rounds (R4, R5) fixed: blocking
 writes, safe fallbacks for settings that act, menu icons by theme name
 only, web-app launchers last, Hyprland's 1023-byte read, a layout-only
 `defaults.json`, scrolling menus, show desktop's record and its killed
-chain, and failed saves.
+chain, and failed saves. Then a shell crash: theme icons now load
+synchronously, on the main thread (rule 22; asynchronous, they crashed the
+whole shell as windows opened). And the widget test runs sealed off the
+desktop (its own D-Bus, no display).
 
 Unreleased work stays on a branch until its release (rule 21).
 
@@ -164,6 +166,8 @@ tests/widget.test.sh  the real top-bar widget and service, offscreen, on
 tests/scripts.test.sh minimize against a stand-in hyprctl; the pointer chunks in Lua
 tests/sealed.sh,      the widget test's private D-Bus (a bus that can start
   nested-bus.conf     nothing) and the checks on its own seals
+tests/check-async-    fails on an asynchronous Image that may load a theme
+  icons.py            icon (rule 22; scripts.test.sh runs it)
 tests/mutate.js       plants tests/mutations.json one at a time; every
                       mutant must fail a test (--all adds the widget test)
 dev/                  vclick.py (scripted clicks/drags), clicklog.py
@@ -200,7 +204,8 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
    (`image://icon/<name>?path=`): Quickshell's icon provider reads a file
    there on the shell's main thread, so a pipe would hang the shell. The
    tray icon itself still uses the app's folder (the tray protocol's own
-   way to ship icons, as Omarchy's tray does): a known limit.
+   way to ship icons, as Omarchy's tray does): a known limit. (It's read
+   synchronously, like every theme icon: rule 22.)
 5. **Windows hidden from screen capture are never captured.** Omarchy marks
    password managers `no_screen_share`; thumbnails show their icon and say so
    instead (`ui/WindowPreview.qml`, `CaptureCache.js`). A check with no
@@ -350,6 +355,19 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 21. **Unreleased work stays on a branch.** `omarchy plugin update` pulls
     main, so main is what every user runs, marketplace verification or not
     (R1-M4).
+22. **Theme icons load synchronously, on the main thread; only files load
+    in the background.** An Image whose source can be an `image://` URL
+    binds `asynchronous: !String(source).startsWith("image://")` to its own
+    source, under an `// async-image-ok:` comment (bound to what the source
+    is worked out from instead, a load can start before the binding
+    flips). Asynchronous, Quickshell's icon provider runs on Qt's loader
+    thread and uses Qt's icon cache, which has no lock, while the main
+    thread uses it for every synchronous icon (another plugin's, Omarchy's)
+    and every `Quickshell.iconPath(name, true)`. The whole shell crashed,
+    ten times in a week, as windows opened and two plugins asked for the
+    new app's icon at once. `tests/check-async-icons.py` fails on an
+    asynchronous Image whose source isn't plainly a file or marked, and the
+    widget test checks the real loads.
 
 ## How it works, in one screen
 
@@ -500,11 +518,24 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     returns (`loaded` or `loadFailed` has run).
   - `setText` writes on a background thread unless `blockWrites`, and a
     newer write cancels one still queued (`fileview.cpp`, `saveAsync`).
-- **Quickshell's icon provider draws on the main thread** (a Pixmap
-  provider: `asynchronous` doesn't apply), and for
-  `image://icon/<name>?path=<folder>` it reads `<folder>/<name>` itself
-  when the theme has no such icon (`iconimageprovider.cpp`). A tray item's
+- **Quickshell's icon provider runs on whichever thread the Image loads
+  on:** the main thread for a synchronous Image, Qt's loader thread for an
+  asynchronous one (Wayland has threaded pixmaps). It shares Qt's icon
+  cache, which has no lock, with every lookup on the main thread, so theme
+  icons stay on the main thread (rule 22). (R3 and R4 wrote here that a
+  pixmap provider ignores `asynchronous`; believing it caused the crash.)
+  For `image://icon/<name>?path=<folder>` it reads `<folder>/<name>`
+  itself when the theme has no such icon (`iconimageprovider.cpp`). It
+  never fails: a missing icon comes back as a purple and black "missing"
+  picture with status Ready, logging "Could not load icon". A tray item's
   icon and its menu entries' icons come with the app's folder.
+- **A synchronous Image that fails does so while its source is being
+  set:** moving the source on from `onStatusChanged` then is a binding
+  loop, and the failed picture stays. `AppIcon.skip` runs after the load
+  (`Qt.callLater`).
+- **Offscreen, with no platform theme, Qt has no icon theme folders**
+  (only `:/icons`); unthemed icons still come from `<XDG_DATA_DIRS>/pixmaps`,
+  where the widget test puts its theme icons.
 - **`hyprctl repl` and `eval` empty `hyprctl configerrors`** (any Lua chunk
   does). Transom's actions are Lua chunks, so each click clears the list.
 - **A request of exactly k * 1023 bytes freezes Hyprland 0.56** until
@@ -557,11 +588,11 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
   screen, nothing written outside temp folders):
   - `node tests/run.js` (134 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (14 checks): `minimize` against a stand-in `hyprctl` that
-    logs and answers from fixtures (one that never answers, too), and both
+  - `tests/scripts.test.sh` (15 checks): `minimize` against a stand-in `hyprctl` that
+    logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
-    `lua` is installed).
-  - `tests/widget.test.sh` (101 checks): the real `BarWidget.qml` and
+    `lua` is installed), and `check-async-icons.py` over the QML (rule 22).
+  - `tests/widget.test.sh` (114 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -579,9 +610,13 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     fails if any but a notification ran. It also loads the real
     `widgets/ShowDesktop.qml` on a stand-in bar with fake windows (its
     `toplevels` and `workspaceId` are settable for this), its minimize
-    chain a `sleep`.
+    chain a `sleep`. And the real `ui/AppIcon.qml` and `ui/MenuItemRow.qml`
+    with icons of its own: theme icons ready in the call that sets them
+    (synchronous), files still loading (asynchronous), a tray app's
+    `?path=` icon, and both ways to the next candidate. It checks loads,
+    not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about an hour and a half) plants each of the 115 entries in
+    test, about two hours) plants each of the 123 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

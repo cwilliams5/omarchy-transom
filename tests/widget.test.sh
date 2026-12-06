@@ -19,6 +19,9 @@
 #   the service's SystemTray never joins the desktop's session bus as a
 #   second tray host, and no portal or accessibility bus answers it. The
 #   end of the test checks every one of these seals on the running process.
+# - It also loads the real ui/AppIcon.qml and ui/MenuItemRow.qml with icons
+#   of its own (a theme icon in Qt's unthemed fallback folder, files, a tray
+#   app's icon folder), to check which load on the main thread.
 # - It runs a copy of the repo with BarWindow.qml (the bars, layer-shell
 #   windows the offscreen platform can't make) swapped for a stub; the
 #   service and the widget are the real files.
@@ -91,6 +94,21 @@ cat > "$home/.config/omarchy/shell.json" <<'EOF'
 }
 EOF
 
+# Icons for the icon checks. Offscreen, with no platform theme, Qt has no
+# icon theme folders at all, so the theme icons (transom-test, transom-test2)
+# go in its unthemed fallback folder, <XDG_DATA_DIRS>/pixmaps; icon files;
+# and a tray app's own icon folder (image://icon/<name>?path=<folder>).
+mkdir -p "$dir/xdgdata/pixmaps" "$dir/icons/tray"
+python3 -c '
+import sys, zlib, struct
+def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+row = b"\x00" + bytes([200, 60, 60, 255]) * 48
+sys.stdout.buffer.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 48, 48, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(row * 48)) + chunk(b"IEND", b""))
+' > "$dir/icons/red.png"
+for f in xdgdata/pixmaps/transom-test.png xdgdata/pixmaps/transom-test2.png icons/file1.png icons/file2.png icons/file3.png icons/tray/transom-tray-only.png; do
+  cp "$dir/icons/red.png" "$dir/$f"
+done
+
 cat > "$dir/cfg/shell.qml" <<EOF
 import QtQuick
 import Quickshell
@@ -145,6 +163,21 @@ ShellRoot {
       id: card
       Repeater { model: 30; delegate: Rectangle { width: 100; height: 30 } }
     }
+  }
+  // An app icon and a menu row, for the icon checks.
+  Item {
+    width: 300
+    TU.AppIcon { id: appIcon; width: 24; height: 24 }
+    TU.MenuItemRow { id: menuRow; text: "row" }
+  }
+  // Each Image in it: status 1 ready, 2 loading, 3 failed.
+  function images(item) {
+    var out = []
+    for (var i = 0; i < item.children.length; i++) {
+      var c = item.children[i]
+      if (c.asynchronous !== undefined && c.sourceSize !== undefined) out.push({ status: c.status, async: c.asynchronous, source: String(c.source) })
+    }
+    return out
   }
   // Not loaded at first: the start-up grace is tested before it appears.
   Loader { id: widgetLoader; active: false; sourceComponent: Component { T.BarWidget { bar: fakeBar } } }
@@ -218,6 +251,20 @@ ShellRoot {
       return JSON.stringify({ busy: sd.busy, queued: sd.queued, minimizes: fakeTaskbar.minimizes, restores: fakeTaskbar.restores, windows: sd.toplevels.length, open: sd.openWindows() })
     }
     function topBar(hidden: bool): string { fakeShell.bar = { barHidden: hidden }; return String(svc.hidden) }
+    // Icons, read in the same call that sets them: a synchronous load is
+    // over (ready or failed) by then, an asynchronous one still loading.
+    function icon(json64: string, style: string): string {
+      appIcon.iconStyle = style
+      appIcon.sources = JSON.parse(Qt.atob(json64))
+      return iconState()
+    }
+    function iconState(): string { return JSON.stringify({ images: images(appIcon), current: String(appIcon.current), candidates: appIcon.candidates.length }) }
+    function iconSwap(first64: string, then64: string): string {
+      appIcon.sources = JSON.parse(Qt.atob(first64))
+      appIcon.sources = JSON.parse(Qt.atob(then64))
+      return iconState()
+    }
+    function rowIcon(url: string): string { menuRow.iconSource = url; return JSON.stringify(images(menuRow)) }
   }
 }
 EOF
@@ -230,6 +277,7 @@ env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u QT_QPA_PLATF
   DBUS_SESSION_BUS_ADDRESS="$bus" \
   HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_STATE_HOME="$home/.local/state" \
   XDG_CACHE_HOME="$home/.cache" XDG_DATA_HOME="$home/.local/share" \
+  XDG_DATA_DIRS="$dir/xdgdata:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" \
   QT_QPA_PLATFORM=offscreen qs -p "$dir/cfg" > "$dir/log.txt" 2>&1 &
 qs_pid=$!
 
@@ -501,6 +549,36 @@ check "a menu card goes back to the top (on opening, or a page turned)" "$(wt me
 check "a menu card taller than its room is the room's height, and scrolls" "$(wt menuCard 300 | jq -c '[.height, .scrolls, .full > 900]')" '[300,true,true]'
 check "...one that fits is its own height" "$(wt menuCard 2000 | jq -c '[.height == .full, .scrolls]')" '[true,false]'
 check "...and with no room known (0), never limited" "$(wt menuCard 0 | jq -c '[.height == .full, .scrolls]')" '[true,false]'
+
+# Icons: a theme icon (image://, Quickshell's icon provider) loads
+# synchronously, on the main thread; asynchronous, the provider ran on Qt's
+# loader thread, raced the main thread in Qt's unlocked icon cache, and the
+# whole shell crashed as windows opened. Files load in the background. The
+# first load of each picture is the one checked: a cached one is ready at
+# once either way.
+b64() { printf '%s' "$1" | base64 -w0; }
+check "an app's theme icon loads at once, on the main thread" \
+  "$(wt icon "$(b64 '["transom-test"]')" color | jq -c '[.images[0].status, .images[0].async, .current]')" '[1,false,"image://icon/transom-test"]'
+check "...a name the theme doesn't have is left out, so the next one shows" \
+  "$(wt icon "$(b64 '["transom-test-missing","transom-test"]')" color | jq -c '[.candidates, .images[0].status]')" '[1,1]'
+check "...its tinted copy (mono, themed) loads on the main thread too" \
+  "$(wt icon "$(b64 '["transom-test2"]')" mono | jq -c '[.images[1].status, .images[1].async]')" '[1,false]'
+check "a tray app's icon from its own folder (?path=) loads, on the main thread" \
+  "$(wt icon "$(b64 "[\"image://icon/transom-tray-only?path=$dir/icons/tray\"]")" color | jq -c '[.images[0].status, .images[0].async]')" '[1,false]'
+check "an icon file loads in the background" \
+  "$(wt icon "$(b64 "[\"$dir/icons/file1.png\"]")" color | jq -c '[.images[0].status, .images[0].async]')" '[2,true]'
+sleep 0.4
+check "...and shows" "$(wt iconState | jq -c '.images[0].status')" "1"
+check "...its tinted copy too" "$(wt icon "$(b64 "[\"$dir/icons/file3.png\"]")" themed | jq -c '.images[1].async')" "true"
+wt icon "$(b64 "[\"$dir/icons/none.png\",\"transom-test\"]")" color >/dev/null; sleep 0.4
+check "a file that fails gives way to the next icon" "$(wt iconState | jq -c '[.current, .images[0].status]')" '["image://icon/transom-test",1]'
+said=$(wt icon "$(b64 '["image://transom-none/x","transom-test"]')" color | jq -c '.images[0].status'); sleep 0.3
+check "an image:// that fails as it loads (synchronously) gives way to the next too" "$said,$(wt iconState | jq -c '[.current, .images[0].status]')" '3,["image://icon/transom-test",1]'
+wt iconSwap "$(b64 '["image://transom-none/y","transom-test"]')" "$(b64 '["transom-test2","transom-test"]')" >/dev/null; sleep 0.3
+check "...but not past a new list's first icon, if the list changed meanwhile" "$(wt iconState | jq -r .current)" "image://icon/transom-test2"
+check "a menu row's theme icon loads at once, on the main thread" "$(wt rowIcon image://icon/transom-test | jq -c '.[0] | [.status, .async]')" '[1,false]'
+check "...its icon file in the background" "$(wt rowIcon "file://$dir/icons/file2.png" | jq -c '.[0] | [.status, .async]')" '[2,true]'
+check "no icon came out as Quickshell's 'missing' picture" "$(grep -c 'Could not load icon' "$dir/log.txt")" "0"
 
 errors=$(grep -aE 'ReferenceError|TypeError|is not defined|Cannot assign|unavailable|Failed to load|Unable to assign' "$dir/log.txt" | grep -v qmlscanner || true)
 check "no QML errors" "$errors" ""

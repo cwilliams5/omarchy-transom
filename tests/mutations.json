@@ -810,5 +810,54 @@
     "find": "  DBUS_SESSION_BUS_ADDRESS=\"$bus\" \\\n",
     "replace": "",
     "why": "the widget test's Quickshell joins the desktop's session bus (a second tray host, the real portals)"
+  },
+  {
+    "name": "icon-thread-menu-row",
+    "file": "ui/MenuItemRow.qml",
+    "find": "    // async-image-ok: async only for file:// sources; theme icons load on the main thread\n    asynchronous: !String(source).startsWith(\"image://\")\n",
+    "replace": "    asynchronous: true\n",
+    "why": "a menu row's theme icon loads on Qt's loader thread again (the shell crash)"
+  },
+  {
+    "name": "icon-thread-app-icon",
+    "file": "ui/AppIcon.qml",
+    "find": "    // async-image-ok: async only for file:// sources; theme icons load on the main thread\n    asynchronous: !String(source).startsWith(\"image://\")\n    smooth: true\n    mipmap: true\n    visible: !icon.symbolic",
+    "replace": "    asynchronous: true\n    smooth: true\n    mipmap: true\n    visible: !icon.symbolic",
+    "why": "taskbar, tray and quick launch theme icons load on Qt's loader thread again (the shell crash)"
+  },
+  {
+    "name": "icon-thread-tinted-copy",
+    "file": "ui/AppIcon.qml",
+    "find": "    // async-image-ok: async only for file:// sources; theme icons load on the main thread\n    asynchronous: !String(source).startsWith(\"image://\")\n    smooth: true\n    mipmap: true\n    layer.enabled: icon.restyled",
+    "replace": "    asynchronous: true\n    smooth: true\n    mipmap: true\n    layer.enabled: icon.restyled",
+    "why": "a mono or themed icon's tinted copy loads on Qt's loader thread again (the shell crash)"
+  },
+  {
+    "name": "icon-thread-marked-but-async",
+    "file": "ui/AppIcon.qml",
+    "find": "    asynchronous: !String(source).startsWith(\"image://\")\n    smooth: true\n    mipmap: true\n    visible: !icon.symbolic",
+    "replace": "    asynchronous: true\n    smooth: true\n    mipmap: true\n    visible: !icon.symbolic",
+    "why": "theme icons async under a marker the static check trusts: only the load itself shows it"
+  },
+  {
+    "name": "icon-thread-files-on-main",
+    "file": "ui/MenuItemRow.qml",
+    "find": "    asynchronous: !String(source).startsWith(\"image://\")\n",
+    "replace": "    asynchronous: false\n",
+    "why": "icon files are read on the main thread too (the split by source lost)"
+  },
+  {
+    "name": "icon-fallback-inside-load",
+    "file": "ui/AppIcon.qml",
+    "find": "onStatusChanged: if (status === Image.Error) Qt.callLater(icon.skip, String(source))",
+    "replace": "onStatusChanged: if (status === Image.Error && icon.tried + 1 < icon.candidates.length) icon.tried++",
+    "why": "an icon that fails as it loads synchronously keeps showing (a binding loop), the next never tried"
+  },
+  {
+    "name": "icon-skip-unguarded",
+    "file": "ui/AppIcon.qml",
+    "find": "    if (String(icon.current) === failed && icon.tried + 1 < icon.candidates.length) icon.tried++",
+    "replace": "    if (icon.tried + 1 < icon.candidates.length) icon.tried++",
+    "why": "a late skip passes over a new list's first icon"
   }
 ]

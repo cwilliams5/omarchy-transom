@@ -109,4 +109,13 @@ else
   echo "skipped - the pointer chunks in Lua (no lua installed)"
 fi
 
+# ------------------------------------------------- theme icons, main thread
+
+# An asynchronous Image with an image://icon source runs Quickshell's icon
+# provider on Qt's loader thread, racing the main thread's synchronous icons
+# in Qt's unlocked icon cache: the whole shell crashed as windows opened.
+# Theme icons load synchronously; only file:// sources may be asynchronous.
+icons=$(python3 "$repo/tests/check-async-icons.py" "$repo" 2>&1) && icons=ok
+check "no asynchronous Image can load a theme icon (they crashed the shell)" "$icons" "ok"
+
 exit $fail

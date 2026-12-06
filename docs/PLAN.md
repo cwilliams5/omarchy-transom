@@ -11,16 +11,35 @@ mutation check killed 115 of 115, 2026-11-27). 0.2.0's verification
 may move. Cody wants everything below in one release, with one new
 verification request.
 
-- [ ] **Theme icons load on the main thread** (high: shell crashes). Async
-  `image://icon` Images (`ui/AppIcon.qml` x2, `ui/MenuItemRow.qml`) race
-  Kumiko's synchronous icons on Quickshell's unlocked icon cache; 10 shell
-  crashes on window open, Nov 26 to Dec 2. Cody decided (2026-12-02): theme
-  icons synchronous, `file://` async; the tray icon's app folder stays the
-  known limit (read synchronously); in 0.2.1; install it on his machine as
-  soon as tests pass. The full task: `~/Work/icon-race-audit/prompts/transom.md`.
-  It also corrects a false platform fact written in R3/R4 ("the icon
-  provider draws on the main thread"): on Wayland it runs on the loader
-  thread when the Image is asynchronous.
+- [x] **Theme icons load on the main thread** (crash, high). The shell
+  crashed 10 times on the maintainer's machine (Nov 26 to Dec 2), each
+  within a second of a window opening. Transom's asynchronous
+  `image://icon` Images (`ui/AppIcon.qml` x2, `ui/MenuItemRow.qml`) ran
+  Quickshell's icon provider on Qt's loader thread while another plugin's
+  synchronous icons (Kumiko's workspace strip) and every
+  `Quickshell.iconPath(name, true)` used Qt's icon cache, which has no
+  lock, on the main thread. Reproduced outside the shell: mixed threads
+  crashed 3 runs of 9, all on the main thread 0 of 8. The cause was a
+  false platform fact written in R3/R4 ("the icon provider draws on the
+  main thread; `asynchronous` doesn't apply"): on Wayland it runs where
+  the Image loads. Cody decided (2026-12-02): theme icons synchronous,
+  `file://` asynchronous; the tray icon's app folder (`?path=`) stays the
+  documented known limit, now read synchronously like every theme icon
+  (as Omarchy's tray does; menu icons stay theme names only, R4-M2); in
+  0.2.1; installed on his machine once the tests pass. Fix: each Image
+  binds `asynchronous: !String(source).startsWith("image://")` to its own
+  source (rule 22). Found while testing it: an `image://` candidate that
+  fails synchronously (a provider other than the icon one) failed inside
+  the source change, and AppIcon's step to the next candidate was then a
+  binding loop that kept the failed one; the step now runs after the load
+  (`AppIcon.skip`, via `Qt.callLater`, only if the failed one still
+  shows). Tests: `tests/check-async-icons.py` in `scripts.test.sh`; the
+  widget test loads the real AppIcon and MenuItemRow with icons of its own
+  (theme icons ready in the call that sets them, files still loading, a
+  `?path=` tray icon, both fallbacks, a list changed before the late
+  step). Seven mutations (`icon-thread-*`, `icon-fallback-inside-load`,
+  `icon-skip-unguarded`), all killed: the static check catches a plain
+  `asynchronous: true`, the load checks catch what a marker would hide.
 - [x] **The widget test sat on the desktop's session bus** (test
   isolation, medium; an audit of every test rig on the maintainer's
   machine, 2026-12-03). `tests/widget.test.sh` gave its Quickshell a
@@ -90,9 +109,10 @@ gets a redesign, not another patch. Two areas qualified after R3.
   Fix: blocking writes. Test: two changes in one tick.
 - [x] **R4-M2 A tray menu icon can freeze the shell** (S F2). Quickshell's
   `image://icon/<name>?path=<the app's folder>` falls back to reading
-  `<folder>/<name>` on the UI thread (a pixmap provider ignores
-  `asynchronous`); a pipe there hangs it. The R3 test pinned the bypass.
-  Fix: menu icons by theme name only. The tray icon itself has the same
+  `<folder>/<name>`, on the UI thread for a synchronous Image; a pipe there
+  hangs it. (This entry first said a pixmap provider ignores
+  `asynchronous`. Wrong on Wayland: 0.2.1's crash fix.) The R3 test pinned
+  the bypass. Fix: menu icons by theme name only. The tray icon itself has the same
   exposure (the tray protocol's own icon folder), as Omarchy's tray does:
   kept, documented.
 - [x] **R4-M3 An Omarchy web-app launcher wins over the native app** (S F3):
@@ -299,7 +319,9 @@ Cody chose what to fix.
 - [x] **R3-6 Tray menu icons loaded synchronously from any path an app
   named** (a pipe would stall the shell; their #13977, Medium). Fix:
   `IconSource.appIcon` (theme names and Quickshell's providers, never a
-  path) and asynchronous loading. Tested (node; a mutation).
+  path) and asynchronous loading. Tested (node; a mutation). (The
+  asynchronous loading was reversed in 0.2.1: theme icons off the main
+  thread crashed the shell. R4-M2's names-only rule keeps the fix.)
 - [x] **R3-7 hyprctl without deadlines** in `minimize`, `tray-window`,
   `Service.dispatch` and the thumbnail check (their repeated Lows on
   teardown and watchdogs). Fix: each call under `timeout`; the thumbnail
