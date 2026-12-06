@@ -923,6 +923,18 @@ test("icon sources: an app's menu icon is never a file path (a pipe would hang t
   assert.strictEqual(I.appIcon("", fakeIconPath), "")
 })
 
+test("a tray icon: the theme icon of its name, a picture it sent as it is, never a file it chose", () => {
+  const themed = (name) => (name === "steam_tray" || name === "nm-signal-75" ? "image://icon/" + name : "")
+  assert.strictEqual(I.trayIcon("image://icon/steam_tray?path=/tmp/x", themed), "image://icon/steam_tray", "the folder is dropped")
+  assert.strictEqual(I.trayIcon("image://icon/nm-signal-75", themed), "image://icon/nm-signal-75")
+  assert.strictEqual(I.trayIcon("image://icon/unknown?path=/tmp/x", themed), "", "not in the theme: the launcher's icon instead")
+  assert.strictEqual(I.trayIcon("image://icon//run/user/1000/app/ready.svg", themed), "", "an absolute name is a file the app chose")
+  assert.strictEqual(I.trayIcon("image://icon/../etc?path=/", themed), "")
+  assert.strictEqual(I.trayIcon("image://qsimage/12/0", themed), "image://qsimage/12/0", "Quickshell's in-memory picture")
+  assert.strictEqual(I.trayIcon("file:///tmp/x.png", themed), "")
+  assert.strictEqual(I.trayIcon("", themed), "")
+})
+
 // ------------------------------------------------------- top-bar widget
 
 test("top-bar widget: found in Omarchy's bar layout as an id or an entry", () => {

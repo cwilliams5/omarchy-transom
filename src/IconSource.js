@@ -18,6 +18,10 @@
 //                     folder when the theme has no such icon, on the UI
 //                     thread, so an app could hang the shell with a pipe
 //                     there: the folder is dropped and the name stays.
+//   trayIcon(value)   a tray icon: a picture the app sent (Quickshell's own
+//                     image:// provider) as it is; a name-based one only as
+//                     the theme icon of that name. Never a file the app
+//                     chose (see the function).
 
 function themeName(value) {
   var text = String(value || "").trim()
@@ -55,6 +59,24 @@ function appIcon(value, iconPath) {
   return name && iconPath ? String(iconPath(name) || "") : ""
 }
 
+// value: SystemTrayItem.icon. Quickshell makes every name-based tray icon
+// image://icon/<name>?path=<the app's folder>, and loads an absolute name
+// as that file: a file the app chose, read in the shell (a pipe there would
+// hang it; decoding an app's file is the marketplace reviewer's concern,
+// as for menu icons, #13977). So a name counts only when the theme has it:
+// iconPath(name) asks (Quickshell.iconPath(name, true): the provider itself
+// never fails, it draws a placeholder). "" otherwise: the caller falls back
+// to the app's launcher icon. A picture sent over D-Bus (Chrome's) comes
+// from Quickshell's own provider, in memory, and passes.
+function trayIcon(value, iconPath) {
+  var text = String(value || "").trim()
+  if (!/^image:\/\//i.test(text)) return ""
+  var icon = /^image:\/\/icon\/([^?]*)/i.exec(text)
+  if (!icon) return text
+  var name = themeName(icon[1])
+  return name && iconPath ? String(iconPath(name) || "") : ""
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { themeName: themeName, isLocalUrl: isLocalUrl, resolve: resolve, appIcon: appIcon }
+  module.exports = { themeName: themeName, isLocalUrl: isLocalUrl, resolve: resolve, appIcon: appIcon, trayIcon: trayIcon }
 }

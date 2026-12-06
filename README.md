@@ -164,12 +164,15 @@ Then, if you want everything back as it was:
   and any Lua chunk clears Hyprland's list of config errors. The red error
   bar Hyprland draws at load stays on screen; a script that reads the list
   after a reload may find it empty once you've clicked the bar.
-- **Tray icons from an app's own folder:** the tray protocol lets an app
-  give a folder (and an icon name) its icon is read from, so an app can
-  point the shell at any file you can read, and Quickshell reads it on the
-  shell's main thread (Omarchy's own tray does the same). Transom uses only
-  theme icons for the apps' menus, but the tray icon itself still comes
-  from there.
+- **Tray icons come from your icon theme:** the tray protocol lets an app
+  give its icon as a file (a name with a folder, or a path), which would
+  let any app point the shell at any file you can read. Since 0.3.0 Transom
+  never reads one: such an icon shows as the theme icon of that name, or
+  else the app's own app icon (from its launcher). So an app that draws its
+  status into a file (some `tray-icon` apps, like Superwhisper) shows its
+  app icon on Transom's tray, not its status. Pictures an app sends
+  directly (Chrome's) show as they are, as do apps' menu icons by theme
+  name.
 - **Hidden minimized windows:** with the taskbar setting `minimized:
   "hidden"`, or the taskbar buttons switched off, a minimized window has
   no button; a click on the active window (or Super+M) minimizes it out of

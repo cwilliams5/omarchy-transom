@@ -964,5 +964,19 @@
     "find": "  return /^[a-z0-9][a-z0-9_-]*$/.test(id) ? id : \"\"",
     "replace": "  return id",
     "why": "an agent id with ../ becomes part of a logo's path"
+  },
+  {
+    "name": "tray-icon-file-passes",
+    "file": "src/IconSource.js",
+    "find": "  var name = themeName(icon[1])\n  return name && iconPath ? String(iconPath(name) || \"\") : \"\"\n}",
+    "replace": "  return text\n}",
+    "why": "a tray icon's own folder or file is read in the shell again"
+  },
+  {
+    "name": "tray-icon-unthemed-name",
+    "file": "src/IconSource.js",
+    "find": "  var name = themeName(icon[1])\n  return name && iconPath ? String(iconPath(name) || \"\") : \"\"\n}",
+    "replace": "  var name = themeName(icon[1])\n  return name ? \"image://icon/\" + name : \"\"\n}",
+    "why": "a name the theme lacks draws Quickshell's placeholder instead of the launcher's icon"
   }
 ]

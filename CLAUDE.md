@@ -211,9 +211,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
    given. A menu icon loses the folder an app gives it
    (`image://icon/<name>?path=`): Quickshell's icon provider reads a file
    there on the shell's main thread, so a pipe would hang the shell. The
-   tray icon itself still uses the app's folder (the tray protocol's own
-   way to ship icons, as Omarchy's tray does): a known limit. (It's read
-   synchronously, like every theme icon: rule 22.)
+   tray icon is a theme name too (since 0.3.0, `IconSource.trayIcon`): its
+   own name when the theme has it, else its launcher's icon. Until then it
+   used the app's folder or file, a known limit Omarchy's tray shares; the
+   marketplace reviewer's December rules made it a likely finding.
 5. **Windows hidden from screen capture are never captured.** Omarchy marks
    password managers `no_screen_share`; thumbnails show their icon and say so
    instead (`ui/WindowPreview.qml`, `CaptureCache.js`). A check with no
@@ -603,7 +604,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
 
 - **Tests:** `tests/run` before every commit (about a minute, nothing on
   screen, nothing written outside temp folders):
-  - `node tests/run.js` (137 tests): every pure `.js` file but `CaptureCache.js`
+  - `node tests/run.js` (138 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
   - `tests/scripts.test.sh` (20 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
@@ -636,7 +637,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about two hours) plants each of the 138 entries in
+    test, about two hours) plants each of the 140 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

@@ -67,7 +67,7 @@ check; release; the `[Verify]`.
   output a `head -c`, no deadline inside a pipeline), the dispatch deadline
   and `gtk-launch --` in the widget test, `helperId` in node. Six
   mutations, killed.
-- [ ] **4. A tray icon by theme name only.** Quickshell makes every
+- [x] **4. A tray icon by theme name only.** Quickshell makes every
   name-based tray icon `image://icon/<name>?path=<folder>`, and an absolute
   name is loaded as that file: an app-chosen file read in the shell, on the
   main thread since the crash fix. Now: the theme icon when the theme has
@@ -76,7 +76,9 @@ check; release; the `[Verify]`.
   a generic one; in-memory pictures (Chrome's) unchanged. #13977's
   precedent. Such apps show their app icon instead of their own status
   picture (on the maintainer's machine: Superwhisper, hidden, and omacal,
-  passive). Closes the README's known limit.
+  passive). Closes the README's known limit. Done: `IconSource.trayIcon`,
+  `Tray.iconSources` (own by theme name, launcher, generic); node test; two
+  mutations, killed; live check with the next UI items.
 - [x] **6. Quick launch icons and the agent id.** An `icon` in
   `transom.json` is a theme name only (any path or `image://` URL let the
   synced file point the image decoder anywhere, #15761); the agent id read

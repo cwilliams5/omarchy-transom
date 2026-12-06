@@ -220,6 +220,19 @@ Item {
   readonly property int workspaceId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
 
   // The icon as TrayModel sees it.
+  // The icon's pictures, best first: its own by theme name only
+  // (IconSource.trayIcon: never a file the app chose), then its launcher's,
+  // then a generic one.
+  function iconSources(item) {
+    var out = []
+    var own = IconSource.trayIcon(item.icon, function(name) { return Quickshell.iconPath(name, true) })
+    if (own) out.push(own)
+    var entry = tray.entryForIcon(item)
+    if (entry && entry.icon) out.push(String(entry.icon))
+    out.push("application-x-executable")
+    return out
+  }
+
   function iconOf(item) {
     return { id: String(item.id || ""), title: String(item.title || ""), tooltipTitle: String(item.tooltipTitle || "") }
   }
@@ -572,7 +585,7 @@ Item {
       anchors.centerIn: parent
       width: tray.iconSize
       height: tray.iconSize
-      sources: button.trayItem ? [button.trayItem.icon] : []
+      sources: button.trayItem ? tray.iconSources(button.trayItem) : []
       iconStyle: tray.bar && button.trayItem
         ? tray.bar.iconStyleFor([button.trayItem.id, button.trayItem.title, tray.nameOf(button.trayItem)], "tray") : "color"
       tint: tray.bar ? tray.bar.iconTintFor(iconStyle) : tray.foreground
