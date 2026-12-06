@@ -12,64 +12,87 @@ likely draw Mediums. 0.3.0 fixes them, then one `[Verify]: Transom` (both
 acknowledgment boxes). Cody decided the design on 2026-12-05 (all items
 below, as proposed). 0.3.0, not 0.2.2: quick launch loses its commands.
 
-Order: a "predict the reviewer" pass on 0.2.1 first (anything new goes to
-Cody before it's added); then 3, 2, 1, 4; each fix with a test that fails
+Order: the "predict the reviewer" pass first (done); then 3, 2 (done), 6,
+4, 8, 7, then 1 with 1b and 9, then 5; each fix with a test that fails
 without it and a mutation; a strict review of the delta; the full mutation
 check; release; the `[Verify]`.
 
-- [ ] **0. Predict the reviewer** on 0.2.1 (`e83402f`): the reviewer's
-  recent comments, `marketplace.md`, go-public's `omarchy.md`.
-- [ ] **1. Files read only once their size and type are known.**
-  `transom.json` (the watcher and `readNow`), `shell.json` (the plugins
-  list) and `~/.config/omarchy/defaults/agent` are read whole today, so a
-  pipe or a huge file there stalls the shell (#16930, #16929). Copy
-  Overherd's `src/FileGate.qml`: a `FolderListModel` on the folder lists
-  no pipe or device and gives each file's size; readers read only while
-  the gate says ok and again on its `settledFiles`, never watching the file
-  themselves. Rule 19 stays: `readNow` stays synchronous, allowed only
-  while the gate says ok (or missing: the defaults); `expect()` after our
-  own save. Caps: `transom.json` 256 KB (over it = a broken file: saving
-  paused, one notification, safe defaults at start-up), `shell.json` 2 MB,
-  the agent file 256 bytes. The agent file's folder appears only once an
-  agent is picked: list again on window events while it's missing (as the
-  read does today). Tests: Overherd's gate cases (a pipe and a link to
-  `/dev/zero` named like the file, over the cap, created empty then
-  written in place, grown in place, other files saved in the folder, a
-  link to a regular file); widget-test waits on conditions where the
-  gate's 250 ms settle makes fixed sleeps flaky. Not yet seen by the
-  reviewer (Overherd isn't submitted): a prediction from their wording.
+- [x] **0. Predict the reviewer** on 0.2.1 (`e83402f`), 2026-12-06: the
+  reviewer's comments on ~60 issues, `marketplace.md`, go-public's
+  `omarchy.md`. It found the cap form in item 3 was flagged on #16241
+  (fixed: the deadline wraps the whole pipeline), item 1's FileGate and
+  item 4's gated file at risk (check-then-reopen, #16472; folder
+  enumeration, #16930), and items 6-9. Cody chose (2026-12-06): a bounded
+  helper read for item 1, theme names only for item 4, and all of 6-9.
+- [ ] **1. Files read only by a bounded helper.** `transom.json`,
+  `shell.json` (the plugins list) and `~/.config/omarchy/defaults/agent`
+  are read whole in the shell today, so a pipe or a huge file there stalls
+  it (#16930, #16929). The reviewer's wording: "bound the file read
+  itself" (#16912), a "time-bounded regular-file read" (#16902). So: a
+  watch-only `FileView` (`preload: false`) notices changes; the read is
+  `timeout -k 1 2 bash -c` (a regular file, `head -c cap+1`, the byte count
+  checked), and the bytes it prints are the snapshot (no reopen). Missing,
+  not a regular file, over the cap, unreadable and too slow are told apart
+  by its exit code. Caps: `transom.json` 256 KB (over = a broken file:
+  saving paused, one notification, safe defaults at start-up), `shell.json`
+  2 MB, the agent file 256 bytes. **Rule 19 stays, asynchronous:** a change
+  queues; the file is read afresh by the helper; every queued change is
+  applied to what it read, and written once. The writer is a `FileView`
+  that never reads. Callers learn the result from the state
+  (`saveError`, `settingsError`), not a return value; `omarchy-shell
+  transom set` says "saving". Tests: a pipe and a link to `/dev/zero`
+  named like the file (the shell still answers), over the cap, a link to a
+  regular file, a replaced symlink, the queue (five changes in one tick),
+  all the save checks adapted.
 - [ ] **1b. `defaults.json` becomes a constant** (`src/Defaults.js`): no
   file read at all; README's "defaults.json is used" follows.
-- [x] **2. Quick launch runs nothing from the settings file.** Remove
-  `{ "command": ... }` items (`bash -lc`) and `args` (a terminal app with
-  `["-e", "sh", "-c", ...]` runs anything; the terminal launcher passes
-  them too): the Locus block (#16774). An old item stays in the file
-  untouched, gets no button, and one notification per shell start names
-  those items and points to the README (a desktop entry, pinned by id, is
-  the way now). README's two item forms go. Done: `QuickLaunchModel.runsCommand`
-  (normalizeItem gives such an element no button; `launches` never counts
-  it as the app), `skipped()` labels it by its own name, never its command;
-  `Service.quickLaunchSkipped` sends the notice once per list; specials take
-  no arguments; `commandWith` keeps only an action's field-code cleanup.
-  README points to Omarchy's Install > TUI / Web App. Four mutations,
-  killed.
+- [x] **2. Quick launch runs nothing from the settings file.** `{ "command": ... }`
+  items (`bash -lc`) and `args` (a terminal app with `["-e", "sh", "-c",
+  ...]` runs anything) get no button: the Locus block (#16774). An old item
+  stays in the file untouched, and one notification per list names those
+  items and points to the README (a launcher from Omarchy's Install > TUI
+  or Web App, pinned by id). Done: `QuickLaunchModel.runsCommand`
+  (`normalizeItem` gives it no button; `launches` never counts it as the
+  app), `skipped()` labels it by its own name, never its command;
+  `Service.quickLaunchSkipped` sends the notice once per list; Omarchy's
+  launchers take no arguments; `commandWith` keeps only an action's
+  field-code cleanup. Four mutations, killed.
 - [x] **3. Helpers.** `timeout -k` on `Service.dispatch`, `WindowPreview`'s
   privacy check and `minimize`; quick launch's two helpers (terminal id,
   browser id) get a deadline and, like `WindowPreview`'s, output capped at
   4 KB (failing closed: `QuickLaunchModel.helperId`); `gtk-launch --`
-  before the id. Tests: a `hyprctl` that ignores TERM (minimize ends in
-  ~3 s), static checks that every `timeout` has `-k` and every collected
-  output a `head -c`, the dispatch deadline and `gtk-launch --` in the
-  widget test, `helperId` in node. Five mutations, all killed.
-- [ ] **4. The tray icon from an app's own folder** (`?path=`): since the
-  crash fix Quickshell reads it on the main thread, so a pipe there would
-  hang the shell. The theme icon by name when the theme has it; otherwise
-  `<folder>/<name>.png`, then `.svg`, only once a gate on that folder lists
-  it as a regular file under a cap, loaded as a file. Not "asynchronous
-  only" (go-public `omarchy.md`: the shell's one background loader stalls
-  on a pipe too, for every plugin) and not a copy (rule 1). Closes the
-  README's known limit. A name is a theme name (no `/`), so the path stays
-  in the folder.
+  before the id; the deadline wraps the whole pipeline, reader included
+  (#16241, found by item 0). Tests: a `hyprctl` that ignores TERM (minimize
+  ends in ~3 s), static checks (every `timeout` has `-k`, every collected
+  output a `head -c`, no deadline inside a pipeline), the dispatch deadline
+  and `gtk-launch --` in the widget test, `helperId` in node. Six
+  mutations, killed.
+- [ ] **4. A tray icon by theme name only.** Quickshell makes every
+  name-based tray icon `image://icon/<name>?path=<folder>`, and an absolute
+  name is loaded as that file: an app-chosen file read in the shell, on the
+  main thread since the crash fix. Now: the theme icon when the theme has
+  that name (`Quickshell.iconPath(name, true)`: the provider never fails,
+  so ask first), else the app's launcher icon (`TrayModel.findEntry`), else
+  a generic one; in-memory pictures (Chrome's) unchanged. #13977's
+  precedent. Such apps show their app icon instead of their own status
+  picture (on the maintainer's machine: Superwhisper, hidden, and omacal,
+  passive). Closes the README's known limit.
+- [ ] **6. Quick launch icons and the agent id.** An `icon` in
+  `transom.json` is a theme name only (any path or `image://` URL let the
+  synced file point the image decoder anywhere, #15761); the agent id read
+  from Omarchy's file must match `^[a-z0-9][a-z0-9_-]*$` before it becomes
+  part of a logo's path.
+- [ ] **7. A budget for live previews.** A group's hover strip gives every
+  window a live screen copy and a privacy check (#15760: a combined
+  texture budget). At most 6 live; the rest show icon and title.
+- [ ] **8. Hygiene.** The Wi-Fi QR payload stays out of argv if Omarchy's
+  panel works without it (check first); no tray menu labels or setting
+  values in the log (ids and keys only); "Close all windows" as one
+  Hyprland chunk; a `__proto__` key in the file kept on save.
+- [ ] **9. Every save read back.** After a write, the file is read back
+  (the bounded helper) and compared, so a full disk is no longer reported
+  as saved (today a documented limit; #17096, #17077); "put back" says it
+  asked Omarchy.
 - [ ] **5. Shared check.** `check-async-icons.py`'s blind spots (namespaced
   types, `file://` anywhere in a source, no fixture) fixed in go-public's
   `omarchy-qt-pitfalls.sh`, then copied here again.
