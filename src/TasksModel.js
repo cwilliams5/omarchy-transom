@@ -417,9 +417,21 @@ function stripSymbols(title) {
   return out || text
 }
 
+// A group's hover strip: which cards get a live picture of their window.
+// Each is a screen copy kept up to date and a privacy check (a process), so
+// a group of many windows would hold that many: the first LIVE_PREVIEWS
+// cards get one, the rest show the app's icon and the title (a budget, as
+// the marketplace reviewer asks for live previews: #15760).
+var LIVE_PREVIEWS = 6
+function hasLivePreview(index) {
+  return index >= 0 && index < LIVE_PREVIEWS
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     SETTINGS: SETTINGS,
+    LIVE_PREVIEWS: LIVE_PREVIEWS,
+    hasLivePreview: hasLivePreview,
     stripSymbols: stripSymbols,
     isCrowded: isCrowded,
     groupButtons: groupButtons,

@@ -1141,6 +1141,11 @@ test("quick launch: a custom command never counts as the app it names", () => {
 })
 
 
+test("a group's strip: live pictures for the first six cards only, icon and title for the rest", () => {
+  assert.strictEqual(M.LIVE_PREVIEWS, 6)
+  assert.deepStrictEqual([0, 5, 6, 20, -1].map(M.hasLivePreview), [true, true, false, false, false])
+})
+
 test("hosting: a summon's payload goes on the command line only when it isn't private", () => {
   assert.strictEqual(H.argvPayload("omarchy.wifiqr", '{"iface":"wlan0","ssid":"Home network"}'), "{}", "the network's name stays off argv")
   assert.strictEqual(H.argvPayload("omarchy.osd", '{"icon":"brightness","value":40}'), '{"icon":"brightness","value":40}')

@@ -1013,5 +1013,12 @@
     "find": "    console.log(\"transom: setting \" + id + \" \" + Object.keys(changes || {}).join(\" \"))",
     "replace": "    console.log(\"transom: setting \" + id + \" \" + JSON.stringify(changes))",
     "why": "setting values (app lists, names) go to the log"
+  },
+  {
+    "name": "live-previews-unbounded",
+    "file": "src/TasksModel.js",
+    "find": "  return index >= 0 && index < LIVE_PREVIEWS\n",
+    "replace": "  return index >= 0\n",
+    "why": "every card in a group's strip captures its window live, however many"
   }
 ]

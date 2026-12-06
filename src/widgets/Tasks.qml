@@ -894,12 +894,15 @@ Item {
         spacing: Style.space(6)
 
         Repeater {
-          // Built only while open: each card captures its window live.
+          // Built only while open: the first cards capture their windows
+          // live, the rest show icon and title (TasksModel.hasLivePreview).
           model: stripPopup.open ? listModel : null
           delegate: Rectangle {
             id: card
 
             required property string address
+            required property int index
+            readonly property bool livePicture: TasksModel.hasLivePreview(index)
             readonly property var modelData: taskbar.byAddress[address] || null
             readonly property bool current: !!modelData && modelData.toplevel.activated && !modelData.minimized
 
@@ -940,13 +943,15 @@ Item {
               }
 
               WindowPreview {
+                // Past the budget: no capture and no check (no toplevel).
+                visible: card.livePicture
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: implicitWidth
                 height: implicitHeight
                 maxWidth: Style.space(200)
                 maxHeight: Style.space(125)
                 fixedSize: true
-                toplevel: card.modelData ? card.modelData.toplevel : null
+                toplevel: card.livePicture && card.modelData ? card.modelData.toplevel : null
                 iconSources: card.modelData ? taskbar.iconsFor(taskbar.appIdOf(card.modelData.toplevel)) : []
               }
             }

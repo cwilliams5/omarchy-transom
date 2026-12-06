@@ -86,9 +86,11 @@ check; release; the `[Verify]`.
   part of a logo's path. Done: `QuickLaunchModel.themeName` in
   `normalizeItem`, `QuickLaunchModel.agentIdFrom`; node tests; two
   mutations, killed.
-- [ ] **7. A budget for live previews.** A group's hover strip gives every
+- [x] **7. A budget for live previews.** A group's hover strip gave every
   window a live screen copy and a privacy check (#15760: a combined
-  texture budget). At most 6 live; the rest show icon and title.
+  texture budget). At most 6 live; the rest show icon and title, with no
+  capture and no check (`TasksModel.hasLivePreview`; node test, mutation
+  killed; the strip itself by reading and live).
 - [x] **8. Hygiene.** The Wi-Fi QR payload stays out of argv
   (`Hosting.argvPayload`: Omarchy's network panel says the card finds the
   network itself with none; every other payload Omarchy's widgets send is
