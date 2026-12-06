@@ -3,16 +3,26 @@
 What's left to build and fix. Read `CLAUDE.md` first; update this list in
 the same commit as the work.
 
-## 0.2.1 (ready on branch review-r4, held)
+## 0.2.1 (on branch review-r4)
 
 R5 met the strict-review stopping rule (no critical or high; the full
-mutation check killed 115 of 115 on the final code, 2026-11-27). Held off
-main until 0.2.0's verification (omacom/omarchy-plugin-marketplace#15885)
-is approved: the reviewer finished it on 2026-11-27 (no Medium or higher;
-we ticked the standard-installation box they asked for), and approvals
-wait on a marketplace-wide hold. Then: merge, tag, release (notes drafted
-with Cody), and a new verification request for 0.2.1 (Cody chose this
-over moving #15885's target after its review).
+mutation check killed 115 of 115, 2026-11-27). 0.2.0's verification
+(omacom/omarchy-plugin-marketplace#15885) was approved 2026-12-03, so main
+may move. Cody wants everything below in one release, with one new
+verification request.
+
+- [ ] **Theme icons load on the main thread** (high: shell crashes). Async
+  `image://icon` Images (`ui/AppIcon.qml` x2, `ui/MenuItemRow.qml`) race
+  Kumiko's synchronous icons on Quickshell's unlocked icon cache; 10 shell
+  crashes on window open, Nov 26 to Dec 2. Cody decided (2026-12-02): theme
+  icons synchronous, `file://` async; the tray icon's app folder stays the
+  known limit (read synchronously); in 0.2.1; install it on his machine as
+  soon as tests pass. The full task: `~/Work/icon-race-audit/prompts/transom.md`.
+  It also corrects a false platform fact written in R3/R4 ("the icon
+  provider draws on the main thread"): on Wayland it runs on the loader
+  thread when the Image is asynchronous.
+- [ ] Release: notes with Cody, ff main, tag, GitHub release, then a new
+  `[Verify]: Transom` (both acknowledgment boxes ticked).
 
 ### R4. Redesigns, then the fourth strict review
 

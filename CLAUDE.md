@@ -8,22 +8,18 @@ palette). The reasons below matter as much as the rules.
 This file is public with the repo: no personal details, nothing about the
 maintainer's work setup.
 
-## Status (2026-11-27)
+## Status (2026-12-05)
 
-Released and listed. 0.2.0 (2026-11-24, `0c6072e`) is the latest release;
-0.1.0 came out 2026-11-19. Listed on the Omarchy plugin marketplace
-(omarchyplugins.com, id `io.github.cwilliams5.transom`, issue
-omacom/omarchy-plugin-marketplace#15342, approved-and-verified at
-`eb20a13`, 0.1.0). The "Plugin verification" request for 0.2.0 is
-omacom/omarchy-plugin-marketplace#15885: the reviewer reviewed the whole
-update (eb20a13 to 0c6072e) on 2026-11-27 and found no Medium or higher;
-the standard-installation box they asked for is ticked; approval waits on
-a marketplace-wide hold. Main stays at `0c6072e` until it's approved
-(moving it would move the commit they verified).
+Released and listed. 0.2.0 (2026-11-24, `0c6072e`) is the latest release
+and the verified listing (omacom/omarchy-plugin-marketplace#15885,
+approved-and-verified 2026-12-03; the first listing was #15342 at
+`eb20a13`). Every commit on main after `0c6072e` shows the listing as
+"Update unverified" until a newer one is verified.
 
-0.2.1 is ready on branch `review-r4` (version 0.2.1, release notes drafted)
-and goes out after #15885 is approved, with its own verification request
-for the small delta (Cody, 2026-11-27).
+0.2.1 is on branch `review-r4` (version 0.2.1, release notes drafted, not
+yet approved). One item before it ships: theme icons must load on the main
+thread (a shell crash; `docs/PLAN.md`, 0.2.1). Then release, and one new
+verification request for 0.2.1.
 
 What 0.2.1 changes (`docs/PLAN.md`, 0.2.1): the settings save rebuilt
 (every save is the file read afresh plus the one change, rule 19); the
