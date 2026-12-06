@@ -54,6 +54,17 @@ verification request.
   the end read the seals from the running process. Mutation
   `widget-test-on-real-bus` (the launch without the private bus) is killed.
   Test-only; no check needed anything from the real session.
+- [x] **A short repo root** (Cody, 2026-12-05; the go-public skill's rule
+  from 2026-11-27, which 0.2.0 predates). 32 entries at the root put the
+  README under a long scroll on GitHub. The code moved into `src/`
+  (`git mv`; the manifest's entry points are `src/Service.qml` and
+  `src/BarWidget.qml`); `minimize` stays at the top, since users' Super+M
+  lines point at it, so `Service.pluginDir` is the plugin's folder, one up
+  from the QML. 14 entries now. A node test checks each entry point exists
+  and stays inside the plugin's folder; the widget test checks the
+  minimize command names the script where it is (mutation
+  `plugin-dir-is-src`, killed); mutation paths moved; checked live in the
+  real shell.
 - [ ] Release: notes with Cody, ff main, tag, GitHub release, then a new
   `[Verify]: Transom` (both acknowledgment boxes ticked).
 

@@ -40,7 +40,7 @@ trap '[ -n "$qs_pid" ] && kill $qs_pid 2>/dev/null; sealed_bus_stop; rm -rf "$di
 # The repo (code only), with the bars stubbed.
 mkdir -p "$dir/repo"
 (cd "$repo" && tar --exclude=.git --exclude=media --exclude=branding --exclude=preview.png -cf - .) | (cd "$dir/repo" && tar -xf -)
-printf 'import QtQuick\n// Test stand-in for the bars.\nQtObject { property var screen: null; property var bar: null }\n' > "$dir/repo/BarWindow.qml"
+printf 'import QtQuick\n// Test stand-in for the bars.\nQtObject { property var screen: null; property var bar: null }\n' > "$dir/repo/src/BarWindow.qml"
 
 home="$dir/home"
 mkdir -p "$dir/cfg/Ui" "$home/.config/omarchy" "$home/.local/state" "$home/.cache" "$home/.local/share" "$dir/bin"
@@ -113,9 +113,9 @@ cat > "$dir/cfg/shell.qml" <<EOF
 import QtQuick
 import Quickshell
 import qs.Commons
-import "file://$dir/repo" as T
-import "file://$dir/repo/widgets" as TW
-import "file://$dir/repo/ui" as TU
+import "file://$dir/repo/src" as T
+import "file://$dir/repo/src/widgets" as TW
+import "file://$dir/repo/src/ui" as TU
 ShellRoot {
   // The bar config the plugin host hands a service: Omarchy's bar section.
   QtObject {
@@ -270,7 +270,7 @@ ShellRoot {
 EOF
 
 # The release defaults, with the taskbar saved as hidden.
-jq '.bar.visible = false' "$dir/repo/defaults.json" > "$home/.config/omarchy/transom.json"
+jq '.bar.visible = false' "$dir/repo/src/defaults.json" > "$home/.config/omarchy/transom.json"
 
 export PATH="$dir/bin:$PATH"
 env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u QT_QPA_PLATFORMTHEME \
@@ -597,6 +597,10 @@ check "a restore to a workspace that isn't one does nothing; a real one dispatch
 check "...and turns the window's animation back on afterwards" "$(grep -c '^hyprctl repl .*no_anim", value = "unset"' "$dir/calls.txt")" "1"
 check "every action reaches Hyprland under a 2 s deadline (rule 20)" "$(grep -c '^timeout 2 hyprctl repl' "$dir/calls.txt"),$(grep -c '^hyprctl repl' "$dir/calls.txt")" "3,3"
 check "the bar's minimizes keep the pointer too" "$(wt minimizeCmd 0xabc | grep -c -- '--keep-pointer')" "1"
+# The code is in src/, minimize at the plugin's top level (users' Super+M
+# lines point there): the command must name the script where it is.
+mini=$(wt minimizeCmd 0xabc | sed -n "s/^'\([^']*\)'.*/\1/p")
+check "...and run the minimize script at the plugin's top level, where it is" "$mini,$([ -x "$mini" ] && echo there)" "$dir/repo/minimize,there"
 ipc transom set bar '{"pointerToWindow": true}' >/dev/null; sleep 0.3; : > "$dir/calls.txt"
 wt focus 0xabc >/dev/null; sleep 0.4
 check "Move pointer to window on: Hyprland's own behaviour" "$(grep -c 'address:0xabc' "$dir/calls.txt"),$(grep -c 'no_warps' "$dir/calls.txt")" "1,0"

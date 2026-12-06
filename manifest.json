@@ -10,8 +10,8 @@
     "bar-widget"
   ],
   "entryPoints": {
-    "service": "Service.qml",
-    "barWidget": "BarWidget.qml"
+    "service": "src/Service.qml",
+    "barWidget": "src/BarWidget.qml"
   },
   "barWidget": {
     "displayName": "Transom",

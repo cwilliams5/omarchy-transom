@@ -31,7 +31,8 @@ only, web-app launchers last, Hyprland's 1023-byte read, a layout-only
 chain, and failed saves. Then a shell crash: theme icons now load
 synchronously, on the main thread (rule 22; asynchronous, they crashed the
 whole shell as windows opened). And the widget test runs sealed off the
-desktop (its own D-Bus, no display).
+desktop (its own D-Bus, no display), and the code moved into `src/` so the
+README comes up first on GitHub.
 
 Unreleased work stays on a branch until its release (rule 21).
 
@@ -126,39 +127,43 @@ user's call, and the README tells them how.
 ## Layout
 
 ```
-manifest.json         plugin id, kinds service and bar-widget
-Service.qml           the service: look, layout + settings (transom.json),
-                      saving (updateWidget), Hyprland dispatches and app
-                      launches for the widgets, the one-popup rule, the IPC
-                      commands; one BarWindow per screen
-BarWindow.qml         one screen's bar: layer-shell window, the three
-                      sections, WidgetSlot loader, auto-hide, widget drag
-BarMenu.qml           the right-click menu on empty bar space
-BarWidget.qml         the optional top-bar widget: icon + dropdown
-TopBarWidget.js       its pure logic: when the taskbar may hide, choices
-Registry.js           hands the service to the widget on non-Omarchy bars
-IconStyle.js          which style each app icon gets: app icons (tray,
-                      quick launch) and window icons apart
-Hosting.js            which of Omarchy's widgets the bottom bar hosts
-defaults.json         the release layout (widgets and sections only)
-Settings.js           reads transom.json (readLayout: problems pause saving)
-                      and checks an entry against a widget's spec
-TasksModel.js         taskbar settings spec + pure logic (which windows,
-                      order, sizes, grouping)
-TrayModel.js          tray settings spec + pure logic (names, pins, overflow)
-QuickLaunchModel.js   quick launch settings + pinning
-Reorder.js            drag math: icons within a row, whole widgets on the bar
-IconSource.js         which icon references may reach a Qt Image
-CaptureCache.js       which windows are hidden from screen capture
-widgets/              Tasks, QuickLaunch, Tray, ShowDesktop, OmarchyWidget
-ui/                   CrossbarIcon (the mark, drawn for the top-bar
-                      widget), AnchoredPopup (base of every popup), MenuCard,
-                      MenuItemRow, TooltipPopup, AppIcon, WindowPreview,
-                      ThumbnailPopup, OmarchyBarApi (the `bar` Omarchy's
-                      widgets expect)
-shaders/tint.frag     icon tint for mono/themed; .qsb is the compiled form
-                      (rebuild with qsb from qt6-shadertools)
-minimize              minimize a window (Omarchy's, minus its floating check)
+manifest.json         plugin id, kinds service and bar-widget; its entry
+                      points are src/Service.qml and src/BarWidget.qml
+src/                  the code (QML and JS; the paths below and elsewhere
+                      in this file are inside it):
+  Service.qml           the service: look, layout + settings (transom.json),
+                        saving (updateWidget), Hyprland dispatches and app
+                        launches for the widgets, the one-popup rule, the IPC
+                        commands; one BarWindow per screen
+  BarWindow.qml         one screen's bar: layer-shell window, the three
+                        sections, WidgetSlot loader, auto-hide, widget drag
+  BarMenu.qml           the right-click menu on empty bar space
+  BarWidget.qml         the optional top-bar widget: icon + dropdown
+  TopBarWidget.js       its pure logic: when the taskbar may hide, choices
+  Registry.js           hands the service to the widget on non-Omarchy bars
+  IconStyle.js          which style each app icon gets: app icons (tray,
+                        quick launch) and window icons apart
+  Hosting.js            which of Omarchy's widgets the bottom bar hosts
+  defaults.json         the release layout (widgets and sections only)
+  Settings.js           reads transom.json (readLayout: problems pause saving)
+                        and checks an entry against a widget's spec
+  TasksModel.js         taskbar settings spec + pure logic (which windows,
+                        order, sizes, grouping)
+  TrayModel.js          tray settings spec + pure logic (names, pins, overflow)
+  QuickLaunchModel.js   quick launch settings + pinning
+  Reorder.js            drag math: icons within a row, whole widgets on the bar
+  IconSource.js         which icon references may reach a Qt Image
+  CaptureCache.js       which windows are hidden from screen capture
+  widgets/              Tasks, QuickLaunch, Tray, ShowDesktop, OmarchyWidget
+  ui/                   CrossbarIcon (the mark, drawn for the top-bar
+                        widget), AnchoredPopup (base of every popup), MenuCard,
+                        MenuItemRow, TooltipPopup, AppIcon, WindowPreview,
+                        ThumbnailPopup, OmarchyBarApi (the `bar` Omarchy's
+                        widgets expect)
+  shaders/tint.frag     icon tint for mono/themed; .qsb is the compiled form
+                        (rebuild with qsb from qt6-shadertools)
+minimize              minimize a window (Omarchy's, minus its floating check);
+                      stays at the top: users' Super+M lines point at it
 tests/run             every test (`tests/run quick` skips the widget test)
 tests/run.js          node tests for the .js files
 tests/widget.test.sh  the real top-bar widget and service, offscreen, on
@@ -592,7 +597,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), and `check-async-icons.py` over the QML (rule 22).
-  - `tests/widget.test.sh` (114 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (115 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -616,7 +621,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about two hours) plants each of the 123 entries in
+    test, about two hours) plants each of the 124 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

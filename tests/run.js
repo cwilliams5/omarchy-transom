@@ -2,15 +2,15 @@
 // The QML (widget, service) is tested by tests/widget.test.sh.
 const assert = require("assert")
 const path = require("path")
-const M = require(path.join(__dirname, "..", "TasksModel.js"))
-const S = require(path.join(__dirname, "..", "Settings.js"))
-const T = require(path.join(__dirname, "..", "TrayModel.js"))
-const R = require(path.join(__dirname, "..", "Reorder.js"))
-const Q = require(path.join(__dirname, "..", "QuickLaunchModel.js"))
-const I = require(path.join(__dirname, "..", "IconSource.js"))
-const W = require(path.join(__dirname, "..", "TopBarWidget.js"))
-const IS = require(path.join(__dirname, "..", "IconStyle.js"))
-const H = require(path.join(__dirname, "..", "Hosting.js"))
+const M = require(path.join(__dirname, "..", "src", "TasksModel.js"))
+const S = require(path.join(__dirname, "..", "src", "Settings.js"))
+const T = require(path.join(__dirname, "..", "src", "TrayModel.js"))
+const R = require(path.join(__dirname, "..", "src", "Reorder.js"))
+const Q = require(path.join(__dirname, "..", "src", "QuickLaunchModel.js"))
+const I = require(path.join(__dirname, "..", "src", "IconSource.js"))
+const W = require(path.join(__dirname, "..", "src", "TopBarWidget.js"))
+const IS = require(path.join(__dirname, "..", "src", "IconStyle.js"))
+const H = require(path.join(__dirname, "..", "src", "Hosting.js"))
 
 let failures = 0
 function test(name, fn) {
@@ -233,7 +233,7 @@ test("window data is re-read after a pin and group changes, never on a title cha
 
 test("the refresh is started, never restarted, so a stream of events can't starve it", () => {
   assert.ok(!M.startsRefresh("openwindow", true))
-  const service = require("fs").readFileSync(path.join(__dirname, "..", "Service.qml"), "utf8")
+  const service = require("fs").readFileSync(path.join(__dirname, "..", "src", "Service.qml"), "utf8")
   assert.ok(service.includes("if (TasksModel.startsRefresh(name, refreshTimer.running, activeWasHidden)) refreshTimer.start()"), "Service.qml uses it")
 })
 
@@ -922,7 +922,7 @@ test("top-bar widget: its choices are the settings' own values", () => {
   const values = (list) => list.map((choice) => choice.value)
   assert.deepStrictEqual(values(W.WINDOWS), M.SETTINGS.windows.choices)
   assert.deepStrictEqual(values(W.COMBINE), M.SETTINGS.combine.choices)
-  const service = require("fs").readFileSync(path.join(__dirname, "..", "Service.qml"), "utf8")
+  const service = require("fs").readFileSync(path.join(__dirname, "..", "src", "Service.qml"), "utf8")
   const iconStyles = JSON.parse(service.match(/iconStyle: \{ default: "color", choices: (\[[^\]]*\])/)[1])
   assert.deepStrictEqual(values(W.ICON_STYLES), iconStyles)
   for (const list of [W.WINDOWS, W.COMBINE, W.ICON_STYLES]) {
@@ -931,17 +931,23 @@ test("top-bar widget: its choices are the settings' own values", () => {
 })
 
 test("the bar option visible exists and defaults to shown", () => {
-  const service = require("fs").readFileSync(path.join(__dirname, "..", "Service.qml"), "utf8")
+  const service = require("fs").readFileSync(path.join(__dirname, "..", "src", "Service.qml"), "utf8")
   assert.ok(/\n    visible: \{ default: true \},/.test(service))
-  assert.ok(/visible: !!bar && bar\.taskbarShown/.test(require("fs").readFileSync(path.join(__dirname, "..", "BarWindow.qml"), "utf8")))
+  assert.ok(/visible: !!bar && bar\.taskbarShown/.test(require("fs").readFileSync(path.join(__dirname, "..", "src", "BarWindow.qml"), "utf8")))
 })
 
 test("manifest: the widget is optional and the service is still its own kind", () => {
   const manifest = JSON.parse(require("fs").readFileSync(path.join(__dirname, "..", "manifest.json"), "utf8"))
   assert.deepStrictEqual(manifest.kinds, ["service", "bar-widget"])
   assert.strictEqual(manifest.id, W.PLUGIN_ID)
-  assert.strictEqual(manifest.entryPoints.service, "Service.qml")
-  assert.strictEqual(manifest.entryPoints.barWidget, "BarWidget.qml")
+  assert.strictEqual(manifest.entryPoints.service, "src/Service.qml")
+  assert.strictEqual(manifest.entryPoints.barWidget, "src/BarWidget.qml")
+  // Each entry point is a file in the repo, and never reaches outside the
+  // plugin's folder (Omarchy's validator refuses "..").
+  for (const entry of Object.values(manifest.entryPoints)) {
+    assert.ok(!entry.split("/").includes(".."), entry)
+    assert.ok(require("fs").existsSync(path.join(__dirname, "..", entry)), entry)
+  }
   assert.strictEqual(manifest.barWidget.allowMultiple, false)
   // Omarchy 4.5 shows a widget's own settings nowhere, so the icon's switch
   // is Transom's (topBarIcon), not a widget setting.
@@ -949,7 +955,7 @@ test("manifest: the widget is optional and the service is still its own kind", (
 })
 
 test("the bar option topBarIcon exists and defaults to shown (behaviour: tests/widget.test.sh)", () => {
-  const service = require("fs").readFileSync(path.join(__dirname, "..", "Service.qml"), "utf8")
+  const service = require("fs").readFileSync(path.join(__dirname, "..", "src", "Service.qml"), "utf8")
   assert.ok(/\n    topBarIcon: \{ default: true \},/.test(service))
 })
 
@@ -1031,7 +1037,7 @@ test("icon styles: keeping the focused window in color", () => {
 })
 
 test("icon styles: both bar options offer the same styles as IconStyle.js", () => {
-  const service = require("fs").readFileSync(path.join(__dirname, "..", "Service.qml"), "utf8")
+  const service = require("fs").readFileSync(path.join(__dirname, "..", "src", "Service.qml"), "utf8")
   for (const option of ["iconStyle", "windowIconStyle"]) {
     const choices = JSON.parse(service.match(new RegExp("\\n    " + option + ': \\{ default: "color", choices: (\\[[^\\]]*\\])'))[1])
     assert.deepStrictEqual(choices, IS.STYLES, option)
@@ -1039,7 +1045,7 @@ test("icon styles: both bar options offer the same styles as IconStyle.js", () =
 })
 
 test("top-bar widget: theme color choices are iconTint's, and the slider fits any saved count", () => {
-  const service = require("fs").readFileSync(path.join(__dirname, "..", "Service.qml"), "utf8")
+  const service = require("fs").readFileSync(path.join(__dirname, "..", "src", "Service.qml"), "utf8")
   const tints = JSON.parse(service.match(/iconTint: \{ default: "accent", choices: (\[[^\]]*\])/)[1])
   assert.deepStrictEqual(W.TINTS.map((choice) => choice.value), tints)
   assert.strictEqual(W.sliderMax(5), W.MAX_ICONS_SLIDER)
@@ -1049,7 +1055,7 @@ test("top-bar widget: theme color choices are iconTint's, and the slider fits an
 })
 
 test("the widget counts itself from service, not the serviceReady binding (stale in onServiceChanged)", () => {
-  const widget = require("fs").readFileSync(path.join(__dirname, "..", "BarWidget.qml"), "utf8")
+  const widget = require("fs").readFileSync(path.join(__dirname, "..", "src", "BarWidget.qml"), "utf8")
   const body = widget.match(/function syncCount\(\) \{([\s\S]*?)\n  \}/)[1]
   assert.ok(!body.includes("serviceReady"), "syncCount must not read serviceReady")
   assert.ok(body.includes("widgetCopies += 1"))

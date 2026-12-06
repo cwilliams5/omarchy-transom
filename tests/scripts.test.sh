@@ -98,7 +98,7 @@ local chunk = assert(load(io.read("a")))
 chunk()
 print(table.concat(ran, ",") .. " " .. tostring(cfg["cursor.no_warps"]) .. " " .. tostring(cfg["cursor.warp_on_change_workspace"]))
 LUA
-  ts_chunk=$(node -e 'console.log(require(process.argv[1]).dispatchChunk(["hl.dsp.focus({ window = \"address:0x1\" })"], true))' "$repo/TasksModel.js")
+  ts_chunk=$(node -e 'console.log(require(process.argv[1]).dispatchChunk(["hl.dsp.focus({ window = \"address:0x1\" })"], true))' "$repo/src/TasksModel.js")
   check "the bar's chunk: the step runs with the pointer kept, then the user's values are back" "$("$lua" "$dir/hl.lua" <<<"$ts_chunk")" "focus+kept false 1"
   check "...with an option gone: the step still runs, nothing left changed" "$(OPTION_GONE=1 "$lua" "$dir/hl.lua" <<<"$ts_chunk")" "focus false nil"
   : > "$dir/dispatches.txt"; "$repo/minimize" --keep-pointer >/dev/null

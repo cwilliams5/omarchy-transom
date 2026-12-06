@@ -40,7 +40,9 @@ Item {
   // (widgets/OmarchyWidget.qml). Also injected by the host.
   property var barWidgetRegistry: null
 
-  readonly property string pluginDir: String(Qt.resolvedUrl(".")).replace(/^file:\/\//, "").replace(/\/$/, "")
+  // The plugin's folder (the code is in its src/; minimize stays at the top,
+  // where users' Super+M lines point).
+  readonly property string pluginDir: String(Qt.resolvedUrl("..")).replace(/^file:\/\//, "").replace(/\/$/, "")
 
   // ------------------------------------------------------------------ look
 
@@ -566,7 +568,7 @@ Item {
   }
 
   FileView {
-    path: root.pluginDir + "/defaults.json"
+    path: root.pluginDir + "/src/defaults.json"
     blockLoading: true
     printErrors: false
     onLoaded: {

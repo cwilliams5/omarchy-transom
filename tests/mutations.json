@@ -1,175 +1,175 @@
 [
   {
     "name": "skip-taskbar-ignored",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "  if (skipsTaskbar(window.tags)) return false\n",
     "replace": "",
     "why": "windows tagged skip-taskbar get a button again"
   },
   {
     "name": "skip-tag-static-only",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "var SKIP_TAG = /^skip-taskbar\\*?$/",
     "replace": "var SKIP_TAG = /^skip-taskbar$/",
     "why": "a tag set by a window rule (skip-taskbar*) is missed"
   },
   {
     "name": "minimized-skip-taskbar-lost",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "    return from === view.workspaceId\n",
     "replace": "    return from === view.workspaceId && !skipsTaskbar(window.tags)\n",
     "why": "a minimized skip-taskbar window has no way back"
   },
   {
     "name": "pin-not-refreshed",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "\"fullscreen\", \"pin\",",
     "replace": "\"fullscreen\",",
     "why": "tags that change with a pin are read stale"
   },
   {
     "name": "hide-without-way-back",
-    "file": "TopBarWidget.js",
+    "file": "src/TopBarWidget.js",
     "find": "  return visibleSetting !== false || !wayBack",
     "replace": "  return visibleSetting !== false",
     "why": "the taskbar hides with no widget to bring it back"
   },
   {
     "name": "hidden-icon-counts-as-way-back",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "root.widgetOnBar && root.topBarIconShown)",
     "replace": "root.widgetOnBar)",
     "why": "taskbar and icon both hidden"
   },
   {
     "name": "hiding-icon-keeps-taskbar-hidden",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "{ topBarIcon: false, visible: undefined }",
     "replace": "{ topBarIcon: false }",
     "why": "the saved hidden survives hiding the icon"
   },
   {
     "name": "hide-allowed-with-icon-hidden",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "    if (!root.topBarIconShown) return \"not hidden",
     "replace": "    if (false) return \"not hidden",
     "why": "hideTaskbar accepts with the icon hidden"
   },
   {
     "name": "widget-counts-from-stale-binding",
-    "file": "BarWidget.qml",
+    "file": "src/BarWidget.qml",
     "find": "    if (service === null || service === undefined) return",
     "replace": "    if (!root.serviceReady) return",
     "why": "the widget never counts itself (live bug 2026-11-23)"
   },
   {
     "name": "plugins-list-ignores-strings",
-    "file": "TopBarWidget.js",
+    "file": "src/TopBarWidget.js",
     "find": "    var id = typeof entry === \"string\" ? entry : (entry && typeof entry === \"object\" ? entry.id : \"\")\n    if (id === PLUGIN_ID) return true\n  }\n  return false",
     "replace": "    var id = entry && typeof entry === \"object\" ? entry.id : \"\"\n    if (id === PLUGIN_ID) return true\n  }\n  return false",
     "why": "a bare-string plugins entry reads as not listed (a false warning)"
   },
   {
     "name": "focused-window-styled",
-    "file": "IconStyle.js",
+    "file": "src/IconStyle.js",
     "find": "    if (target === \"activeWindow\" && on.activeWindow !== true) style = \"color\"\n",
     "replace": "",
     "why": "the focused window loses its color by default"
   },
   {
     "name": "legacy-not-cleared",
-    "file": "IconStyle.js",
+    "file": "src/IconStyle.js",
     "find": "    copy.inactiveWindows = false\n",
     "replace": "",
     "why": "picking Color for window icons leaves them styled"
   },
   {
     "name": "icon-url-from-network",
-    "file": "IconSource.js",
+    "file": "src/IconSource.js",
     "find": "return isLocalUrl(text) ? text : \"\"",
     "replace": "return text",
     "why": "an app-controlled icon URL reaches Qt Image (marketplace review 1)"
   },
   {
     "name": "settings-choice-unchecked",
-    "file": "Settings.js",
+    "file": "src/Settings.js",
     "find": "      if (rule.choices.indexOf(value) >= 0) settings[key] = value",
     "replace": "      if (true) settings[key] = value",
     "why": "a typo'd choice reaches the widgets"
   },
   {
     "name": "minimized-dialog-lost",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "  if (!window || !window.address) return false\n",
     "replace": "  if (!window || !window.address || window.hasParent) return false\n",
     "why": "R1-H1: a minimized dialog gets no button"
   },
   {
     "name": "barless-screen-ignored",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "    if ((view.barlessWorkspaces || []).indexOf(from) >= 0) return true\n",
     "replace": "",
     "why": "R1-H2: minimized on a screen without a bar, lost"
   },
   {
     "name": "untagged-minimized-lost",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "    if (mode === \"all\" || from === null) return true",
     "replace": "    if (from === null) return false\n    if (mode === \"all\") return true",
     "why": "R1-M2: an untagged minimized window has no button"
   },
   {
     "name": "barless-list-wrong",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "    if (monitor && names.indexOf(String(monitor)) < 0) out.push(list[i].id)",
     "replace": "    if (monitor && names.indexOf(String(monitor)) >= 0) out.push(list[i].id)",
     "why": "R1-H2: the barless list inverted"
   },
   {
     "name": "own-widget-hostable",
-    "file": "Hosting.js",
+    "file": "src/Hosting.js",
     "find": "  if (key === OWN_ID || !widgets) return false",
     "replace": "  if (!widgets) return false",
     "why": "R1-H3: Transom's widget on its own bar"
   },
   {
     "name": "third-party-in-menu",
-    "file": "Hosting.js",
+    "file": "src/Hosting.js",
     "find": "    if (meta.firstParty !== true) continue\n",
     "replace": "",
     "why": "R1-H3/F M5: other plugins' widgets offered"
   },
   {
     "name": "layout-always-a-way-back",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "root.widgetLive || (root.startupGrace && TopBarWidget.inLayout(root.topBarLayout))",
     "replace": "root.widgetLive || TopBarWidget.inLayout(root.topBarLayout)",
     "why": "R1-M1: a widget listed but never drawn counts"
   },
   {
     "name": "no-rebuild-debounce",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "    } else if (root.widgetLive) {\n      widgetGoneTimer.restart()",
     "replace": "    } else if (root.widgetLive) {\n      root.widgetLive = false",
     "why": "a top-bar rebuild flashes the hidden taskbar"
   },
   {
     "name": "save-over-broken-file",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "    if (disk.problem !== \"\") {\n      root.settingsError = disk.problem",
     "replace": "    if (false) {\n      root.settingsError = disk.problem",
     "why": "R1-H4: a click overwrites a broken file (the save's own read no longer refuses)"
   },
   {
     "name": "non-list-section-silent",
-    "file": "Settings.js",
+    "file": "src/Settings.js",
     "find": "      problems.push(\"\\\"\" + name + \"\\\" must be a list\")\n",
     "replace": "",
     "why": "R1-H4: a section that isn't a list is dropped silently, then saved over"
   },
   {
     "name": "unknown-keys-dropped",
-    "file": "Settings.js",
+    "file": "src/Settings.js",
     "find": "    layout[key] = parsed[key]\n",
     "replace": "",
     "why": "R1-H4: saves drop keys Transom doesn't know"
@@ -197,238 +197,238 @@
   },
   {
     "name": "refresh-restarted",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "  if (timerRunning || REFRESH_EVENTS.indexOf(event) < 0) return false",
     "replace": "  if (REFRESH_EVENTS.indexOf(event) < 0) return false",
     "why": "rule 12: a stream of events starves the refresh"
   },
   {
     "name": "refresh-on-title",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "\"togglegroup\", \"moveintogroup\", \"moveoutofgroup\", \"activewindowv2\"]",
     "replace": "\"togglegroup\", \"moveintogroup\", \"moveoutofgroup\", \"activewindowv2\", \"windowtitlev2\"]",
     "why": "a spinner's title refreshes several times a second"
   },
   {
     "name": "group-events-dropped",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "\"togglegroup\", \"moveintogroup\", \"moveoutofgroup\", \"activewindowv2\"]",
     "replace": "\"activewindowv2\"]",
     "why": "R1-L2: group tab switches go stale"
   },
   {
     "name": "describe-ignores-parent",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "    hasParent: !!(toplevel && toplevel.wayland && toplevel.wayland.parent),",
     "replace": "    hasParent: false,",
     "why": "F M1: dialogs get buttons"
   },
   {
     "name": "describe-ignores-hidden",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "    hidden: ipc.hidden\n",
     "replace": "    hidden: false\n",
     "why": "F M2: hidden windows show"
   },
   {
     "name": "from-tag-unanchored",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "var FROM_TAG = /^omarchy-minimized-from-(-?\\d+)\\*?$/",
     "replace": "var FROM_TAG = /^omarchy-minimized-from-(-?\\d+)/",
     "why": "F M3: from-3x reads as 3"
   },
   {
     "name": "order-map-prototype",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "  var rank = Object.create(null)\n  for (var i = 0; i < (order || []).length; i++) rank[order[i]] = i",
     "replace": "  var rank = {}\n  for (var i = 0; i < (order || []).length; i++) rank[order[i]] = i",
     "why": "F M6: names like constructor sort first"
   },
   {
     "name": "drag-floor",
-    "file": "Reorder.js",
+    "file": "src/Reorder.js",
     "find": "  var target = fromIndex + Math.round(offset / slotSize)",
     "replace": "  var target = fromIndex + Math.floor(offset / slotSize)",
     "why": "F M7: a drag under a slot doesn't move"
   },
   {
     "name": "exceptions-case",
-    "file": "IconStyle.js",
+    "file": "src/IconStyle.js",
     "find": "      if (String(list[j] || \"\").toLowerCase().indexOf(wanted) >= 0) return \"color\"",
     "replace": "      if (String(list[j] || \"\").indexOf(wanted) >= 0) return \"color\"",
     "why": "F M10: exceptions stop matching any case"
   },
   {
     "name": "tray-tooltip-ignored",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": "    || text(icon.tooltipTitle).indexOf(wanted) >= 0\n",
     "replace": "",
     "why": "F M17: tooltip names stop matching"
   },
   {
     "name": "command-counts-as-pinned",
-    "file": "QuickLaunchModel.js",
+    "file": "src/QuickLaunchModel.js",
     "find": "  return !!value && typeof value === \"object\" && !trimmed(value.command) && appKey(value.app) === key",
     "replace": "  return !!value && typeof value === \"object\" && appKey(value.app) === key",
     "why": "F M19: unpin removes a custom command"
   },
   {
     "name": "args-unchecked",
-    "file": "QuickLaunchModel.js",
+    "file": "src/QuickLaunchModel.js",
     "find": "    item.args = args.filter(function(arg) { return typeof arg === \"string\" })",
     "replace": "    item.args = args",
     "why": "F M20: non-string args reach a command line"
   },
   {
     "name": "dropdown-hidden-rows",
-    "file": "BarWidget.qml",
+    "file": "src/BarWidget.qml",
     "find": "    if (root.tasksOn) keys = keys.concat([\"iconsOnly\", \"activeClick\", \"combine\", \"thumbnails\", \"plainTitles\", \"windows\"])",
     "replace": "    keys = keys.concat([\"iconsOnly\", \"activeClick\", \"combine\", \"thumbnails\", \"plainTitles\", \"windows\"])",
     "why": "F M15: the cursor stops on hidden rows"
   },
   {
     "name": "slider-saves-per-key",
-    "file": "BarWidget.qml",
+    "file": "src/BarWidget.qml",
     "find": "      root.stepMaxIcons(dx)",
     "replace": "      root.setMaxIcons(root.tray.maxIcons + dx)",
     "why": "held keys write the file per repeat"
   },
   {
     "name": "r2-no-reread-before-save",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "    var next = edit(JSON.parse(JSON.stringify(disk.exists ? disk.layout : root.defaultLayout)))",
     "replace": "    var next = edit(JSON.parse(JSON.stringify(root.layout)))",
     "why": "R2-M1: a save built on memory, not the file, overwrites a change the watcher missed"
   },
   {
     "name": "r2-notify-without-settle",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "    interval: 500\n    onTriggered: {\n      var problem = root.settingsProblem",
     "replace": "    interval: 0\n    onTriggered: {\n      var problem = root.settingsProblem",
     "why": "R2-L2: an editor's in-place save notifies"
   },
   {
     "name": "r2-notify-once-a-session",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "      root.notifiedProblem = \"\"\n      problemNotice.stop()",
     "replace": "      problemNotice.stop()",
     "why": "R2-L1: the same problem again is silent"
   },
   {
     "name": "r2-show-refused-while-paused",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "    // Showing is the way back, so it works while the file can't be saved\n    // over, in memory only.\n    var next = JSON.parse(JSON.stringify(root.layout))\n    if (next.bar) delete next.bar.visible\n    root.layout = next\n",
     "replace": "",
     "why": "R2-L3: no way back while the file is broken"
   },
   {
     "name": "r2-safe-layout-keeps-close",
-    "file": "Settings.js",
+    "file": "src/Settings.js",
     "find": "      if (list[i].id === \"tasks\") list[i].middleClick = \"nothing\"\n",
     "replace": "",
     "why": "R2-L4: a broken start-up closes windows on middle-click"
   },
   {
     "name": "r2-gone-writes-file",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "      if (root.settings.visible === false) console.log(\"transom: the top-bar widget is gone, so the taskbar shows\")",
     "replace": "      if (root.settings.visible === false) root.updateWidget(\"bar\", { visible: undefined })",
     "why": "R2-L7: a monitor change rewrites the file"
   },
   {
     "name": "r2-dropdown-binding-lost",
-    "file": "BarWidget.qml",
+    "file": "src/BarWidget.qml",
     "find": "        choice.value = Qt.binding(function() { return choiceRow.value })\n",
     "replace": "",
     "why": "R2-M3: the dropdown drifts from the settings"
   },
   {
     "name": "r2-hidden-icon-counted",
-    "file": "BarWidget.qml",
+    "file": "src/BarWidget.qml",
     "find": "  visible: showIcon\n",
     "replace": "",
     "why": "R2-L11: a hidden icon shifts Omarchy's panel keys"
   },
   {
     "name": "r2-media-offered",
-    "file": "Hosting.js",
+    "file": "src/Hosting.js",
     "find": "    if (NEEDS_BAR_SERVICES.indexOf(id) >= 0) continue\n",
     "replace": "",
     "why": "R2-M4: dead widgets offered"
   },
   {
     "name": "r2-barless-windows-hidden",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "  return window.workspaceId === view.workspaceId || (view.barlessActive || []).indexOf(window.workspaceId) >= 0",
     "replace": "  return window.workspaceId === view.workspaceId",
     "why": "R2-L5: windows on a screen without a bar get no button"
   },
   {
     "name": "r2-every-focus-refreshes",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "  return event !== \"activewindowv2\" || activeWasHidden === true",
     "replace": "  return true",
     "why": "R2-L9: every focus change refreshes"
   },
   {
     "name": "r2-restorable-any-origin",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "String(window.workspaceName || \"\") === MINIMIZED_WORKSPACE && minimizedFrom(window.tags) === workspaceId",
     "replace": "String(window.workspaceName || \"\") === MINIMIZED_WORKSPACE",
     "why": "R1-L1: show desktop restores a reused address"
   },
   {
     "name": "r2-fullscreen-as-maximized",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "  return !!ipc && Number(ipc.fullscreen) === 1",
     "replace": "  return !!ipc && Number(ipc.fullscreen) >= 1",
     "why": "rule 10: real fullscreen takes the maximized workaround"
   },
   {
     "name": "r2-target-unchecked",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "    if (!/^0x[0-9a-fA-F]+$/.test(value)) value = \"0x0\"\n",
     "replace": "",
     "why": "R1-L4: anything reaches Hyprland's Lua"
   },
   {
     "name": "r2-restore-any-workspace",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "  function restoreWindow(address, workspaceId) {\n    if (!(workspaceId >= 1)) return\n",
     "replace": "  function restoreWindow(address, workspaceId) {\n",
     "why": "a restore to workspace -1"
   },
   {
     "name": "r2-dragged-off-widget-stranded",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "      root.putWidgetOnTopBar()\n",
     "replace": "",
     "why": "a widget dragged off the top bar has no way back from the taskbar"
   },
   {
     "name": "active-click-approach-ignored",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "  return !(activeSince > 0 && barEnteredAt > 0 && gap >= 0 && gap < APPROACH_MS)",
     "replace": "  return true",
     "why": "a window focused on the pointer's way down is minimized by the click meant to bring it forward"
   },
   {
     "name": "active-click-default-off",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "  activeClick: { default: \"minimize\",",
     "replace": "  activeClick: { default: \"nothing\",",
     "why": "the Windows default Cody asked for"
   },
   {
     "name": "pointer-not-restored",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "var POINTER_RESTORE = \"if saved then pcall(function() hl.config({ cursor = { no_warps = w, warp_on_change_workspace = c } }) end) end\"",
     "replace": "var POINTER_RESTORE = \"\"",
     "why": "the user's pointer setting stays switched off after a click"
   },
   {
     "name": "pointer-moves-by-default",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "  readonly property bool keepPointer: root.settings.pointerToWindow !== true",
     "replace": "  readonly property bool keepPointer: root.settings.pointerToWindow === true",
     "why": "clicks move the pointer although the option is off"
@@ -442,84 +442,84 @@
   },
   {
     "name": "top-bar-hide-ignores-option",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "  readonly property bool hidden: topBarHidden && root.settings.hideWithTopBar !== false",
     "replace": "  readonly property bool hidden: topBarHidden",
     "why": "the taskbar hides with the top bar although Hide with the top bar is off"
   },
   {
     "name": "top-bar-hide-never",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "  readonly property bool hidden: topBarHidden && root.settings.hideWithTopBar !== false",
     "replace": "  readonly property bool hidden: root.settings.hideWithTopBar === false",
     "why": "the taskbar no longer hides with the top bar by default"
   },
   {
     "name": "with-top-bar-switch-dead",
-    "file": "BarWidget.qml",
+    "file": "src/BarWidget.qml",
     "find": "onToggled: root.change(\"bar\", { hideWithTopBar: root.barSettings.hideWithTopBar !== false ? false : undefined })",
     "replace": "onToggled: root.change(\"bar\", { hideWithTopBar: undefined })",
     "why": "the dropdown's Hide with the top bar switch saves nothing"
   },
   {
     "name": "show-desktop-no-queue",
-    "file": "widgets/ShowDesktop.qml",
+    "file": "src/widgets/ShowDesktop.qml",
     "find": "    if (root.busy) {\n      if (root.queued && root.queuedWorkspace === root.workspaceId) {\n        root.queued = false\n      } else {\n        root.queued = true\n        root.queuedWorkspace = root.workspaceId\n      }\n      return\n    }\n",
     "replace": "",
     "why": "a quick second click minimizes again and cuts the record down"
   },
   {
     "name": "show-desktop-queue-dropped",
-    "file": "widgets/ShowDesktop.qml",
+    "file": "src/widgets/ShowDesktop.qml",
     "find": "    if (again) root.clicked()\n",
     "replace": "",
     "why": "a quick double-click never brings the windows back"
   },
   {
     "name": "show-desktop-no-settle",
-    "file": "widgets/ShowDesktop.qml",
+    "file": "src/widgets/ShowDesktop.qml",
     "find": "    settle.interval = root.settleMs\n    settle.restart()",
     "replace": "    root.settled()",
     "why": "the queued click runs before the tags are read back and restores nothing"
   },
   {
     "name": "show-desktop-no-deadline",
-    "file": "widgets/ShowDesktop.qml",
+    "file": "src/widgets/ShowDesktop.qml",
     "find": "chain.command = [\"timeout\", \"-k\", \"1\", String(root.chainDeadlineMs / 1000), \"bash\", \"-c\", root.bar.minimizeCommand(open)]",
     "replace": "chain.command = [\"bash\", \"-c\", root.bar.minimizeCommand(open)]",
     "why": "a hung minimize chain (and what it started) keeps running past its deadline"
   },
   {
     "name": "show-desktop-workspace-ignored",
-    "file": "widgets/ShowDesktop.qml",
+    "file": "src/widgets/ShowDesktop.qml",
     "find": "    var again = root.queued && root.workspaceId === root.queuedWorkspace",
     "replace": "    var again = root.queued",
     "why": "a queued click acts on a workspace switched to meanwhile"
   },
   {
     "name": "show-desktop-forgets-on-empty",
-    "file": "widgets/ShowDesktop.qml",
+    "file": "src/widgets/ShowDesktop.qml",
     "find": "      if (back.length > 0) next[root.workspaceId] = []",
     "replace": "      next[root.workspaceId] = []",
     "why": "a click before the tags are read forgets the windows to bring back"
   },
   {
     "name": "r3-active-click-guard-sticks",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "  if (activeSince > 0 && activeSince === spentFor) return true\n",
     "replace": "",
     "why": "R3-1: every click on the active window stays held back until the pointer leaves the bar"
   },
   {
     "name": "r3-show-desktop-other-workspace",
-    "file": "widgets/ShowDesktop.qml",
+    "file": "src/widgets/ShowDesktop.qml",
     "find": "      if (root.queued && root.queuedWorkspace === root.workspaceId) {",
     "replace": "      if (root.queued) {",
     "why": "R3-2: a click on another workspace during a chain is swallowed"
   },
   {
     "name": "r3-pointer-set-unguarded",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "  + \"; if saved then pcall(function() hl.config({ cursor = { no_warps = true, warp_on_change_workspace = 0 } }) end) end\"",
     "replace": "  + \"; hl.config({ cursor = { no_warps = true, warp_on_change_workspace = 0 } })\"",
     "why": "R3-3: a renamed cursor option stops every action"
@@ -533,21 +533,21 @@
   },
   {
     "name": "r3-put-back-keeps-hidden",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "      root.updateWidget(\"bar\", { topBarIcon: undefined, visible: undefined })\n      return",
     "replace": "      root.updateWidget(\"bar\", { topBarIcon: undefined })\n      return",
     "why": "R3-4: putting the widget back hides the bar just clicked"
   },
   {
     "name": "r3-unreadable-is-no-file",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "      if (error === FileViewError.FileNotFound) {\n        root.userConfigExists = false",
     "replace": "      if (true) {\n        root.userConfigExists = false",
     "why": "R3-5: an unreadable settings file shows no problem"
   },
   {
     "name": "r3-menu-icon-paths",
-    "file": "IconSource.js",
+    "file": "src/IconSource.js",
     "find": "    return icon[1] && icon[1].indexOf(\"/\") < 0 ? \"image://icon/\" + icon[1] : \"\"",
     "replace": "    return \"image://icon/\" + icon[1]",
     "why": "R3-6: an app's menu icon can name a file path"
@@ -561,70 +561,70 @@
   },
   {
     "name": "r4-unreadable-read-as-missing",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "      status = error === FileViewError.FileNotFound ? \"missing\" : \"failed\"",
     "replace": "      status = \"missing\"",
     "why": "R4: the save takes an unreadable (write-only) file for a missing one and writes the defaults over it"
   },
   {
     "name": "r4-missing-file-refused",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "    if (diskCheck.status === \"missing\") return { exists: false, text: \"\", layout: null, problem: \"\" }",
     "replace": "    if (diskCheck.status === \"missing\") return { exists: false, text: \"\", layout: null, problem: \"missing\" }",
     "why": "R4: with no settings file yet, no change can ever be saved"
   },
   {
     "name": "r4-tray-entry-by-id-only",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": "  function(entry) { return entry.name },\n",
     "replace": "",
     "why": "R4: Chrome's icon finds no launcher (Quickshell's lookup matched ids only), so with no window open a click shows the menu"
   },
   {
     "name": "r4-tray-hidden-entries-count",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": "    if (!entry || entry.noDisplay) continue",
     "replace": "    if (!entry) continue",
     "why": "R4: an entry hidden from menus stands in for the app"
   },
   {
     "name": "r4-tray-scratchpad-counts",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": "    if (workspace.indexOf(\"special:\") === 0 && workspace !== \"special:minimized\") return false\n",
     "replace": "",
     "why": "R4: a window on the scratchpad is brought forward from the tray"
   },
   {
     "name": "r4-tray-least-recent",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": "  mine.sort(function(a, b) { return (Number(a.focusHistoryID) || 0) - (Number(b.focusHistoryID) || 0) })",
     "replace": "  mine.sort(function(a, b) { return (Number(b.focusHistoryID) || 0) - (Number(a.focusHistoryID) || 0) })",
     "why": "R4: the tray brings forward the app's least recently used window"
   },
   {
     "name": "r4-two-saves",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "    blockWrites: true\n",
     "replace": "",
     "why": "R4-M1: a second save in one tick reads the old file and drops the first change"
   },
   {
     "name": "r4-menu-icon-folder",
-    "file": "IconSource.js",
+    "file": "src/IconSource.js",
     "find": "    return icon[1] && icon[1].indexOf(\"/\") < 0 ? \"image://icon/\" + icon[1] : \"\"",
     "replace": "    return icon[1] && icon[1].indexOf(\"/\") < 0 ? text : \"\"",
     "why": "R4-M2: an app's folder reaches Quickshell's icon provider, which reads a file from it on the UI thread"
   },
   {
     "name": "r4-web-app-launcher-first",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": "    ;(isWebAppEntry(entry) ? webApps : apps).push(entry)",
     "replace": "    apps.push(entry)",
     "why": "R4-M3: a native app's tray icon starts Omarchy's web app of the same name"
   },
   {
     "name": "r4-no-request-padding",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "  return (6 + chunk.length) % 1023 === 0 ? chunk + \" \" : chunk",
     "replace": "  return chunk",
     "why": "R4-L2: some window count sends Hyprland a request it freezes on"
@@ -638,168 +638,168 @@
   },
   {
     "name": "r4-defaults-frozen",
-    "file": "defaults.json",
+    "file": "src/defaults.json",
     "find": "\"center\": [{ \"id\": \"tasks\" }]",
     "replace": "\"center\": [{ \"id\": \"tasks\", \"activeClick\": \"nothing\" }]",
     "why": "R4-L3: the first save freezes a default into the user's file"
   },
   {
     "name": "r4-menu-never-scrolls",
-    "file": "ui/MenuCard.qml",
+    "file": "src/ui/MenuCard.qml",
     "find": "  height: scrolls ? maxHeight : fullHeight",
     "replace": "  height: fullHeight",
     "why": "R4-L1: a long menu runs off a short screen"
   },
   {
     "name": "r4-killed-chain-runs-queue",
-    "file": "widgets/ShowDesktop.qml",
+    "file": "src/widgets/ShowDesktop.qml",
     "find": " || (status !== undefined && status !== 0)",
     "replace": "",
     "why": "R4: a chain timeout had to kill (it ends by a signal) runs the queued click late"
   },
   {
     "name": "r4-actions-no-deadline",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "    var command = \"timeout 2 hyprctl repl \" + Util.shellQuote(TasksModel.dispatchChunk(steps, root.keepPointer))",
     "replace": "    var command = \"hyprctl repl \" + Util.shellQuote(TasksModel.dispatchChunk(steps, root.keepPointer))",
     "why": "R4-T: an action waits on a Hyprland that doesn't answer for ever"
   },
   {
     "name": "r4-animation-left-off",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "    if (after && after.length > 0) command += \"; sleep 0.4; timeout 2 hyprctl repl \" + Util.shellQuote(TasksModel.dispatchChunk(after, false))\n",
     "replace": "",
     "why": "R4-T: a raised or restored window keeps its animations off"
   },
   {
     "name": "r4-bar-minimize-moves-pointer",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "(root.keepPointer ? \" --keep-pointer\" : \"\")",
     "replace": "\"\"",
     "why": "R4-T: the bar's minimizes move the pointer"
   },
   {
     "name": "r4-failed-save-not-rolled-back",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "      if (disk.exists && disk.text !== \"\") root.applyUserText(disk.text)",
     "replace": "      if (false) root.applyUserText(disk.text)",
     "why": "R4-T: after a failed save the bar shows a change that isn't on disk"
   },
   {
     "name": "r4-tray-id-last-part",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": "    add(lastPart(entry.id))\n",
     "replace": "",
     "why": "R4-T: an app whose launcher names no class (Element-style ids) has no windows"
   },
   {
     "name": "r4-tray-hidden-tabs",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": "    if (!window || !window.address || window.mapped === false || window.hidden === true) return false",
     "replace": "    if (!window || !window.address || window.mapped === false) return false",
     "why": "R4-T: a group's hidden tab counts as the app's window"
   },
   {
     "name": "r4-tray-unmapped",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": "    if (!window || !window.address || window.mapped === false || window.hidden === true) return false",
     "replace": "    if (!window || !window.address || window.hidden === true) return false",
     "why": "R4-T: an unmapped window counts as the app's window"
   },
   {
     "name": "r5-typo-destructive",
-    "file": "Settings.js",
+    "file": "src/Settings.js",
     "find": "    if (problems.length > problemsBefore && rule.safe !== undefined) settings[key] = rule.safe\n",
     "replace": "",
     "why": "R5-M1: a typo meant to turn middle-click-to-close off leaves it on"
   },
   {
     "name": "r5-record-forgets",
-    "file": "widgets/ShowDesktop.qml",
+    "file": "src/widgets/ShowDesktop.qml",
     "find": "      next[root.workspaceId] = root.stillMinimized().concat(open)",
     "replace": "      next[root.workspaceId] = open",
     "why": "R5-M2: with buttons off, windows show desktop minimized first have no way back"
   },
   {
     "name": "r5-retry-skipped",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "      Qt.callLater(root.reattachUserFile)\n",
     "replace": "",
     "why": "R5-L1: the same change tried again after a failed save is never written"
   },
   {
     "name": "r5-failed-save-says-saved",
-    "file": "Service.qml",
+    "file": "src/Service.qml",
     "find": "    return root.saveError === \"\"",
     "replace": "    return true",
     "why": "R5-L1: Show the taskbar says shown while it stays hidden"
   },
   {
     "name": "r5-slider-steps-every-event",
-    "file": "BarWidget.qml",
+    "file": "src/BarWidget.qml",
     "find": "    var steps = root.wheelNotches > 0 ? Math.floor(root.wheelNotches) : Math.ceil(root.wheelNotches)",
     "replace": "    var steps = deltaY > 0 ? 1 : -1",
     "why": "R5-L2: every wheel event steps the slider, sideways ones too"
   },
   {
     "name": "r5-menu-stays-scrolled",
-    "file": "ui/MenuCard.qml",
+    "file": "src/ui/MenuCard.qml",
     "find": "  function toTop() { scroller.contentY = 0 }",
     "replace": "  function toTop() {}",
     "why": "R5-L2: a menu opens scrolled away from its first rows"
   },
   {
     "name": "r5-web-app-handlers",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": "omarchy-(launch-webapp|webapp-handler-)",
     "replace": "omarchy-(launch-webapp)",
     "why": "R5-L3: Omarchy's HEY and Zoom launchers count as native apps"
   },
   {
     "name": "r5-web-app-crx",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": " || /^crx_/i.test(startupClass)",
     "replace": "",
     "why": "R5-L3: an app Chrome installed counts as a native app"
   },
   {
     "name": "r5-web-app-app-id",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": "--app(-id)?=",
     "replace": "--app=",
     "why": "R5-L3: a launcher with --app-id= counts as a native app"
   },
   {
     "name": "r5-web-app-window-hidden",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": "    return (classes || []).indexOf(String(window.appId || \"\").toLowerCase()) >= 0",
     "replace": "    return !WEB_APP.test(String(window.appId || \"\")) && (classes || []).indexOf(String(window.appId || \"\").toLowerCase()) >= 0",
     "why": "R5-L3: a web app's launcher never finds its own window"
   },
   {
     "name": "r5-relative-icon-path",
-    "file": "IconSource.js",
+    "file": "src/IconSource.js",
     "find": "icon[1].indexOf(\"/\") < 0 ? \"image://icon/\"",
     "replace": "icon[1].indexOf(\"/\") !== 0 ? \"image://icon/\"",
     "why": "R5-T: a relative path in a menu icon reaches Quickshell's provider"
   },
   {
     "name": "r5-unpadded-plain-chunk",
-    "file": "TasksModel.js",
+    "file": "src/TasksModel.js",
     "find": "  if (!keepPointer) return padRequest(body.join(\"; \"))",
     "replace": "  if (!keepPointer) return body.join(\"; \")",
     "why": "R5-T: a chunk without the pointer handling can freeze Hyprland"
   },
   {
     "name": "r5-entry-names-any-order",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": "  for (var n = 0; n < (names || []).length; n++) {\n    var want = lowered(names[n])",
     "replace": "  for (var n = (names || []).length - 1; n >= 0; n--) {\n    var want = lowered(names[n])",
     "why": "R5-T: an icon's later names win over its first"
   },
   {
     "name": "r5-entry-id-not-a-class",
-    "file": "TrayModel.js",
+    "file": "src/TrayModel.js",
     "find": "    add(entry.id)\n",
     "replace": "",
     "why": "R5-T: a launcher with no class whose windows use its whole id has none"
@@ -813,51 +813,58 @@
   },
   {
     "name": "icon-thread-menu-row",
-    "file": "ui/MenuItemRow.qml",
+    "file": "src/ui/MenuItemRow.qml",
     "find": "    // async-image-ok: async only for file:// sources; theme icons load on the main thread\n    asynchronous: !String(source).startsWith(\"image://\")\n",
     "replace": "    asynchronous: true\n",
     "why": "a menu row's theme icon loads on Qt's loader thread again (the shell crash)"
   },
   {
     "name": "icon-thread-app-icon",
-    "file": "ui/AppIcon.qml",
+    "file": "src/ui/AppIcon.qml",
     "find": "    // async-image-ok: async only for file:// sources; theme icons load on the main thread\n    asynchronous: !String(source).startsWith(\"image://\")\n    smooth: true\n    mipmap: true\n    visible: !icon.symbolic",
     "replace": "    asynchronous: true\n    smooth: true\n    mipmap: true\n    visible: !icon.symbolic",
     "why": "taskbar, tray and quick launch theme icons load on Qt's loader thread again (the shell crash)"
   },
   {
     "name": "icon-thread-tinted-copy",
-    "file": "ui/AppIcon.qml",
+    "file": "src/ui/AppIcon.qml",
     "find": "    // async-image-ok: async only for file:// sources; theme icons load on the main thread\n    asynchronous: !String(source).startsWith(\"image://\")\n    smooth: true\n    mipmap: true\n    layer.enabled: icon.restyled",
     "replace": "    asynchronous: true\n    smooth: true\n    mipmap: true\n    layer.enabled: icon.restyled",
     "why": "a mono or themed icon's tinted copy loads on Qt's loader thread again (the shell crash)"
   },
   {
     "name": "icon-thread-marked-but-async",
-    "file": "ui/AppIcon.qml",
+    "file": "src/ui/AppIcon.qml",
     "find": "    asynchronous: !String(source).startsWith(\"image://\")\n    smooth: true\n    mipmap: true\n    visible: !icon.symbolic",
     "replace": "    asynchronous: true\n    smooth: true\n    mipmap: true\n    visible: !icon.symbolic",
     "why": "theme icons async under a marker the static check trusts: only the load itself shows it"
   },
   {
     "name": "icon-thread-files-on-main",
-    "file": "ui/MenuItemRow.qml",
+    "file": "src/ui/MenuItemRow.qml",
     "find": "    asynchronous: !String(source).startsWith(\"image://\")\n",
     "replace": "    asynchronous: false\n",
     "why": "icon files are read on the main thread too (the split by source lost)"
   },
   {
     "name": "icon-fallback-inside-load",
-    "file": "ui/AppIcon.qml",
+    "file": "src/ui/AppIcon.qml",
     "find": "onStatusChanged: if (status === Image.Error) Qt.callLater(icon.skip, String(source))",
     "replace": "onStatusChanged: if (status === Image.Error && icon.tried + 1 < icon.candidates.length) icon.tried++",
     "why": "an icon that fails as it loads synchronously keeps showing (a binding loop), the next never tried"
   },
   {
     "name": "icon-skip-unguarded",
-    "file": "ui/AppIcon.qml",
+    "file": "src/ui/AppIcon.qml",
     "find": "    if (String(icon.current) === failed && icon.tried + 1 < icon.candidates.length) icon.tried++",
     "replace": "    if (icon.tried + 1 < icon.candidates.length) icon.tried++",
     "why": "a late skip passes over a new list's first icon"
+  },
+  {
+    "name": "plugin-dir-is-src",
+    "file": "src/Service.qml",
+    "find": "readonly property string pluginDir: String(Qt.resolvedUrl(\"..\"))",
+    "replace": "readonly property string pluginDir: String(Qt.resolvedUrl(\".\"))",
+    "why": "the plugin's folder taken as src/: minimize (and defaults.json) looked for in the wrong place"
   }
 ]
