@@ -111,6 +111,18 @@ function appsAfterReorder(apps, shownAt, newAt) {
   return out
 }
 
+// What a helper printed for a desktop entry id (xdg-terminal-exec
+// --print-id, omarchy-cmd-default-browser): the id without ".desktop", or ""
+// for an answer over 4 KB (the helper's output is cut at 4097 bytes, so a
+// longer one was cut: no answer) or one that isn't a single id.
+var HELPER_CAP = 4096
+function helperId(text) {
+  var value = String(text || "")
+  if (value.length > HELPER_CAP) return ""
+  value = value.trim().replace(/\.desktop$/, "")
+  return /^[^\s\/]+$/.test(value) ? value : ""
+}
+
 // A desktop entry's command line without its field codes (%U, %f...), with
 // extra arguments after it.
 function commandWith(command, args) {
@@ -131,6 +143,6 @@ if (typeof module !== "undefined") {
   module.exports = {
     SPECIALS: SPECIALS, SETTINGS: SETTINGS, normalizeItem: normalizeItem, appKey: appKey, launches: launches,
     isPinned: isPinned, appsAfterPin: appsAfterPin, appsAfterUnpin: appsAfterUnpin, appsAfterRemove: appsAfterRemove,
-    appsAfterReorder: appsAfterReorder, commandWith: commandWith, agentName: agentName
+    appsAfterReorder: appsAfterReorder, commandWith: commandWith, agentName: agentName, helperId: helperId
   }
 }

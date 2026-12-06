@@ -51,16 +51,18 @@ Item {
   property string terminalId: ""
   property string browserId: ""
 
+  // Each under a deadline, its answer cut at 4 KB (the output is buffered
+  // whole); a longer one is no answer (QuickLaunchModel.helperId).
   Process {
-    command: ["xdg-terminal-exec", "--print-id"]
+    command: ["bash", "-c", "set -o pipefail; timeout -k 1 2 xdg-terminal-exec --print-id | head -c 4097"]
     running: true
-    stdout: StdioCollector { onStreamFinished: launcher.terminalId = text.trim().replace(/\.desktop$/, "") }
+    stdout: StdioCollector { onStreamFinished: launcher.terminalId = QuickLaunchModel.helperId(text) }
   }
 
   Process {
-    command: ["omarchy-cmd-default-browser"]
+    command: ["bash", "-c", "set -o pipefail; timeout -k 1 2 omarchy-cmd-default-browser | head -c 4097"]
     running: true
-    stdout: StdioCollector { onStreamFinished: launcher.browserId = text.trim().replace(/\.desktop$/, "") }
+    stdout: StdioCollector { onStreamFinished: launcher.browserId = QuickLaunchModel.helperId(text) }
   }
 
   // ------------------------------------------------------------ the buttons

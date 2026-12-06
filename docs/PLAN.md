@@ -47,10 +47,14 @@ check; release; the `[Verify]`.
   untouched, gets no button, and one notification per shell start names
   those items and points to the README (a desktop entry, pinned by id, is
   the way now). README's two item forms go.
-- [ ] **3. Helpers.** `timeout -k` on `Service.dispatch`, `WindowPreview`'s
+- [x] **3. Helpers.** `timeout -k` on `Service.dispatch`, `WindowPreview`'s
   privacy check and `minimize`; quick launch's two helpers (terminal id,
   browser id) get a deadline and, like `WindowPreview`'s, output capped at
-  4 KB (failing closed); `gtk-launch --` before the id.
+  4 KB (failing closed: `QuickLaunchModel.helperId`); `gtk-launch --`
+  before the id. Tests: a `hyprctl` that ignores TERM (minimize ends in
+  ~3 s), static checks that every `timeout` has `-k` and every collected
+  output a `head -c`, the dispatch deadline and `gtk-launch --` in the
+  widget test, `helperId` in node. Five mutations, all killed.
 - [ ] **4. The tray icon from an app's own folder** (`?path=`): since the
   crash fix Quickshell reads it on the main thread, so a pipe there would
   hang the shell. The theme icon by name when the theme has it; otherwise

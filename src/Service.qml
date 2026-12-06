@@ -759,8 +759,8 @@ Item {
     console.log("transom: " + steps.concat(after || []).join(" ; "))
     // Each hyprctl under a deadline: a Hyprland that doesn't answer mustn't
     // leave these running (CLAUDE.md rule 20).
-    var command = "timeout 2 hyprctl repl " + Util.shellQuote(TasksModel.dispatchChunk(steps, root.keepPointer))
-    if (after && after.length > 0) command += "; sleep 0.4; timeout 2 hyprctl repl " + Util.shellQuote(TasksModel.dispatchChunk(after, false))
+    var command = "timeout -k 1 2 hyprctl repl " + Util.shellQuote(TasksModel.dispatchChunk(steps, root.keepPointer))
+    if (after && after.length > 0) command += "; sleep 0.4; timeout -k 1 2 hyprctl repl " + Util.shellQuote(TasksModel.dispatchChunk(after, false))
     Util.execDetached(command)
   }
 
@@ -868,7 +868,8 @@ Item {
       if (words.length > 0) Util.execDetached("omarchy-launch-tui " + words.map(function(word) { return Util.shellQuote(word) }).join(" "))
       return
     }
-    Util.execDetached("uwsm-app -- gtk-launch " + Util.shellQuote(entry.id + ".desktop"))
+    // "--": an id is never read as one of gtk-launch's options.
+    Util.execDetached("uwsm-app -- gtk-launch -- " + Util.shellQuote(entry.id + ".desktop"))
   }
 
   // ------------------------------------------------------- Hyprland state

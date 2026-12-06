@@ -85,7 +85,7 @@ done
 # timeout: its deadline and the command it guards are logged (not the
 # command's arguments, which that command's own stand-in logs), then the
 # real timeout runs it, so deadlines still apply.
-printf '#!/bin/sh\necho "timeout $1 $2 $3" >> "%s/calls.txt"\nexec /usr/bin/timeout "$@"\n' "$dir" > "$dir/bin/timeout"
+printf '#!/bin/sh\nif [ "$1" = -k ]; then echo "timeout $1 $2 $3 $4" >> "%s/calls.txt"; else echo "timeout $1 $2 $3" >> "%s/calls.txt"; fi\nexec /usr/bin/timeout "$@"\n' "$dir" "$dir" > "$dir/bin/timeout"
 chmod +x "$dir/bin/timeout"
 
 # Omarchy's bar layout with the widget on it, and Transom not in plugins
@@ -217,6 +217,7 @@ ShellRoot {
     function focus(address: string): string { svc.focusWindow(address); return "ok" }
     function restore(address: string, workspace: int): string { svc.restoreWindow(address, workspace); return "ok" }
     function minimizeCmd(address: string): string { return svc.minimizeCommand([address]) }
+    function launch(id: string): string { svc.launchEntry({ id: id, runInTerminal: false }); return "ok" }
     function setIcon(on: bool): string { svc.setTopBarIconShown(on); return "ok" }
     function layout(on: bool): string { fakeShell.widgetOnLayout = on; return String(svc.widgetOnBar) }
     // Several changes in one tick, as a script or a fast hand could make.
@@ -600,7 +601,7 @@ check "...an action runs as one chunk, the pointer kept where it is by default" 
 check "a restore to a workspace that isn't one does nothing; a real one dispatches there" \
   "$(grep -c 'workspace = "-1"' "$dir/calls.txt"),$(grep -c 'workspace = "2"' "$dir/calls.txt")" "0,1"
 check "...and turns the window's animation back on afterwards" "$(grep -c '^hyprctl repl .*no_anim", value = "unset"' "$dir/calls.txt")" "1"
-check "every action reaches Hyprland under a 2 s deadline (rule 20)" "$(grep -c '^timeout 2 hyprctl repl' "$dir/calls.txt"),$(grep -c '^hyprctl repl' "$dir/calls.txt")" "3,3"
+check "every action reaches Hyprland under a 2 s deadline, killed a second later if it ignores that (rule 20)" "$(grep -c '^timeout -k 1 2 hyprctl' "$dir/calls.txt"),$(grep -c '^hyprctl repl' "$dir/calls.txt")" "3,3"
 check "the bar's minimizes keep the pointer too" "$(wt minimizeCmd 0xabc | grep -c -- '--keep-pointer')" "1"
 # The code is in src/, minimize at the plugin's top level (users' Super+M
 # lines point there): the command must name the script where it is.
@@ -636,6 +637,11 @@ check "...the private bus can start nothing" "$(sealed_activatable "$bus")" 'str
 check "...and every seal holds (bus, HOME and XDG folders, not the desktop's display)" "$(sealed_problems "$qs_pid" "$home" "$bus")" ""
 check "...and nothing that finds the desktop: no Hyprland, display or GTK theme" \
   "$(for v in HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DISPLAY QT_QPA_PLATFORMTHEME; do [ -n "$(sealed_env "$qs_pid" "$v")" ] && printf '%s ' "$v"; done)" ""
+
+# An app is started through gtk-launch with "--" before its id, so an id
+# can never be read as one of its options.
+: > "$dir/calls.txt"; wt launch transom-test >/dev/null; sleep 0.3
+check "an app starts through gtk-launch, its id after \"--\"" "$(grep -c -- '^uwsm-app -- gtk-launch -- transom-test.desktop$' "$dir/calls.txt")" "1"
 
 [ $fail = 0 ] || { echo "--- shell log (last 30 lines)"; tail -30 "$dir/log.txt"; }
 exit $fail

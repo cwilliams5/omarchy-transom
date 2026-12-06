@@ -16,7 +16,7 @@
 # clicked. Without it (Super+M) Hyprland's own settings apply.
 # Every hyprctl call has a deadline: a Hyprland that doesn't answer mustn't
 # leave this running (CLAUDE.md rule 20).
-hc() { timeout 2 hyprctl "$@"; }
+hc() { timeout -k 1 2 hyprctl "$@"; }
 
 KEEP_POINTER=0
 if [[ ${1:-} == --keep-pointer ]]; then

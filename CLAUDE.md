@@ -345,9 +345,15 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     (`Settings.safeLayout`, R2-L4). Why: a typo made the next click replace
     the whole file with the defaults (R1-H4).
 20. **Helpers have deadlines, and a late or failed answer does nothing.**
-    Every `hyprctl` call has a deadline of its own (`timeout 1` or `2`, in
-    `minimize`, `Service.dispatch` and the thumbnail check), so nothing
-    outlives a shell that killed only its direct child. Show desktop's chain
+    Every `hyprctl` call has a deadline of its own (`timeout -k 1 1` or
+    `-k 1 2`, in `minimize`, `Service.dispatch` and the thumbnail check), so
+    nothing outlives a shell that killed only its direct child, and a helper
+    that ignores the polite stop is killed a second later (without `-k` it
+    would keep its Process running, and a Process that waits for its end
+    never runs again). Every helper output the shell collects is cut at the
+    source (`| head -c 4097`, a longer answer counting as none): a
+    `StdioCollector` buffers it whole. `tests/scripts.test.sh` checks both
+    over the code. Show desktop's chain
     runs under `timeout`, which ends everything the chain started, not just
     its shell (R3: a QML watchdog that set `running = false` signalled bash
     only; each `hyprctl` inside has its own 2 s deadline, in a process group
@@ -594,14 +600,14 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
 
 - **Tests:** `tests/run` before every commit (about a minute, nothing on
   screen, nothing written outside temp folders):
-  - `node tests/run.js` (134 tests): every pure `.js` file but `CaptureCache.js`
+  - `node tests/run.js` (135 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (16 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (19 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), and `check-async-icons.py` over the QML (rule 22),
     plus a fixture it must fail, so a check gone blind doesn't pass.
-  - `tests/widget.test.sh` (116 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (117 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -627,7 +633,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about two hours) plants each of the 126 entries in
+    test, about two hours) plants each of the 131 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

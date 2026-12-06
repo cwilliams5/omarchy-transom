@@ -641,6 +641,16 @@ test("stripSymbols: a title of only symbols stays", () => {
 
 // ------------------------------------------------------------ quick launch
 
+test("quick launch: a helper's answer is an id, and an answer over 4 KB is none (it was cut)", () => {
+  assert.strictEqual(Q.helperId("com.mitchellh.ghostty.desktop\n"), "com.mitchellh.ghostty")
+  assert.strictEqual(Q.helperId("google-chrome"), "google-chrome")
+  assert.strictEqual(Q.helperId("x".repeat(4096)), "x".repeat(4096))
+  assert.strictEqual(Q.helperId("x".repeat(4097)), "")
+  assert.strictEqual(Q.helperId("two words"), "")
+  assert.strictEqual(Q.helperId("../x.desktop"), "")
+  assert.strictEqual(Q.helperId(""), "")
+})
+
 test("quick launch: apps can be names, specials, apps with args, commands", () => {
   const { settings, problems } = S.parse({ id: "quicklaunch", apps: [
     "google-chrome", "Terminal", { app: "google-chrome", args: ["--incognito"], name: "Incognito" },

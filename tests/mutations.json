@@ -880,5 +880,40 @@
     "find": "if bad:\n    print(f\"FAIL: {bad} asynchronous Image(s) above.",
     "replace": "if False:\n    print(f\"FAIL: {bad} asynchronous Image(s) above.",
     "why": "the static icon check stops failing anything, and nothing notices"
+  },
+  {
+    "name": "dispatch-timeout-no-kill",
+    "file": "src/Service.qml",
+    "find": "var command = \"timeout -k 1 2 hyprctl repl \"",
+    "replace": "var command = \"timeout 2 hyprctl repl \"",
+    "why": "a hyprctl that ignores the polite stop outlives its deadline"
+  },
+  {
+    "name": "minimize-timeout-no-kill",
+    "file": "minimize",
+    "find": "hc() { timeout -k 1 2 hyprctl \"$@\"; }",
+    "replace": "hc() { timeout 2 hyprctl \"$@\"; }",
+    "why": "minimize waits on a hyprctl that ignores the polite stop"
+  },
+  {
+    "name": "privacy-output-uncapped",
+    "file": "src/ui/WindowPreview.qml",
+    "find": "no_screen_share | head -c 4097\",",
+    "replace": "no_screen_share\",",
+    "why": "the privacy check's output is buffered whole, however long"
+  },
+  {
+    "name": "helper-id-uncapped",
+    "file": "src/QuickLaunchModel.js",
+    "find": "  if (value.length > HELPER_CAP) return \"\"\n",
+    "replace": "",
+    "why": "a helper answer that was cut is used as an id"
+  },
+  {
+    "name": "gtk-launch-no-end-of-options",
+    "file": "src/Service.qml",
+    "find": "\"uwsm-app -- gtk-launch -- \"",
+    "replace": "\"uwsm-app -- gtk-launch \"",
+    "why": "an app id starting with - is read as a gtk-launch option"
   }
 ]
