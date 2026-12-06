@@ -51,16 +51,17 @@ Item {
   property string terminalId: ""
   property string browserId: ""
 
-  // Each under a deadline, its answer cut at 4 KB (the output is buffered
-  // whole); a longer one is no answer (QuickLaunchModel.helperId).
+  // Each whole pipeline under one deadline (the reader too), its answer cut
+  // at 4 KB (the output is buffered whole); a longer one is no answer
+  // (QuickLaunchModel.helperId).
   Process {
-    command: ["bash", "-c", "set -o pipefail; timeout -k 1 2 xdg-terminal-exec --print-id | head -c 4097"]
+    command: ["timeout", "-k", "1", "2", "bash", "-c", "set -o pipefail; xdg-terminal-exec --print-id | head -c 4097"]
     running: true
     stdout: StdioCollector { onStreamFinished: launcher.terminalId = QuickLaunchModel.helperId(text) }
   }
 
   Process {
-    command: ["bash", "-c", "set -o pipefail; timeout -k 1 2 omarchy-cmd-default-browser | head -c 4097"]
+    command: ["timeout", "-k", "1", "2", "bash", "-c", "set -o pipefail; omarchy-cmd-default-browser | head -c 4097"]
     running: true
     stdout: StdioCollector { onStreamFinished: launcher.browserId = QuickLaunchModel.helperId(text) }
   }

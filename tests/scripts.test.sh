@@ -132,6 +132,11 @@ for f in "$repo"/src/*.qml "$repo"/src/*/*.qml; do
   [ "$n" -gt "$c" ] && uncapped+="$(basename "$f") "
 done
 check "every collected helper output is cut at the source (head -c)" "$uncapped" ""
+# The deadline covers the whole pipeline, its reader included: one inside
+# a bash -c pipeline leaves the reader waiting on anything that kept the
+# output open (the marketplace reviewer's #16241).
+inside=$(grep -n -E '"-c", "[^"]*timeout ' "$repo"/src/*.qml "$repo"/src/*/*.qml || true)
+check "no deadline sits inside a pipeline: it wraps the whole of it" "$inside" ""
 
 # ...and the check still sees one: a check gone blind would pass the above.
 mkdir -p "$dir/qml"

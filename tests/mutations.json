@@ -943,5 +943,12 @@
     "find": "      if (names === \"\" || names === root.skippedNotified) return\n",
     "replace": "      if (names === \"\") return\n",
     "why": "the skipped-buttons notice comes again on every change to the file"
+  },
+  {
+    "name": "deadline-inside-pipeline",
+    "file": "src/widgets/QuickLaunch.qml",
+    "find": "command: [\"timeout\", \"-k\", \"1\", \"2\", \"bash\", \"-c\", \"set -o pipefail; omarchy-cmd-default-browser | head -c 4097\"]",
+    "replace": "command: [\"bash\", \"-c\", \"set -o pipefail; timeout -k 1 2 omarchy-cmd-default-browser | head -c 4097\"]",
+    "why": "the deadline covers only the producer: the reader can wait on a descendant that kept the output open"
   }
 ]

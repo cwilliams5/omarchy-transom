@@ -83,12 +83,13 @@ Item {
     privacy.busy = true
     privacy.startedAt = Date.now()
     privacy.asked = preview.cacheKey
-    // Under a deadline (-k: killed if it ignores the polite stop), and its
-    // answer cut at 4 KB, since the output is buffered whole: a Hyprland that
-    // doesn't answer, or answers endlessly, mustn't hold it. The address is an
-    // argument, never part of the shell text. Anything but "true" or "false"
-    // is no answer, so a cut one captures nothing.
-    privacy.command = ["bash", "-c", "set -o pipefail; timeout -k 1 1 hyprctl getprop \"$1\" no_screen_share | head -c 4097",
+    // The whole pipeline under one deadline (-k: killed if it ignores the
+    // polite stop; the reader too, so nothing that kept its output open can
+    // hold it), and the answer cut at 4 KB, since the output is buffered
+    // whole. The address is an argument, never part of the shell text.
+    // Anything but "true" or "false" is no answer, so a cut one captures
+    // nothing.
+    privacy.command = ["timeout", "-k", "1", "1", "bash", "-c", "set -o pipefail; hyprctl getprop \"$1\" no_screen_share | head -c 4097",
       "transom-privacy", "address:" + preview.address]
     privacy.running = true
   }

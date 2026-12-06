@@ -352,7 +352,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     would keep its Process running, and a Process that waits for its end
     never runs again). Every helper output the shell collects is cut at the
     source (`| head -c 4097`, a longer answer counting as none): a
-    `StdioCollector` buffers it whole. `tests/scripts.test.sh` checks both
+    `StdioCollector` buffers it whole. The deadline wraps the whole pipeline
+    (`timeout -k 1 2 bash -c 'cmd | head -c 4097'`), never sits inside it:
+    there, the reader could wait on anything that kept the output open (the
+    marketplace reviewer's #16241). `tests/scripts.test.sh` checks both
     over the code. Show desktop's chain
     runs under `timeout`, which ends everything the chain started, not just
     its shell (R3: a QML watchdog that set `running = false` signalled bash
@@ -602,7 +605,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
   screen, nothing written outside temp folders):
   - `node tests/run.js` (135 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (19 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (20 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), and `check-async-icons.py` over the QML (rule 22),
@@ -633,7 +636,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about two hours) plants each of the 135 entries in
+    test, about two hours) plants each of the 136 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
