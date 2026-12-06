@@ -3,43 +3,71 @@
 What's left to build and fix. Read `CLAUDE.md` first; update this list in
 the same commit as the work.
 
-## 0.2.2: the reviewer's December rules, then the verification request
+## 0.3.0: the reviewer's December rules, then the verification request (branch v0.3.0)
 
 0.2.1 went out without a `[Verify]` (Cody, 2026-12-05): checked against the
 patterns the marketplace's reviewer added in December 2026 (the
 omarchy-plugin skill's `marketplace.md`; not grandfathered), Transom would
-likely draw Mediums. 0.2.2 fixes them; then one `[Verify]: Transom` (both
-acknowledgment boxes). Found by grepping, not yet reviewed in depth:
+likely draw Mediums. 0.3.0 fixes them, then one `[Verify]: Transom` (both
+acknowledgment boxes). Cody decided the design on 2026-12-05 (all items
+below, as proposed). 0.3.0, not 0.2.2: quick launch loses its commands.
 
-- [ ] **Whole files read in the shell before their size is known:**
+Order: a "predict the reviewer" pass on 0.2.1 first (anything new goes to
+Cody before it's added); then 3, 2, 1, 4; each fix with a test that fails
+without it and a mutation; a strict review of the delta; the full mutation
+check; release; the `[Verify]`.
+
+- [ ] **0. Predict the reviewer** on 0.2.1 (`e83402f`): the reviewer's
+  recent comments, `marketplace.md`, go-public's `omarchy.md`.
+- [ ] **1. Files read only once their size and type are known.**
   `transom.json` (the watcher and `readNow`), `shell.json` (the plugins
-  list) and `~/.config/omarchy/defaults/agent`, each a `FileView` with no
-  gate; a FIFO or a huge file there stalls the shell. The fix that passes:
-  Overherd's `src/FileGate.qml` (a `FolderListModel` gate on size and type,
-  a watch-only `FileView`, settling, `expect()` after our own save). It
-  meets rule 19's save path (`readNow` reads synchronously): design it
-  before building. `src/defaults.json` is the plugin's own file.
-- [ ] **A command from the synced settings file:** quick launch's
-  `{ "command": ... }` items run through `bash -lc` (what blocked Locus,
-  #16774). Remove them (the maintainer's setup has none), and look at
-  `args` from the file reaching an app's argv (option injection, #16728:
-  a value starting with `-`) and an app id reaching `gtk-launch`.
-- [ ] **`timeout` without `-k`:** `Service.dispatch`, `WindowPreview`'s
-  privacy check, `minimize`'s `hc`.
-- [ ] **Uncapped helper output:** the `StdioCollector`s in `WindowPreview`
-  (getprop) and `QuickLaunch` (terminal and browser ids).
-- [ ] A "predict the reviewer" agent with `marketplace.md` and the
-  reviewer's recent comments, a strict review of the delta, the full
-  mutation check; then release, and the `[Verify]`.
-- [ ] Open from 0.2.1 (Cody to decide): the tray icon's own folder
-  (`?path=`) is now read on the main thread, so a pipe there would hang the
-  shell rather than the loader (decision 1's known limit; a reviewer
-  suggested loading `file://<folder>/<name>` asynchronously when the theme
-  has no such icon). And `check-async-icons.py`'s blind spots (namespaced
-  types, `file://` anywhere in a source) belong in the shared skill check
-  it was copied from.
+  list) and `~/.config/omarchy/defaults/agent` are read whole today, so a
+  pipe or a huge file there stalls the shell (#16930, #16929). Copy
+  Overherd's `src/FileGate.qml`: a `FolderListModel` on the folder lists
+  no pipe or device and gives each file's size; readers read only while
+  the gate says ok and again on its `settledFiles`, never watching the file
+  themselves. Rule 19 stays: `readNow` stays synchronous, allowed only
+  while the gate says ok (or missing: the defaults); `expect()` after our
+  own save. Caps: `transom.json` 256 KB (over it = a broken file: saving
+  paused, one notification, safe defaults at start-up), `shell.json` 2 MB,
+  the agent file 256 bytes. The agent file's folder appears only once an
+  agent is picked: list again on window events while it's missing (as the
+  read does today). Tests: Overherd's gate cases (a pipe and a link to
+  `/dev/zero` named like the file, over the cap, created empty then
+  written in place, grown in place, other files saved in the folder, a
+  link to a regular file); widget-test waits on conditions where the
+  gate's 250 ms settle makes fixed sleeps flaky. Not yet seen by the
+  reviewer (Overherd isn't submitted): a prediction from their wording.
+- [ ] **1b. `defaults.json` becomes a constant** (`src/Defaults.js`): no
+  file read at all; README's "defaults.json is used" follows.
+- [ ] **2. Quick launch runs nothing from the settings file.** Remove
+  `{ "command": ... }` items (`bash -lc`) and `args` (a terminal app with
+  `["-e", "sh", "-c", ...]` runs anything; the terminal launcher passes
+  them too): the Locus block (#16774). An old item stays in the file
+  untouched, gets no button, and one notification per shell start names
+  those items and points to the README (a desktop entry, pinned by id, is
+  the way now). README's two item forms go.
+- [ ] **3. Helpers.** `timeout -k` on `Service.dispatch`, `WindowPreview`'s
+  privacy check and `minimize`; quick launch's two helpers (terminal id,
+  browser id) get a deadline and, like `WindowPreview`'s, output capped at
+  4 KB (failing closed); `gtk-launch --` before the id.
+- [ ] **4. The tray icon from an app's own folder** (`?path=`): since the
+  crash fix Quickshell reads it on the main thread, so a pipe there would
+  hang the shell. The theme icon by name when the theme has it; otherwise
+  `<folder>/<name>.png`, then `.svg`, only once a gate on that folder lists
+  it as a regular file under a cap, loaded as a file. Not "asynchronous
+  only" (go-public `omarchy.md`: the shell's one background loader stalls
+  on a pipe too, for every plugin) and not a copy (rule 1). Closes the
+  README's known limit. A name is a theme name (no `/`), so the path stays
+  in the folder.
+- [ ] **5. Shared check.** `check-async-icons.py`'s blind spots (namespaced
+  types, `file://` anywhere in a source, no fixture) fixed in go-public's
+  `omarchy-qt-pitfalls.sh`, then copied here again.
+- [ ] Not changing: the settings-problem notification stays on
+  `notify-send` (a fixed message, the file's path and the JSON error).
+- [ ] Release 0.3.0, then the `[Verify]`.
 
-## 0.2.1 (released 2026-12-05, no verification request: see 0.2.2)
+## 0.2.1 (released 2026-12-05, no verification request: see 0.3.0)
 
 R5 met the strict-review stopping rule (no critical or high; the full
 mutation check killed 115 of 115, 2026-11-27); after the crash fix, the
@@ -111,7 +139,7 @@ sealed harness and the move into `src/`, the full check killed 126 of 126
   `plugin-dir-is-src`, killed); mutation paths moved; checked live in the
   real shell.
 - [x] Release: notes with Cody, ff main, tag, GitHub release. The
-  `[Verify]` moved to 0.2.2.
+  `[Verify]` moved to 0.3.0.
 
 ### R4. Redesigns, then the fourth strict review
 

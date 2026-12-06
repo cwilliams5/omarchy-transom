@@ -19,9 +19,9 @@ unverified" until a newer commit is verified.
 0.2.1 was released without a verification request, on purpose (decided
 2026-12-05): the marketplace's reviewer now blocks patterns added in
 December 2026, re-checks every new commit against them, and Transom has
-several (`docs/PLAN.md`, 0.2.2). Users get 0.2.1 anyway (`omarchy plugin
-update` pulls main), so the crash fix ships now, and 0.2.2 meets those
-rules and gets the one verification request.
+several (`docs/PLAN.md`, 0.3.0). Users get 0.2.1 anyway (`omarchy plugin
+update` pulls main), so the crash fix ships now, and 0.3.0 (branch
+`v0.3.0`) meets those rules and gets the one verification request.
 
 What 0.2.1 changes (`docs/PLAN.md`, 0.2.1): the settings save rebuilt
 (every save is the file read afresh plus the one change, rule 19); the
