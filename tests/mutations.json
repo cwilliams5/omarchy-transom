@@ -915,5 +915,33 @@
     "find": "\"uwsm-app -- gtk-launch -- \"",
     "replace": "\"uwsm-app -- gtk-launch \"",
     "why": "an app id starting with - is read as a gtk-launch option"
+  },
+  {
+    "name": "quicklaunch-command-runs",
+    "file": "src/QuickLaunchModel.js",
+    "find": "  return trimmed(value.command) !== \"\" || (toList(value.args) || []).length > 0\n",
+    "replace": "  return false\n",
+    "why": "a command or arguments from the synced settings file make a button again"
+  },
+  {
+    "name": "quicklaunch-args-allowed",
+    "file": "src/QuickLaunchModel.js",
+    "find": "  return trimmed(value.command) !== \"\" || (toList(value.args) || []).length > 0\n",
+    "replace": "  return trimmed(value.command) !== \"\"\n",
+    "why": "an app's arguments from the file run again (a terminal app runs anything)"
+  },
+  {
+    "name": "skipped-shows-command",
+    "file": "src/QuickLaunchModel.js",
+    "find": "    var label = trimmed(list[i].name) || trimmed(list[i].app) || \"a command\"\n",
+    "replace": "    var label = trimmed(list[i].name) || trimmed(list[i].app) || trimmed(list[i].command)\n",
+    "why": "the notice puts a command's text in a command line"
+  },
+  {
+    "name": "skipped-notice-repeats",
+    "file": "src/Service.qml",
+    "find": "      if (names === \"\" || names === root.skippedNotified) return\n",
+    "replace": "      if (names === \"\") return\n",
+    "why": "the skipped-buttons notice comes again on every change to the file"
   }
 ]

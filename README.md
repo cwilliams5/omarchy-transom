@@ -448,9 +448,17 @@ Each element of `apps` is one of:
   Super+Enter: in the folder of the terminal you're in, else your home
   folder), `"browser"` (your default browser),
   `"agent"` (your default coding agent, as `omarchy agent`, with its logo).
-- **An app with arguments:** `{ "app": "google-chrome", "args": ["--incognito"], "name": "Incognito" }`.
-- **Any command:** `{ "command": "omarchy-launch-tui btop", "name": "Activity", "icon": "utilities-system-monitor" }`.
+- **An app with its own name or icon:** `{ "app": "google-chrome", "name": "Chrome", "icon": "web-browser" }`.
   `icon` is a theme icon name or a path.
+
+Quick launch runs apps only. A command, or an app with arguments, can't be
+a button (Transom 0.2 took `"command"` and `"args"`): a settings file is
+often synced between computers, and a command in it would run on another
+one without asking. Such an element is left in your file, gets no button,
+and one notification names it. To launch a command, make a launcher for
+it, and pin that: Omarchy's menu, Install, then **TUI** (a terminal app,
+like `btop`) or **Web App**. It appears in the app launcher, and you pin
+it here by its name, or with the taskbar button's "Pin to quick launch".
 
 For example: `{ "id": "quicklaunch", "apps": ["google-chrome", "terminal", "agent"] }`.
 

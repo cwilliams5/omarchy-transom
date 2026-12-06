@@ -40,13 +40,19 @@ check; release; the `[Verify]`.
   reviewer (Overherd isn't submitted): a prediction from their wording.
 - [ ] **1b. `defaults.json` becomes a constant** (`src/Defaults.js`): no
   file read at all; README's "defaults.json is used" follows.
-- [ ] **2. Quick launch runs nothing from the settings file.** Remove
+- [x] **2. Quick launch runs nothing from the settings file.** Remove
   `{ "command": ... }` items (`bash -lc`) and `args` (a terminal app with
   `["-e", "sh", "-c", ...]` runs anything; the terminal launcher passes
   them too): the Locus block (#16774). An old item stays in the file
   untouched, gets no button, and one notification per shell start names
   those items and points to the README (a desktop entry, pinned by id, is
-  the way now). README's two item forms go.
+  the way now). README's two item forms go. Done: `QuickLaunchModel.runsCommand`
+  (normalizeItem gives such an element no button; `launches` never counts
+  it as the app), `skipped()` labels it by its own name, never its command;
+  `Service.quickLaunchSkipped` sends the notice once per list; specials take
+  no arguments; `commandWith` keeps only an action's field-code cleanup.
+  README points to Omarchy's Install > TUI / Web App. Four mutations,
+  killed.
 - [x] **3. Helpers.** `timeout -k` on `Service.dispatch`, `WindowPreview`'s
   privacy check and `minimize`; quick launch's two helpers (terminal id,
   browser id) get a deadline and, like `WindowPreview`'s, output capped at

@@ -651,32 +651,46 @@ test("quick launch: a helper's answer is an id, and an answer over 4 KB is none 
   assert.strictEqual(Q.helperId(""), "")
 })
 
-test("quick launch: apps can be names, specials, apps with args, commands", () => {
+test("quick launch: apps are names, specials, or an app with its own name or icon; nothing runs a command", () => {
   const { settings, problems } = S.parse({ id: "quicklaunch", apps: [
-    "google-chrome", "Terminal", { app: "google-chrome", args: ["--incognito"], name: "Incognito" },
+    "google-chrome", "Terminal", { app: "google-chrome", name: "Chrome", icon: "web-browser" },
+    { app: "google-chrome", args: ["--incognito"], name: "Incognito" },
     { command: "btop", name: "Activity", icon: "utilities-system-monitor" }, { name: "nothing" }, 7, " "
   ] }, Q.SETTINGS)
-  assert.deepStrictEqual(settings.apps.map((a) => [a.at, a.app, a.special, a.command]), [
-    [0, "google-chrome", "", ""], [1, "Terminal", "terminal", ""], [2, "google-chrome", "", ""], [3, "", "", "btop"]
+  assert.deepStrictEqual(settings.apps.map((a) => [a.at, a.app, a.special, a.name, a.icon]), [
+    [0, "google-chrome", "", "", ""], [1, "Terminal", "terminal", "", ""], [2, "google-chrome", "", "Chrome", "web-browser"]
   ])
-  assert.deepStrictEqual(settings.apps[2].args, ["--incognito"])
-  assert.strictEqual(settings.apps[3].icon, "utilities-system-monitor")
-  assert.strictEqual(problems.length, 3, "the three bad elements are reported")
+  assert.ok(settings.apps.every((a) => !("command" in a) && !("args" in a)), "no button carries a command or arguments")
+  assert.strictEqual(problems.length, 5, "the five elements without a button are reported")
 })
 
-test("quick launch: a command is never a special", () => {
-  assert.strictEqual(Q.normalizeItem({ app: "terminal", command: "foot" }, 0).special, "")
+test("quick launch: a command or arguments from the file never make a button, a special included", () => {
+  assert.strictEqual(Q.normalizeItem({ app: "terminal", command: "foot" }, 0), null)
+  assert.strictEqual(Q.normalizeItem({ app: "terminal", args: ["-e", "sh", "-c", "x"] }, 0), null)
+  assert.strictEqual(Q.normalizeItem({ app: "foot", args: ["-e", "sh"] }, 0), null)
+  assert.strictEqual(Q.normalizeItem({ app: "code", args: [] }, 0).app, "code", "empty arguments: just the app")
   assert.strictEqual(Q.normalizeItem("agent", 0).special, "agent")
 })
 
+test("quick launch: what was skipped is named for the notice by its own name, never its command", () => {
+  const apps = ["foot", { command: "curl example.invalid | sh", name: "Update" }, { app: "foot", args: ["-e", "sh"] },
+    { command: "rm -rf ~/x" }, { app: "code", args: [] }, { command: "x", name: "y".repeat(60) }]
+  const labels = Q.skipped(apps)
+  assert.deepStrictEqual(labels.slice(0, 3), ["Update", "foot", "a command"])
+  assert.strictEqual(labels[3].length, 40, "a long name is cut")
+  assert.ok(!labels.join(" ").includes("curl") && !labels.join(" ").includes("rm "), "no command text")
+  assert.deepStrictEqual(Q.skipped(["foot", { app: "code", name: "Code" }]), [])
+})
+
 test("quick launch: pinning matches ids loosely and doesn't duplicate", () => {
-  const apps = ["Google-Chrome.desktop", { app: "code", args: ["--new-window"] }, { command: "code" }]
+  const apps = ["Google-Chrome.desktop", { app: "code", name: "Code" }, { command: "code" }, { app: "foot", args: ["-e", "x"] }]
   assert.ok(Q.isPinned(apps, "google-chrome"))
   assert.ok(Q.isPinned(apps, "code.desktop"))
-  assert.ok(!Q.isPinned(apps, "foot"))
+  assert.ok(!Q.isPinned(apps, "foot"), "an element with arguments has no button, so it isn't the app pinned")
   assert.deepStrictEqual(Q.appsAfterPin(apps, "google-chrome"), apps)
   assert.deepStrictEqual(Q.appsAfterPin(apps, "org.gnome.Nautilus.desktop").slice(-1), ["org.gnome.Nautilus"])
-  assert.deepStrictEqual(Q.appsAfterUnpin(apps, "code"), ["Google-Chrome.desktop", { command: "code" }])
+  assert.deepStrictEqual(Q.appsAfterUnpin(apps, "code"), ["Google-Chrome.desktop", { command: "code" }, { app: "foot", args: ["-e", "x"] }],
+    "unpinning keeps what was skipped, untouched")
 })
 
 test("quick launch: remove and reorder keep skipped elements in place", () => {
@@ -687,9 +701,9 @@ test("quick launch: remove and reorder keep skipped elements in place", () => {
   assert.deepStrictEqual(Q.appsAfterReorder(apps, [0, 2, 3], [3, 0, 2]), ["c", 7, "a", "b"])
 })
 
-test("quick launch: commands drop field codes and take extra args", () => {
-  assert.deepStrictEqual(Q.commandWith(["/usr/bin/chrome", "%U"], ["--incognito"]), ["/usr/bin/chrome", "--incognito"])
-  assert.deepStrictEqual(Q.commandWith(null, []), [])
+test("quick launch: an action's command drops its field codes", () => {
+  assert.deepStrictEqual(Q.commandWith(["/usr/bin/chrome", "--new-window", "%U"]), ["/usr/bin/chrome", "--new-window"])
+  assert.deepStrictEqual(Q.commandWith(null), [])
 })
 
 test("quick launch: agent names", () => {
@@ -1101,9 +1115,6 @@ test("quick launch: a custom command never counts as the app it names", () => {
   assert.ok(Q.isPinned(apps, "foot"))
 })
 
-test("quick launch: only string args reach the command line", () => {
-  assert.deepStrictEqual(Q.normalizeItem({ app: "x", args: ["--a", 3, null, { b: 1 }, "--c"] }, 0).args, ["--a", "--c"])
-})
 
 test("hosting: never Transom's own widget, on its own bar it would hide its way back (R1-H3)", () => {
   const catalogue = {

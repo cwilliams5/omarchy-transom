@@ -85,7 +85,7 @@ Item {
       if (item.special === "agent") name = QuickLaunchModel.agentName(launcher.bar ? launcher.bar.agentId : "")
       else if (entry && entry.name) name = String(entry.name)
       else if (item.special) name = QuickLaunchModel.SPECIALS[item.special].name
-      else name = item.app || item.command.split(" ")[0]
+      else name = item.app
     }
     if (entry && entry.icon) icons.push(String(entry.icon))
     if (item.app && !item.special) icons.push(item.app, item.app.toLowerCase())
@@ -122,34 +122,23 @@ Item {
     if (!button) return
     var item = button.item
     console.log("transom: quick launch " + button.name)
-    if (item.command) {
-      launcher.runApp(["bash", "-lc", item.command])
-    } else if (item.special) {
-      // Omarchy's own launchers start their app themselves. The agent's
-      // takes no arguments.
-      var args = item.args
-      if (item.special === "agent" && args.length > 0) {
-        console.warn("transom: quick launch: the agent takes no args; ignoring " + JSON.stringify(args))
-        args = []
-      }
-      Util.execArgv(QuickLaunchModel.SPECIALS[item.special].command.concat(args))
+    // Only apps and Omarchy's own launchers: nothing from the settings file
+    // runs as a command (QuickLaunchModel.runsCommand).
+    if (item.special) {
+      // Omarchy's own launchers start their app themselves.
+      Util.execArgv(QuickLaunchModel.SPECIALS[item.special].command)
     } else if (!button.entry) {
       console.warn("transom: quick launch: no app called " + item.app)
-    } else if (item.args.length > 0) {
-      var words = QuickLaunchModel.commandWith(button.entry.command, item.args)
-      // A terminal app (btop, nvim) needs a terminal around it.
-      if (button.entry.runInTerminal) Util.execArgv(["omarchy-launch-tui"].concat(words))
-      else launcher.runApp(words)
     } else {
       var action = launcher.newWindowAction(button.entry)
-      if (action) launcher.runApp(QuickLaunchModel.commandWith(action.command, []))
+      if (action) launcher.runApp(QuickLaunchModel.commandWith(action.command))
       else if (launcher.bar) launcher.bar.launchEntry(button.entry)
     }
   }
 
   function runAction(action) {
     console.log("transom: quick launch action " + action.name)
-    launcher.runApp(QuickLaunchModel.commandWith(action.command, []))
+    launcher.runApp(QuickLaunchModel.commandWith(action.command))
   }
 
   function clicked(index, mouseButton, slotItem) {

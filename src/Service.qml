@@ -470,6 +470,31 @@ Item {
     }
   }
 
+  // Quick launch elements that ran what the file says ("command", or an
+  // app's "args"): skipped since 0.3.0, left in the file untouched
+  // (QuickLaunchModel.runsCommand says why). One notice names them, by their
+  // own names, never their commands; again only if the list changes. Only
+  // while quick launch is on: off, nothing is missing.
+  readonly property var quickLaunchSkipped: {
+    var entry = root.entryFor("quicklaunch")
+    return entry && entry.enabled !== false ? QuickLaunchModel.skipped(entry.apps) : []
+  }
+  property string skippedNotified: ""
+  onQuickLaunchSkippedChanged: skippedNotice.restart()
+  Timer {
+    id: skippedNotice
+    interval: 500
+    onTriggered: {
+      var names = root.quickLaunchSkipped.join(", ")
+      if (names === "" || names === root.skippedNotified) return
+      root.skippedNotified = names
+      console.warn("transom: quick launch: skipped, as they run a command from transom.json: " + names)
+      Util.execDetached("notify-send -a Transom " + Util.shellQuote("Quick launch skipped " + root.quickLaunchSkipped.length + (root.quickLaunchSkipped.length === 1 ? " button" : " buttons"))
+        + " " + Util.shellQuote(names + ": Transom no longer runs a command or arguments from transom.json, which may be synced to other computers. "
+        + "Make a launcher for it (Omarchy menu, Install, TUI or Web App) and pin that instead. Your settings file is unchanged."))
+    }
+  }
+
   // The watcher's read of the file, for the bar to draw.
   function applyUserText(text) {
     if (text === root.layoutText && root.settingsError === "") return

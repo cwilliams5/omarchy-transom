@@ -23,31 +23,53 @@ function toList(value) {
   return out
 }
 
+// Whether an element of the apps setting is one of the forms that ran what
+// the file says: { "command": ... } (through a shell) or { "app": ...,
+// "args": [...] } (a terminal app with ["-e", "sh", "-c", ...] runs
+// anything). Transom runs neither since 0.3.0: a settings file is often
+// synced between computers, and a command in it would run on another one
+// without asking. Such an element stays in the file, untouched, and gets
+// no button (Service's notice names it).
+function runsCommand(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false
+  return trimmed(value.command) !== "" || (toList(value.args) || []).length > 0
+}
+
 // One element of the apps setting, made uniform:
 //   "google-chrome"                    an app, by desktop entry id or name
 //   "terminal" | "agent" | "browser"   Omarchy's launchers (SPECIALS)
-//   { "app": "google-chrome", "args": ["--incognito"], "name": "...", "icon": "..." }
-//   { "command": "btop", "name": "Activity", "icon": "utilities-system-monitor" }
-// Returns { at, app, special, args, command, name, icon }, at being its
-// index in the setting, or null when it's neither an app nor a command.
+//   { "app": "google-chrome", "name": "...", "icon": "..." }   its own name or icon
+// Returns { at, app, special, name, icon }, at being its index in the
+// setting, or null when it isn't an app (runsCommand: no button).
 function normalizeItem(value, index) {
-  var item = { at: index, app: "", special: "", args: [], command: "", name: "", icon: "" }
+  var item = { at: index, app: "", special: "", name: "", icon: "" }
   if (typeof value === "string") {
     item.app = value.trim()
   } else if (value && typeof value === "object" && !Array.isArray(value)) {
+    if (runsCommand(value)) return null
     item.app = trimmed(value.app)
-    item.command = trimmed(value.command)
     item.name = trimmed(value.name)
     item.icon = trimmed(value.icon)
-    var args = toList(value.args) || []
-    item.args = args.filter(function(arg) { return typeof arg === "string" })
   } else {
     return null
   }
-  if (!item.app && !item.command) return null
+  if (!item.app) return null
   var lower = item.app.toLowerCase()
-  if (!item.command && Object.prototype.hasOwnProperty.call(SPECIALS, lower)) item.special = lower
+  if (Object.prototype.hasOwnProperty.call(SPECIALS, lower)) item.special = lower
   return item
+}
+
+// The elements runsCommand skips, as labels for the notice: each one's own
+// name, else its app, else "a command" (never the command itself).
+function skipped(apps) {
+  var list = toList(apps) || []
+  var out = []
+  for (var i = 0; i < list.length; i++) {
+    if (!runsCommand(list[i])) continue
+    var label = trimmed(list[i].name) || trimmed(list[i].app) || "a command"
+    out.push(label.length > 40 ? label.slice(0, 39) + "…" : label)
+  }
+  return out
 }
 
 // Every quick launch setting, for Settings.parse. The README explains each.
@@ -69,7 +91,7 @@ function launches(value, id) {
   var key = appKey(id)
   if (!key) return false
   if (typeof value === "string") return appKey(value) === key
-  return !!value && typeof value === "object" && !trimmed(value.command) && appKey(value.app) === key
+  return !!value && typeof value === "object" && !runsCommand(value) && appKey(value.app) === key
 }
 
 function isPinned(apps, id) {
@@ -123,11 +145,10 @@ function helperId(text) {
   return /^[^\s\/]+$/.test(value) ? value : ""
 }
 
-// A desktop entry's command line without its field codes (%U, %f...), with
-// extra arguments after it.
-function commandWith(command, args) {
-  var words = (toList(command) || []).filter(function(word) { return !/^%[a-zA-Z]$/.test(String(word)) })
-  return words.concat(toList(args) || [])
+// A desktop entry's command line (an action's: "New window") without its
+// field codes (%U, %f...).
+function commandWith(command) {
+  return (toList(command) || []).filter(function(word) { return !/^%[a-zA-Z]$/.test(String(word)) })
 }
 
 // The agent's name for the tooltip: Omarchy's default agent id, as a name.
@@ -143,6 +164,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     SPECIALS: SPECIALS, SETTINGS: SETTINGS, normalizeItem: normalizeItem, appKey: appKey, launches: launches,
     isPinned: isPinned, appsAfterPin: appsAfterPin, appsAfterUnpin: appsAfterUnpin, appsAfterRemove: appsAfterRemove,
-    appsAfterReorder: appsAfterReorder, commandWith: commandWith, agentName: agentName, helperId: helperId
+    appsAfterReorder: appsAfterReorder, commandWith: commandWith, agentName: agentName, helperId: helperId,
+    runsCommand: runsCommand, skipped: skipped
   }
 }
