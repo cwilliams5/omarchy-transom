@@ -449,7 +449,8 @@ Each element of `apps` is one of:
   folder), `"browser"` (your default browser),
   `"agent"` (your default coding agent, as `omarchy agent`, with its logo).
 - **An app with its own name or icon:** `{ "app": "google-chrome", "name": "Chrome", "icon": "web-browser" }`.
-  `icon` is a theme icon name or a path.
+  `icon` is a theme icon name (not a path: since 0.3.0, a settings file
+  never points the shell at a file).
 
 Quick launch runs apps only. A command, or an app with arguments, can't be
 a button (Transom 0.2 took `"command"` and `"args"`): a settings file is

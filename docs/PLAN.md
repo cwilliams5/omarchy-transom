@@ -77,11 +77,13 @@ check; release; the `[Verify]`.
   precedent. Such apps show their app icon instead of their own status
   picture (on the maintainer's machine: Superwhisper, hidden, and omacal,
   passive). Closes the README's known limit.
-- [ ] **6. Quick launch icons and the agent id.** An `icon` in
+- [x] **6. Quick launch icons and the agent id.** An `icon` in
   `transom.json` is a theme name only (any path or `image://` URL let the
   synced file point the image decoder anywhere, #15761); the agent id read
   from Omarchy's file must match `^[a-z0-9][a-z0-9_-]*$` before it becomes
-  part of a logo's path.
+  part of a logo's path. Done: `QuickLaunchModel.themeName` in
+  `normalizeItem`, `QuickLaunchModel.agentIdFrom`; node tests; two
+  mutations, killed.
 - [ ] **7. A budget for live previews.** A group's hover strip gives every
   window a live screen copy and a privacy check (#15760: a combined
   texture budget). At most 6 live; the rest show icon and title.

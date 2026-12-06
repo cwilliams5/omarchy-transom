@@ -664,6 +664,19 @@ test("quick launch: apps are names, specials, or an app with its own name or ico
   assert.strictEqual(problems.length, 5, "the five elements without a button are reported")
 })
 
+test("quick launch: an icon from the file is a theme name only, never a path or URL", () => {
+  assert.strictEqual(Q.normalizeItem({ app: "foot", icon: "utilities-terminal" }, 0).icon, "utilities-terminal")
+  for (const icon of ["/etc/x.png", "~/x.png", "file:///tmp/x.png", "image://icon/x?path=/tmp", "../x", "x/y", "-x"]) {
+    assert.strictEqual(Q.normalizeItem({ app: "foot", icon: icon }, 0).icon, "", icon)
+  }
+})
+
+test("the agent id from Omarchy's file is an id, never a path", () => {
+  assert.strictEqual(Q.agentIdFrom("claude\n"), "claude")
+  assert.strictEqual(Q.agentIdFrom("cursor-agent"), "cursor-agent")
+  for (const bad of ["../../x", "a/b", "Claude", "-x", "", "x y"]) assert.strictEqual(Q.agentIdFrom(bad), "", bad)
+})
+
 test("quick launch: a command or arguments from the file never make a button, a special included", () => {
   assert.strictEqual(Q.normalizeItem({ app: "terminal", command: "foot" }, 0), null)
   assert.strictEqual(Q.normalizeItem({ app: "terminal", args: ["-e", "sh", "-c", "x"] }, 0), null)

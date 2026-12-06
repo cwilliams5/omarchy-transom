@@ -950,5 +950,19 @@
     "find": "command: [\"timeout\", \"-k\", \"1\", \"2\", \"bash\", \"-c\", \"set -o pipefail; omarchy-cmd-default-browser | head -c 4097\"]",
     "replace": "command: [\"bash\", \"-c\", \"set -o pipefail; timeout -k 1 2 omarchy-cmd-default-browser | head -c 4097\"]",
     "why": "the deadline covers only the producer: the reader can wait on a descendant that kept the output open"
+  },
+  {
+    "name": "quicklaunch-icon-any-path",
+    "file": "src/QuickLaunchModel.js",
+    "find": "    item.icon = themeName(value.icon)",
+    "replace": "    item.icon = trimmed(value.icon)",
+    "why": "an icon in the synced settings file points the image decoder at any file"
+  },
+  {
+    "name": "agent-id-unchecked",
+    "file": "src/QuickLaunchModel.js",
+    "find": "  return /^[a-z0-9][a-z0-9_-]*$/.test(id) ? id : \"\"",
+    "replace": "  return id",
+    "why": "an agent id with ../ becomes part of a logo's path"
   }
 ]

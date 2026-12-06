@@ -35,10 +35,21 @@ function runsCommand(value) {
   return trimmed(value.command) !== "" || (toList(value.args) || []).length > 0
 }
 
+// A theme icon name: letters, digits and . _ + - (IconSource.themeName's
+// rule, kept here so this file stands alone). An icon the settings file
+// names is only ever one: a path or a URL there would let a file synced
+// from elsewhere point the shell's image decoder at any file, or make
+// Quickshell read a folder on the main thread (image://icon/x?path=).
+function themeName(value) {
+  var text = trimmed(value)
+  return /^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(text) ? text : ""
+}
+
 // One element of the apps setting, made uniform:
 //   "google-chrome"                    an app, by desktop entry id or name
 //   "terminal" | "agent" | "browser"   Omarchy's launchers (SPECIALS)
-//   { "app": "google-chrome", "name": "...", "icon": "..." }   its own name or icon
+//   { "app": "google-chrome", "name": "...", "icon": "..." }   its own name or
+//                                                     icon (a theme name)
 // Returns { at, app, special, name, icon }, at being its index in the
 // setting, or null when it isn't an app (runsCommand: no button).
 function normalizeItem(value, index) {
@@ -49,7 +60,7 @@ function normalizeItem(value, index) {
     if (runsCommand(value)) return null
     item.app = trimmed(value.app)
     item.name = trimmed(value.name)
-    item.icon = trimmed(value.icon)
+    item.icon = themeName(value.icon)
   } else {
     return null
   }
@@ -151,6 +162,14 @@ function commandWith(command) {
   return (toList(command) || []).filter(function(word) { return !/^%[a-zA-Z]$/.test(String(word)) })
 }
 
+// Omarchy's default agent id, from its file (~/.config/omarchy/defaults/
+// agent), or "" when it isn't one: it becomes part of a logo's path, so
+// nothing like "../" may pass (#15761, #16728).
+function agentIdFrom(text) {
+  var id = String(text || "").trim()
+  return /^[a-z0-9][a-z0-9_-]*$/.test(id) ? id : ""
+}
+
 // The agent's name for the tooltip: Omarchy's default agent id, as a name.
 function agentName(id) {
   var names = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", copilot: "GitHub Copilot", "cursor-agent": "Cursor CLI", agy: "Antigravity" }
@@ -165,6 +184,6 @@ if (typeof module !== "undefined") {
     SPECIALS: SPECIALS, SETTINGS: SETTINGS, normalizeItem: normalizeItem, appKey: appKey, launches: launches,
     isPinned: isPinned, appsAfterPin: appsAfterPin, appsAfterUnpin: appsAfterUnpin, appsAfterRemove: appsAfterRemove,
     appsAfterReorder: appsAfterReorder, commandWith: commandWith, agentName: agentName, helperId: helperId,
-    runsCommand: runsCommand, skipped: skipped
+    runsCommand: runsCommand, skipped: skipped, themeName: themeName, agentIdFrom: agentIdFrom
   }
 }

@@ -413,7 +413,7 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.agentId = text().trim()
+    onLoaded: root.agentId = QuickLaunchModel.agentIdFrom(text())
   }
 
   // Agent ids whose logo file is named differently.
