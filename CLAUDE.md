@@ -10,15 +10,18 @@ maintainer's work setup.
 
 ## Status (2026-12-05)
 
-Released and listed. 0.2.0 (2026-11-24, `0c6072e`) is the latest release
-and the verified listing (omacom/omarchy-plugin-marketplace#15885,
-approved-and-verified 2026-12-03; the first listing was #15342 at
-`eb20a13`). Every commit on main after `0c6072e` shows the listing as
-"Update unverified" until a newer one is verified.
+Released and listed. 0.2.1 (2026-12-05, tag `v0.2.1`) is the latest
+release. The verified listing is still 0.2.0 (`0c6072e`,
+omacom/omarchy-plugin-marketplace#15885, approved-and-verified 2026-12-03;
+the first listing was #15342 at `eb20a13`), so the listing shows "Update
+unverified" until a newer commit is verified.
 
-0.2.1 is on branch `review-r4` (version 0.2.1, release notes drafted, not
-yet approved), with everything planned for it done. Next: release, and one
-new verification request for 0.2.1.
+0.2.1 was released without a verification request, on purpose (decided
+2026-12-05): the marketplace's reviewer now blocks patterns added in
+December 2026, re-checks every new commit against them, and Transom has
+several (`docs/PLAN.md`, 0.2.2). Users get 0.2.1 anyway (`omarchy plugin
+update` pulls main), so the crash fix ships now, and 0.2.2 meets those
+rules and gets the one verification request.
 
 What 0.2.1 changes (`docs/PLAN.md`, 0.2.1): the settings save rebuilt
 (every save is the file read afresh plus the one change, rule 19); the
@@ -718,9 +721,11 @@ README), so `omarchy plugin add <url> --enable` is the whole install. Listed
 
 1. CLAUDE.md current (status, rules, platform facts, Credits).
 2. The `ship-update` skill (it points to the go-public skill's
-   `updates.md`): review the diff since the verified commit, version bump,
-   tag, GitHub release, then the marketplace's "Plugin verification" form
-   with the full SHA. The privacy scan runs last before every push.
+   `updates.md`): review the diff since the verified commit, check the
+   whole plugin against what the reviewer blocks today (the omarchy-plugin
+   skill's `marketplace.md`: the reviewer doesn't grandfather), version
+   bump, tag, GitHub release, then the marketplace's "Plugin verification"
+   form with the full SHA. The privacy scan runs last before every push.
 3. The maintainer approves the release notes and the verification request
    before they're filed.
 

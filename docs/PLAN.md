@@ -3,13 +3,48 @@
 What's left to build and fix. Read `CLAUDE.md` first; update this list in
 the same commit as the work.
 
-## 0.2.1 (on branch review-r4)
+## 0.2.2: the reviewer's December rules, then the verification request
+
+0.2.1 went out without a `[Verify]` (Cody, 2026-12-05): checked against the
+patterns the marketplace's reviewer added in December 2026 (the
+omarchy-plugin skill's `marketplace.md`; not grandfathered), Transom would
+likely draw Mediums. 0.2.2 fixes them; then one `[Verify]: Transom` (both
+acknowledgment boxes). Found by grepping, not yet reviewed in depth:
+
+- [ ] **Whole files read in the shell before their size is known:**
+  `transom.json` (the watcher and `readNow`), `shell.json` (the plugins
+  list) and `~/.config/omarchy/defaults/agent`, each a `FileView` with no
+  gate; a FIFO or a huge file there stalls the shell. The fix that passes:
+  Overherd's `src/FileGate.qml` (a `FolderListModel` gate on size and type,
+  a watch-only `FileView`, settling, `expect()` after our own save). It
+  meets rule 19's save path (`readNow` reads synchronously): design it
+  before building. `src/defaults.json` is the plugin's own file.
+- [ ] **A command from the synced settings file:** quick launch's
+  `{ "command": ... }` items run through `bash -lc` (what blocked Locus,
+  #16774). Remove them (the maintainer's setup has none), and look at
+  `args` from the file reaching an app's argv (option injection, #16728:
+  a value starting with `-`) and an app id reaching `gtk-launch`.
+- [ ] **`timeout` without `-k`:** `Service.dispatch`, `WindowPreview`'s
+  privacy check, `minimize`'s `hc`.
+- [ ] **Uncapped helper output:** the `StdioCollector`s in `WindowPreview`
+  (getprop) and `QuickLaunch` (terminal and browser ids).
+- [ ] A "predict the reviewer" agent with `marketplace.md` and the
+  reviewer's recent comments, a strict review of the delta, the full
+  mutation check; then release, and the `[Verify]`.
+- [ ] Open from 0.2.1 (Cody to decide): the tray icon's own folder
+  (`?path=`) is now read on the main thread, so a pipe there would hang the
+  shell rather than the loader (decision 1's known limit; a reviewer
+  suggested loading `file://<folder>/<name>` asynchronously when the theme
+  has no such icon). And `check-async-icons.py`'s blind spots (namespaced
+  types, `file://` anywhere in a source) belong in the shared skill check
+  it was copied from.
+
+## 0.2.1 (released 2026-12-05, no verification request: see 0.2.2)
 
 R5 met the strict-review stopping rule (no critical or high; the full
-mutation check killed 115 of 115, 2026-11-27). 0.2.0's verification
-(omacom/omarchy-plugin-marketplace#15885) was approved 2026-12-03, so main
-may move. Cody wants everything below in one release, with one new
-verification request.
+mutation check killed 115 of 115, 2026-11-27); after the crash fix, the
+sealed harness and the move into `src/`, the full check killed 126 of 126
+(2026-12-05, at `f2ec5c7`).
 
 - [x] **Theme icons load on the main thread** (crash, high). The shell
   crashed 10 times on the maintainer's machine (Nov 26 to Dec 2), each
@@ -75,8 +110,8 @@ verification request.
   minimize command names the script where it is (mutation
   `plugin-dir-is-src`, killed); mutation paths moved; checked live in the
   real shell.
-- [ ] Release: notes with Cody, ff main, tag, GitHub release, then a new
-  `[Verify]: Transom` (both acknowledgment boxes ticked).
+- [x] Release: notes with Cody, ff main, tag, GitHub release. The
+  `[Verify]` moved to 0.2.2.
 
 ### R4. Redesigns, then the fourth strict review
 

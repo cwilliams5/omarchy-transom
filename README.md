@@ -699,6 +699,10 @@ top bar runs, with its real panel, which opens upward.
 
 ## Files
 
+The code is in `src/`; the paths in this table are inside it, except
+`manifest.json`, `tests/`, `minimize`, `dev/`, `media/` and `branding/`,
+which sit at the top of the repo.
+
 | File | What |
 |---|---|
 | `manifest.json` | Plugin id `io.github.cwilliams5.transom`, kinds `service` and `bar-widget`. Runs while its id is in `plugins` or its widget is in `bar.layout`, in `~/.config/omarchy/shell.json`. |
@@ -732,9 +736,9 @@ top bar runs, with its real panel, which opens upward.
 
 ## Adding a widget
 
-1. Create `widgets/<Name>.qml`, an `Item` with `implicitWidth`/`implicitHeight`.
+1. Create `src/widgets/<Name>.qml`, an `Item` with `implicitWidth`/`implicitHeight`.
    It can declare any of these, which the bar fills in:
-   - `bar`: the service, for `foreground`, `background`, `urgent`, `fontFamily`, `barSize`, `pluginDir`, `topBarLayout`
+   - `bar`: the service, for `foreground`, `background`, `urgent`, `fontFamily`, `barSize`, `pluginDir` (the plugin's folder; the code is in its `src/`), `topBarLayout`
    - `panel`: this screen's bar window, for `panel.screen`
    - `settings`: its layout entry. Give the widget a `SETTINGS` spec in a model `.js` file and read it with `Settings.parse(settings, SPEC)`.
    - `screenCenterX`: the screen's center in its own coordinates
@@ -744,8 +748,8 @@ top bar runs, with its real panel, which opens upward.
    `bar.claimPopup(<the widget>)`, and give the widget a `closePopups()`
    function. That keeps one popup open at a time across the bar, and a click
    on empty bar space closes it.
-3. Add its id to `widgets` in `Service.qml`.
-4. Put `{ "id": "<id>" }` in a section of `defaults.json` (and your own `transom.json`). To save settings from the widget, call `bar.updateWidget("<id>", { … })`.
+3. Add its id to `widgets` in `src/Service.qml`.
+4. Put `{ "id": "<id>" }` in a section of `src/defaults.json` (and your own `transom.json`). To save settings from the widget, call `bar.updateWidget("<id>", { … })`.
 
 Omarchy's own bar widgets (like `omarchy.network`) need none of this: put
 their id in a section (see "Omarchy's own widgets").
