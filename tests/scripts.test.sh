@@ -117,5 +117,9 @@ fi
 # Theme icons load synchronously; only file:// sources may be asynchronous.
 icons=$(python3 "$repo/tests/check-async-icons.py" "$repo" 2>&1) && icons=ok
 check "no asynchronous Image can load a theme icon (they crashed the shell)" "$icons" "ok"
+# ...and the check still sees one: a check gone blind would pass the above.
+mkdir -p "$dir/qml"
+printf 'import QtQuick\nImage { asynchronous: true; source: "image://icon/x" }\n' > "$dir/qml/Bad.qml"
+check "...the check itself fails an asynchronous theme icon" "$(python3 "$repo/tests/check-async-icons.py" "$dir/qml" >/dev/null 2>&1; echo $?)" "1"
 
 exit $fail

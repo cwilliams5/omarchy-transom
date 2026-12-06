@@ -18,7 +18,10 @@
 # - A private D-Bus that can start nothing (nested-bus.conf, sealed.sh), so
 #   the service's SystemTray never joins the desktop's session bus as a
 #   second tray host, and no portal or accessibility bus answers it. The
-#   end of the test checks every one of these seals on the running process.
+#   end of the test reads these seals back from the running process: its
+#   bus, HOME and XDG folders, and that the four variables above are gone.
+#   (XDG_RUNTIME_DIR stays the real one: qs ipc finds the test's instance
+#   through a socket there, not over D-Bus.)
 # - It also loads the real ui/AppIcon.qml and ui/MenuItemRow.qml with icons
 #   of its own (a theme icon in Qt's unthemed fallback folder, files, a tray
 #   app's icon folder), to check which load on the main thread.
@@ -33,9 +36,9 @@ dir=$(mktemp -d -t transom-widget.XXXXXX)
 qs_pid=""
 real_bus=${DBUS_SESSION_BUS_ADDRESS:-}
 source "$repo/tests/sealed.sh"
+trap '[ -n "$qs_pid" ] && kill $qs_pid 2>/dev/null; sealed_bus_stop; rm -rf "$dir"' EXIT
 sealed_bus_start "$repo/tests/nested-bus.conf" || exit 1
 bus=$SEALED_BUS
-trap '[ -n "$qs_pid" ] && kill $qs_pid 2>/dev/null; sealed_bus_stop; rm -rf "$dir"' EXIT
 
 # The repo (code only), with the bars stubbed.
 mkdir -p "$dir/repo"
@@ -555,13 +558,15 @@ check "...and with no room known (0), never limited" "$(wt menuCard 0 | jq -c '[
 # loader thread, raced the main thread in Qt's unlocked icon cache, and the
 # whole shell crashed as windows opened. Files load in the background. The
 # first load of each picture is the one checked: a cached one is ready at
-# once either way.
+# once either way. (The tinted copy loads the plain Image's picture at the
+# same size, so one of the two comes from the cache: for it, the flag is
+# what counts.)
 b64() { printf '%s' "$1" | base64 -w0; }
 check "an app's theme icon loads at once, on the main thread" \
   "$(wt icon "$(b64 '["transom-test"]')" color | jq -c '[.images[0].status, .images[0].async, .current]')" '[1,false,"image://icon/transom-test"]'
 check "...a name the theme doesn't have is left out, so the next one shows" \
   "$(wt icon "$(b64 '["transom-test-missing","transom-test"]')" color | jq -c '[.candidates, .images[0].status]')" '[1,1]'
-check "...its tinted copy (mono, themed) loads on the main thread too" \
+check "...its tinted copy (mono, themed) is set to load on the main thread too" \
   "$(wt icon "$(b64 '["transom-test2"]')" mono | jq -c '[.images[1].status, .images[1].async]')" '[1,false]'
 check "a tray app's icon from its own folder (?path=) loads, on the main thread" \
   "$(wt icon "$(b64 "[\"image://icon/transom-tray-only?path=$dir/icons/tray\"]")" color | jq -c '[.images[0].status, .images[0].async]')" '[1,false]'
@@ -628,7 +633,9 @@ check "...and not while it's on a bar" "$(grep -c 'putBarWidget' "$dir/calls.txt
 check "the test's Quickshell is on the private bus" "$(sealed_env "$qs_pid" DBUS_SESSION_BUS_ADDRESS)" "$bus"
 check "...not on the desktop's session bus" "$([ "$(sealed_env "$qs_pid" DBUS_SESSION_BUS_ADDRESS)" = "$real_bus" ] && echo yes || echo no)" "no"
 check "...the private bus can start nothing" "$(sealed_activatable "$bus")" 'string "org.freedesktop.DBus"'
-check "...and every seal holds (bus, HOME and XDG folders, no display)" "$(sealed_problems "$qs_pid" "$home" "$bus")" ""
+check "...and every seal holds (bus, HOME and XDG folders, not the desktop's display)" "$(sealed_problems "$qs_pid" "$home" "$bus")" ""
+check "...and nothing that finds the desktop: no Hyprland, display or GTK theme" \
+  "$(for v in HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY DISPLAY QT_QPA_PLATFORMTHEME; do [ -n "$(sealed_env "$qs_pid" "$v")" ] && printf '%s ' "$v"; done)" ""
 
 [ $fail = 0 ] || { echo "--- shell log (last 30 lines)"; tail -30 "$dir/log.txt"; }
 exit $fail

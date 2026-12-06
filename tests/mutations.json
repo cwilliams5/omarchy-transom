@@ -805,11 +805,11 @@
     "why": "R5-T: a launcher with no class whose windows use its whole id has none"
   },
   {
-    "name": "widget-test-on-real-bus",
+    "name": "widget-test-off-its-bus",
     "file": "tests/widget.test.sh",
     "find": "  DBUS_SESSION_BUS_ADDRESS=\"$bus\" \\\n",
-    "replace": "",
-    "why": "the widget test's Quickshell joins the desktop's session bus (a second tray host, the real portals)"
+    "replace": "  DBUS_SESSION_BUS_ADDRESS=\"unix:path=$dir/no-bus\" \\\n",
+    "why": "the widget test's Quickshell isn't on its private bus (planted as a dead address: a mutant must never put it on the desktop's real bus)"
   },
   {
     "name": "icon-thread-menu-row",
@@ -866,5 +866,19 @@
     "find": "readonly property string pluginDir: String(Qt.resolvedUrl(\"..\"))",
     "replace": "readonly property string pluginDir: String(Qt.resolvedUrl(\".\"))",
     "why": "the plugin's folder taken as src/: minimize (and defaults.json) looked for in the wrong place"
+  },
+  {
+    "name": "widget-test-keeps-display",
+    "file": "tests/widget.test.sh",
+    "find": "env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE",
+    "replace": "env -u WAYLAND_DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE",
+    "why": "the widget test's Quickshell keeps the desktop's X display (offscreen and without the GTK theme, so the planted version reaches nothing)"
+  },
+  {
+    "name": "async-icon-check-blind",
+    "file": "tests/check-async-icons.py",
+    "find": "if bad:\n    print(f\"FAIL: {bad} asynchronous Image(s) above.",
+    "replace": "if False:\n    print(f\"FAIL: {bad} asynchronous Image(s) above.",
+    "why": "the static icon check stops failing anything, and nothing notices"
   }
 ]

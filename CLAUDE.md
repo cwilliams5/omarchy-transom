@@ -593,11 +593,12 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
   screen, nothing written outside temp folders):
   - `node tests/run.js` (134 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (15 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (16 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
-    `lua` is installed), and `check-async-icons.py` over the QML (rule 22).
-  - `tests/widget.test.sh` (115 checks): the real `BarWidget.qml` and
+    `lua` is installed), and `check-async-icons.py` over the QML (rule 22),
+    plus a fixture it must fail, so a check gone blind doesn't pass.
+  - `tests/widget.test.sh` (116 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -606,10 +607,12 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     in a temp folder, no Hyprland connection, and no display
     (`WAYLAND_DISPLAY`, `DISPLAY` and `QT_QPA_PLATFORMTHEME` unset: a gtk3
     platform theme starts GTK even offscreen and would reach the real
-    compositor). Its `qs ipc` calls need `--any-display` for that. The
-    test ends by checking each seal on the running Quickshell
-    (`sealed_problems`); never give it the display or the real bus back to
-    make something pass. On the desktop's bus its SystemTray joined the
+    compositor). Its `qs ipc` calls need `--any-display` for that
+    (`XDG_RUNTIME_DIR` stays real: the IPC socket is there). The test ends
+    by reading the seals back from the running Quickshell
+    (`sealed_problems`, and the four variables gone); never give it the
+    display or the real bus back to make something pass, and never plant a
+    mutation that does (the bus mutation plants a dead address). On the desktop's bus its SystemTray joined the
     session as a second tray host, and Qt reached the real portals.
     Every command Transom could run is a logging stand-in, and the test
     fails if any but a notification ran. It also loads the real
@@ -621,7 +624,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about two hours) plants each of the 124 entries in
+    test, about two hours) plants each of the 126 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

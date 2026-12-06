@@ -41,7 +41,7 @@ SEALED_REAL_DISPLAY=${SEALED_REAL_DISPLAY:-${WAYLAND_DISPLAY:-}}
 sealed_bus_start() {
   local conf=${1:?nested-bus.conf}
   [[ -r $conf ]] || { echo "sealed_bus_start: no $conf" >&2; return 1; }
-  if grep -q -E '<(servicedir|standard_session_servicedirs|includedir)' "$conf"; then
+  if grep -q -E '<(servicedir|standard_session_servicedirs|standard_system_servicedirs|includedir|include)\b' "$conf"; then
     echo "sealed_bus_start: $conf lists service folders; refusing" >&2; return 1
   fi
   SEALED_BUS='' SEALED_BUS_PID=''

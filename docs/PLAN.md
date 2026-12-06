@@ -51,9 +51,19 @@ verification request.
   nothing (`tests/sealed.sh`, `tests/nested-bus.conf`, from the
   omarchy-plugin skill's template), `WAYLAND_DISPLAY`, `DISPLAY` and
   `QT_QPA_PLATFORMTHEME` unset, `qs ipc --any-display`, and four checks at
-  the end read the seals from the running process. Mutation
-  `widget-test-on-real-bus` (the launch without the private bus) is killed.
-  Test-only; no check needed anything from the real session.
+  the end read the seals back from the running process (bus, HOME and XDG
+  folders, and the four variables gone). Mutations
+  `widget-test-off-its-bus` (planted as a dead address: a mutant must
+  never put the test back on the real bus, which a first version did) and
+  `widget-test-keeps-display`, both killed. Test-only; no check needed
+  anything from the real session. A fresh review of this and the icon fix
+  (2026-12-05) found no critical or high; fixed from it: the bus mutation,
+  the variables check, a failing fixture for `check-async-icons.py`, the
+  bus guard's missing `<include>`, the trap set before the bus starts.
+  Left for Cody: the tray icon's folder read now on the main thread (a
+  pipe there would hang the shell rather than the loader: decision 1's
+  known limit), and the static check's blind spots (namespaced types,
+  `file://` anywhere in a source), which belong in the shared skill check.
 - [x] **A short repo root** (Cody, 2026-12-05; the go-public skill's rule
   from 2026-11-27, which 0.2.0 predates). 32 entries at the root put the
   README under a long scroll on GitHub. The code moved into `src/`
