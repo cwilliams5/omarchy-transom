@@ -11,6 +11,7 @@ const I = require(path.join(__dirname, "..", "src", "IconSource.js"))
 const W = require(path.join(__dirname, "..", "src", "TopBarWidget.js"))
 const IS = require(path.join(__dirname, "..", "src", "IconStyle.js"))
 const H = require(path.join(__dirname, "..", "src", "Hosting.js"))
+const D = require(path.join(__dirname, "..", "src", "Defaults.js"))
 
 let failures = 0
 function test(name, fn) {
@@ -1144,6 +1145,17 @@ test("quick launch: a custom command never counts as the app it names", () => {
 test("a group's strip: live pictures for the first six cards only, icon and title for the rest", () => {
   assert.strictEqual(M.LIVE_PREVIEWS, 6)
   assert.deepStrictEqual([0, 5, 6, 20, -1].map(M.hasLivePreview), [true, true, false, false, false])
+})
+
+test("the release layout: widgets and sections only, never a setting's value (rule 7)", () => {
+  const layout = D.layout()
+  const read = S.readLayout(JSON.stringify(layout), ["left", "center", "right"])
+  assert.deepStrictEqual(read.problems, [])
+  assert.deepStrictEqual(read.layout.center.map((e) => e.id), ["tasks"])
+  assert.deepStrictEqual(read.layout.right.map((e) => e.id), ["tray", "showdesktop"])
+  for (const section of ["left", "center", "right"]) for (const entry of layout[section]) assert.deepStrictEqual(Object.keys(entry), ["id"], JSON.stringify(entry))
+  assert.ok(!("bar" in layout))
+  assert.notStrictEqual(D.layout(), D.layout(), "a fresh copy each time")
 })
 
 test("hosting: a summon's payload goes on the command line only when it isn't private", () => {

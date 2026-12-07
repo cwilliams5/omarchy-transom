@@ -1,0 +1,78 @@
+import QtQuick
+import Quickshell.Io
+
+// Reads one small file without the shell opening it (CLAUDE.md, rule 23):
+// read-capped prints it if it's a regular file of at most `cap` bytes,
+// under a deadline that wraps the whole read. The text it prints is the
+// snapshot; nothing reopens the file. A watch-only FileView next to it
+// says when to read again.
+//
+// read() starts a read; one already running is followed by one more
+// (`again`), so the last change is always read. done(state, text) says how
+// it went: "ok" (text is the file), "missing", "notfile" (a pipe, socket,
+// device or folder, or a link to one), "large" (over the cap),
+// "unreadable", or "slow" (past the deadline, or it never started).
+Item {
+  id: reader
+  visible: false
+
+  property string path: ""
+  property int cap: 262144
+  property string script: ""
+  signal done(string state, string text)
+
+  property bool again: false
+  property bool waiting: false
+
+  function read() {
+    if (reader.path === "" || reader.script === "") return
+    if (reader.waiting) { reader.again = true; return }
+    reader.waiting = true
+    proc.command = ["timeout", "-k", "1", "2", reader.script, reader.path, String(reader.cap)]
+    proc.running = true
+    backstop.restart()
+  }
+
+  // A Process that can't start sends no exit: give up on it after a while.
+  Timer {
+    id: backstop
+    interval: 5000
+    onTriggered: {
+      proc.running = false
+      reader.finish(-1, true)
+    }
+  }
+
+  Process {
+    id: proc
+    stdout: StdioCollector { id: out }
+    // After the collector has the whole output (Qt delivers it before the
+    // exit, but let any queued text land first).
+    onExited: function(code, status) {
+      backstop.stop()
+      Qt.callLater(reader.finish, code, status !== 0)
+    }
+  }
+
+  // read-capped's exit codes; 124 and a kill are timeout's (past the
+  // deadline).
+  function stateOf(code, killed) {
+    if (killed || code === 124 || code === 137 || code < 0) return "slow"
+    if (code === 0) return "ok"
+    if (code === 3) return "missing"
+    if (code === 4) return "notfile"
+    if (code === 5) return "large"
+    return "unreadable"
+  }
+
+  function finish(code, killed) {
+    if (!reader.waiting) return
+    reader.waiting = false
+    var state = reader.stateOf(code, killed)
+    reader.done(state, state === "ok" ? String(out.text) : "")
+    if (reader.again) {
+      reader.again = false
+      reader.read()
+    }
+  }
+}

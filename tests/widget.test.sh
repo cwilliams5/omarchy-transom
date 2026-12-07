@@ -44,6 +44,12 @@ bus=$SEALED_BUS
 mkdir -p "$dir/repo"
 (cd "$repo" && tar --exclude=.git --exclude=media --exclude=branding --exclude=preview.png -cf - .) | (cd "$dir/repo" && tar -xf -)
 printf 'import QtQuick\n// Test stand-in for the bars.\nQtObject { property var screen: null; property var bar: null }\n' > "$dir/repo/src/BarWindow.qml"
+# read-capped, wrapped: while $dir/tamper exists, a read prints one byte
+# more than the file holds, as a write that didn't land as written (a full
+# disk) would read back.
+mv "$dir/repo/src/read-capped" "$dir/repo/src/read-capped.real"
+printf '#!/bin/bash\n"%s/repo/src/read-capped.real" "$@"; code=$?\n[ -e "%s/tamper" ] && [ $code = 0 ] && printf " "\nexit $code\n' "$dir" "$dir" > "$dir/repo/src/read-capped"
+chmod +x "$dir/repo/src/read-capped"
 
 home="$dir/home"
 mkdir -p "$dir/cfg/Ui" "$home/.config/omarchy" "$home/.local/state" "$home/.cache" "$home/.local/share" "$dir/bin"
@@ -193,7 +199,7 @@ ShellRoot {
         onBar: svc.widgetOnBar, shown: svc.taskbarShown, iconShown: svc.topBarIconShown,
         warn: svc.iconKeepsTransomOn, width: w ? w.implicitWidth : -1,
         keys: w ? w.navKeys : [], cursor: w ? w.cursorKey : "", hidden: svc.hidden,
-        autohide: svc.settings.autohide === true
+        autohide: svc.settings.autohide === true, agent: svc.agentId
       })
     }
     function move(dx: int, dy: int): string { w.moveCursor(dx, dy); return w.cursorKey }
@@ -274,7 +280,7 @@ ShellRoot {
 EOF
 
 # The release defaults, with the taskbar saved as hidden.
-jq '.bar.visible = false' "$dir/repo/src/defaults.json" > "$home/.config/omarchy/transom.json"
+node -e 'console.log(JSON.stringify(require(process.argv[1]).layout()))' "$dir/repo/src/Defaults.js" | jq '.bar.visible = false' > "$home/.config/omarchy/transom.json"
 
 export PATH="$dir/bin:$PATH"
 env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u QT_QPA_PLATFORMTHEME \
@@ -410,7 +416,8 @@ check "an in-place save doesn't notify" "$(( $(grep -c '^notify-send' "$dir/call
 # nothing makes Quickshell read it again by chance (R5-L1).
 wt hideBar >/dev/null; sleep 0.4
 chmod 555 "$home/.config/omarchy"
-check "the taskbar shown while saving fails: shown, and says it wasn't saved" "$(wt showBar | cut -c1-22),$(st .shown),$(file .bar.visible)" "shown, but not saved: ,true,false"
+said=$(wt showBar); sleep 0.5
+check "the taskbar shown while saving fails: shown, and says it wasn't saved" "$said,$(st .shown),$(file .bar.visible),$(st '.problem | test("couldn.t be saved")')" "shown,true,false,true"
 wt cursor autohide >/dev/null; wt activate >/dev/null; sleep 0.6
 check "a save that fails rolls back and says so" "$(st '.problem | test("couldn.t be saved")'),$(file .bar.autohide),$(st .autohide)" "true,true,true"
 sleep 0.6
@@ -531,8 +538,8 @@ check "readable again: the next click reads it and saves on top" "$(st .problem)
 # the defaults.
 cp "$cfgfile" "$dir/target2.json"; rm "$cfgfile"; ln -s "$dir/target2.json" "$cfgfile"; sleep 0.6
 rm "$cfgfile"; printf '{ "bar": { "locked": tr' > "$cfgfile"; sleep 0.6
-said=$(ipc transom set bar '{"locked": false}' | cut -c1-9); sleep 0.4
-check "a broken file the watcher never saw: a change writes nothing, and says why" "$said,$(cat "$cfgfile"),$(st '.problem | test("JSON")')" 'not saved,{ "bar": { "locked": tr,true'
+ipc transom set bar '{"locked": false}' >/dev/null; sleep 0.5
+check "a broken file the watcher never saw: a change writes nothing, and says why" "$(cat "$cfgfile"),$(st '.problem | test("JSON")')" '{ "bar": { "locked": tr,true'
 rm "$cfgfile"; sleep 0.6
 ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.4
 check "no file at all: a change creates it from the defaults, with the change" "$(st .problem),$(file '[.bar.autohide, (.center | map(.id) | join(",")), (.right | map(.id) | join(","))]')" ',[true,"tasks","tray,showdesktop"]'
@@ -654,6 +661,53 @@ check "...the file keeps them through a save, and the notice isn't sent again" \
 printf '{ "__proto__": { "kept": 1 }, "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$home/.config/omarchy/transom.json"; sleep 0.6
 ipc transom set bar '{"locked": true}' >/dev/null; sleep 0.5
 check "a __proto__ key in the file is kept through a save" "$(jq -c '.["__proto__"]' "$home/.config/omarchy/transom.json"),$(file .bar.locked)" '{"kept":1},true'
+
+# Transom's files are never read in the shell (rule 23): read-capped reads
+# them, so a pipe or a huge file there is a problem, never a stall.
+printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$cfgfile"; sleep 0.6
+rm "$cfgfile"; mkfifo "$cfgfile"; sleep 0.6
+start=$(date +%s%N); problem=$(st .problem); took=$(( ($(date +%s%N) - start) / 1000000 ))
+check "transom.json a pipe: a problem, and the shell still answers at once" "$(jq -rn --arg p "$problem" '$p | test("isn.t a regular file")'),$((took < 1000))" "true,1"
+ipc transom set bar '{"locked": false}' >/dev/null; sleep 0.6
+check "...and a change never writes over it" "$([ -p "$cfgfile" ] && echo pipe)" "pipe"
+rm "$cfgfile"; ln -s /dev/zero "$cfgfile"; sleep 0.6
+check "a link to /dev/zero: not a regular file either" "$(st '.problem | test("isn.t a regular file")')" "true"
+rm "$cfgfile"; { printf '{ "_pad": "'; head -c 270000 /dev/zero | tr '\0' 'x'; printf '" }\n'; } > "$cfgfile"; sleep 0.6
+# The watch was on the link's target (a replaced symlink): the next change,
+# refused, reads the file afresh (rule 19).
+ipc transom set bar '{"locked": true}' >/dev/null; sleep 0.6
+check "over 256 KB: a problem, and nothing saved over it" "$(st '.problem | test("over 256 KB")'),$(ipc transom set bar '{"locked": true}' | cut -c1-9),$(wc -c < "$cfgfile")" "true,not saved,270015"
+printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$cfgfile"; sleep 0.8
+check "...fixed: the problem clears" "$(st .problem)" ""
+# A write read back as other than written (a full disk's write reports
+# success): said, never reported saved; once a write lands, it clears.
+touch "$dir/tamper"; ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.8
+check "a write that doesn't read back as written is said, not counted as saved" "$(st '.problem | test("isn.t what was written")')" "true"
+rm "$dir/tamper"; ipc transom set bar '{"autohide": false}' >/dev/null; sleep 0.8
+check "...and the next write that lands clears it" "$(st .problem),$(file .bar.autohide)" ",false"
+# A file the save can't use that the watcher never saw (behind a replaced
+# symlink): the save's own read refuses it, and nothing is written over.
+printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/target3.json"
+rm -f "$cfgfile"; ln -s "$dir/target3.json" "$cfgfile"; sleep 0.6
+rm "$cfgfile"; printf '{ "bar": { "locked": true } }\n' > "$cfgfile"; chmod 200 "$cfgfile"; sleep 0.6
+ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.6
+chmod 644 "$cfgfile"
+check "an unreadable file the watcher never saw: the save's own read refuses it" "$(file .bar),$(st '.problem | test("couldn.t be read")')" '{"locked":true},true'
+printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$cfgfile"; sleep 0.6
+ipc transom set bar '{"locked": false}' >/dev/null; sleep 0.6
+
+# shell.json (the plugins list) is read the same way.
+jq '.plugins = []' "$home/.config/omarchy/shell.json" > "$dir/s.tmp" && mv "$dir/s.tmp" "$home/.config/omarchy/shell.json"; sleep 0.6
+warned=$(st .warn)
+mv "$home/.config/omarchy/shell.json" "$dir/shell.json.kept"; mkfifo "$home/.config/omarchy/shell.json"; sleep 0.6
+start=$(date +%s%N); warn=$(st .warn); took=$(( ($(date +%s%N) - start) / 1000000 ))
+check "shell.json a pipe: no plugins list (no warning), and the shell still answers" "$warned,$warn,$((took < 1000))" "true,false,1"
+rm "$home/.config/omarchy/shell.json"; mv "$dir/shell.json.kept" "$home/.config/omarchy/shell.json"
+# Omarchy's default agent: its folder appears only once an agent is picked.
+mkdir -p "$home/.config/omarchy/defaults"; printf 'claude\n' > "$home/.config/omarchy/defaults/agent"; sleep 0.8
+check "the agent file, in a folder made after start-up, is read" "$(st .agent)" "claude"
+printf '../../x\n' > "$home/.config/omarchy/defaults/agent"; sleep 0.6
+check "...and an id that isn't one is none" "$(st .agent)" ""
 
 # An app is started through gtk-launch with "--" before its id, so an id
 # can never be read as one of its options.

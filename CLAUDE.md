@@ -112,8 +112,8 @@ user's call, and the README tells them how.
   - plugin id `io.github.cwilliams5.transom`; manifest kinds `service` and
     `bar-widget` (the optional top-bar widget, `BarWidget.qml`; its
     dropdown's IPC target is the plugin id, as for any Omarchy panel)
-  - settings file `~/.config/omarchy/transom.json` (until it exists,
-    `defaults.json`)
+  - settings file `~/.config/omarchy/transom.json` (until it exists, the
+    layout in `src/Defaults.js`)
   - IPC target `transom`: `omarchy-shell transom windows | widgets | tray |
     set <id> '<json>' | show | hide | toggle | widget`
   - log prefix `transom:`
@@ -147,7 +147,9 @@ src/                  the code (QML and JS; the paths below and elsewhere
   IconStyle.js          which style each app icon gets: app icons (tray,
                         quick launch) and window icons apart
   Hosting.js            which of Omarchy's widgets the bottom bar hosts
-  defaults.json         the release layout (widgets and sections only)
+  Defaults.js           the release layout (widgets and sections only)
+  CappedRead.qml        reads a small file through read-capped (rule 23)
+  read-capped           prints a regular file under a cap, or says why not
   Settings.js           reads transom.json (readLayout: problems pause saving)
                         and checks an entry against a widget's spec
   TasksModel.js         taskbar settings spec + pure logic (which windows,
@@ -225,11 +227,11 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
    scroll; nothing flashes for attention; every animation goes through
    `Style.duration()` so reduced motion turns it off; slide-in reveal is an
    option, off by default.
-7. **Release defaults stay plain** (`defaults.json`: taskbar in the center,
+7. **Release defaults stay plain** (`Defaults.js`: taskbar in the center,
    tray and show desktop on the right, everything else off). Anything
    optional is a setting with a sensible default, and the important ones are
    a switch in the bar menu. Nobody's personal setup goes in the defaults.
-   `defaults.json` holds the layout only (which widgets, where), never a
+   `Defaults.js` holds the layout only (which widgets, where), never a
    setting's value: the first save copies it into the user's file, and a
    value written there stays even when its default changes (0.1.0 wrote
    `"activeClick": "nothing"` into every file, so 0.2.0's new default never
@@ -314,37 +316,46 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     untrusted text reaching Hyprland's Lua. `Service.target()` accepts only
     `0x` + hex. Quote shell arguments with `Util.shellQuote`.
 19. **Never save over a settings file Transom couldn't fully read.** Every
-    change goes through `Service.saveChange`: the file read afresh, right
-    then (`readNow`, a FileView of its own read synchronously), plus the one
-    change. A missing file starts from the defaults; one that's there but
-    can't be read, or that `Settings.readLayout` finds a problem in (invalid
-    JSON, a section that isn't a list, entries without an id), is never
-    written. Memory (`layout`) mirrors the file for the bar to draw; a save
-    is built on the file it just read, so the rule doesn't depend on the
-    watcher having seen every change (a replaced symlink, R2-M1) or on any
-    flag being set by another path (R3-5 was such a path). Writes block
-    (`blockWrites`): Quickshell otherwise writes in the background and a
-    newer write cancels a queued one, so the next save's read found the old
-    text and dropped a change (R4-M1). A save reports only a write that
-    landed, and after a failed one the watcher is pointed at the file again:
-    Quickshell keeps the text that failed and skips a write of the same text
-    without a word (R5-L1). "Until a save works" holds for errors Quickshell
-    reports: a full disk is reported as saved (its atomic write logs the
-    failed commit and says saved), a known limit. One known limit more: a list setting's
-    new value (tray pins, hidden and order, quick launch apps) is worked out
-    from what the bar shows, so an editor's change to that same list is lost
-    if the watcher missed it. Redesigned this
-    way in R4, after three rounds each found a path that left memory out of
-    step with the file. The watcher's reads and the save's own read set
+    change goes through `Service.saveChange`: it shows at once (memory),
+    and is queued; the file is read afresh (`saveRead`, rule 23), every
+    queued change is applied to what was read, and the result is written
+    once, then read back and compared. A missing file starts from the
+    defaults (`Defaults.js`); one that's there but can't be read, isn't a
+    regular file, is over the cap, or that `Settings.readLayout` finds a
+    problem in (invalid JSON, a section that isn't a list, entries without
+    an id) is never written. Memory (`layout`) mirrors the file for the bar
+    to draw; a save is built on the file it just read, so the rule doesn't
+    depend on the watcher having seen every change (a replaced symlink,
+    R2-M1) or on any flag being set by another path (R3-5 was such a path).
+    A change while the watcher knows of a problem is refused at once, and
+    that refusal points the watch at the path afresh and reads the file
+    again, so a fix the watch missed is found and the next change goes
+    through. Saves are asynchronous since 0.3.0 (the read is a helper
+    process, rule 23): callers learn the result from `saveError` and
+    `settingsError`, not a return value, and `omarchy-shell transom set`
+    answers with the change as shown. Writes block (`blockWrites`), and the
+    writer is pointed at the path afresh before each one: Quickshell skips
+    a write of the text it last wrote, even after the file changed or that
+    write failed (R5-L1). Only a write that reads back as written counts as
+    saved: a full disk's atomic write reports success with the file
+    unchanged, so it's now said (`saveError`), not missed. One known limit:
+    a list setting's new value (tray pins, hidden and order, quick launch
+    apps) is worked out from what the bar shows, so an editor's change to
+    that same list is lost if the watcher missed it. Redesigned this way in
+    R4, after three rounds each found a path that left memory out of step
+    with the file. The watcher's reads and the save's own read set
     `settingsError`: the bar menu and the dropdown say so, and one
     notification is sent (once the problem has lasted half a second, so an
     editor's in-place save doesn't trigger it; again after one clears).
-    Keys Transom doesn't know are kept. A failed write puts the display back
-    to what's on disk and says so until a save works (`saveError`). Showing the taskbar works while saving is paused, in
-    memory, since it's the way back (R2-L3). A file broken at start-up runs
-    on the defaults minus anything that closes or launches
-    (`Settings.safeLayout`, R2-L4). Why: a typo made the next click replace
-    the whole file with the defaults (R1-H4).
+    Keys Transom doesn't know are kept (a `__proto__` key too). A change
+    that couldn't be saved puts the display back to what's on disk and
+    says so until a save works (`saveError`). Showing the taskbar works
+    while saving is paused, in memory, since it's the way back (R2-L3:
+    `wayBack`). A file broken at start-up runs on the defaults minus
+    anything that closes or launches (`Settings.safeLayout`, R2-L4), and
+    the bars wait for the first read (`settingsRead`), so neither the
+    defaults nor a taskbar saved as hidden flash up at start. Why: a typo
+    made the next click replace the whole file with the defaults (R1-H4).
 20. **Helpers have deadlines, and a late or failed answer does nothing.**
     Every `hyprctl` call has a deadline of its own (`timeout -k 1 1` or
     `-k 1 2`, in `minimize`, `Service.dispatch` and the thumbnail check), so
@@ -387,6 +398,21 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     asynchronous Image whose source isn't plainly a file or marked, and the
     widget test checks the real loads.
 
+23. **No file is read in the shell.** `transom.json`, `shell.json` and
+    Omarchy's default-agent file are read by `src/read-capped`, run under
+    `timeout -k 1 2` (`CappedRead.qml`): a regular file of at most a cap
+    (256 KB, 2 MB, 256 bytes), and what it prints is the snapshot the shell
+    parses, never reopened. A watch-only `FileView` (`preload: false`) says
+    when to read again; the only other `FileView` writes. A pipe, a device
+    or a huge file there is a problem the menus show, never a stall of the
+    whole desktop shell. `tests/scripts.test.sh` checks that every
+    `FileView` has `preload: false`, and tests the helper against a pipe,
+    a link to `/dev/zero`, over the cap, unreadable and a stalled read. Why:
+    the marketplace's reviewer blocks a file loaded whole in the shell
+    (#16930, December 2026) and asks for the read itself to be bounded, not
+    a check followed by a read (#16472, #16912). `defaults.json` became a
+    constant (`Defaults.js`) for the same reason.
+
 ## How it works, in one screen
 
 - **Service.qml** loads as an Omarchy `service` plugin. Omarchy's `bar` kind
@@ -404,9 +430,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
   reports anything it can't use; while it has a problem nothing is saved
   (rule 19). `Settings.parse` checks each entry against its widget's spec;
   bad values fall back to defaults and are logged. Menus save through
-  `updateWidget` (or `moveWidget`) → `saveChange`, which reads the file
-  afresh and writes it whole with the change; `layoutText` stops our own
-  write coming back through the file watcher as a second rebuild.
+  `updateWidget` (or `moveWidget`) → `saveChange`, which queues the
+  change, reads the file afresh (read-capped) and writes it whole with
+  every queued change, then reads it back; `layoutText` stops our own write
+  coming back through the file watcher as a second rebuild.
 - **Widgets** are loaded by `WidgetSlot` (BarWindow.qml) from the `widgets`
   map in Service.qml, or `widgets/OmarchyWidget.qml` for an Omarchy widget
   id. A widget can declare `bar`, `panel`, `settings`, `screenCenterX`, and
@@ -536,6 +563,13 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     returns (`loaded` or `loadFailed` has run).
   - `setText` writes on a background thread unless `blockWrites`, and a
     newer write cancels one still queued (`fileview.cpp`, `saveAsync`).
+  - With `preload: false` it never reads, and `watchChanges` still works
+    (a watch-only FileView): the watch covers the file and its folder, and
+    a file created later is reported (`onWatchedDirectoryChanged`). A
+    missing folder isn't watched: watch the folder's own path from its
+    parent to see it appear (the agent file's `defaults/`). A watched path
+    that was a symlink stays on its old target after the link is replaced,
+    and a deletion isn't reported: point it at the path afresh.
 - **Quickshell's icon provider runs on whichever thread the Image loads
   on:** the main thread for a synchronous Image, Qt's loader thread for an
   asynchronous one (Wayland has threaded pixmaps). It shares Qt's icon
@@ -604,14 +638,17 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
 
 - **Tests:** `tests/run` before every commit (about a minute, nothing on
   screen, nothing written outside temp folders):
-  - `node tests/run.js` (142 tests): every pure `.js` file but `CaptureCache.js`
+  - `node tests/run.js` (143 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (20 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (33 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
-    `lua` is installed), and `check-async-icons.py` over the QML (rule 22),
-    plus a fixture it must fail, so a check gone blind doesn't pass.
-  - `tests/widget.test.sh` (120 checks): the real `BarWidget.qml` and
+    `lua` is installed), `read-capped` against a pipe, a device, over the
+    cap, unreadable and a stalled read (rule 23), static checks over the
+    code (every `timeout` has `-k` and wraps its pipeline, every collected
+    output is capped, no `FileView` reads), and `check-async-icons.py` over
+    the QML (rule 22), plus a fixture it must fail.
+  - `tests/widget.test.sh` (131 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -637,7 +674,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about two hours) plants each of the 146 entries in
+    test, about two hours) plants each of the 153 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

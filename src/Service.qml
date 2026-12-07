@@ -6,6 +6,7 @@ import qs.Commons
 import qs.Commons as Commons
 import Quickshell.Services.SystemTray
 import "Settings.js" as Settings
+import "Defaults.js" as Defaults
 import "TasksModel.js" as TasksModel
 import "TrayModel.js" as TrayModel
 import "Reorder.js" as Reorder
@@ -135,7 +136,7 @@ Item {
   // Where a widget goes when it's switched on but isn't in the file at all.
   readonly property var homeSection: ({ "tasks": "center", "quicklaunch": "left", "tray": "right", "showdesktop": "right" })
 
-  property var defaultLayout: ({ left: [], center: [{ id: "tasks" }], right: [{ id: "tray" }] })
+  readonly property var defaultLayout: Defaults.layout()
   // Every entry, switched on or not. shownLayout is what the bar draws.
   property var layout: defaultLayout
   readonly property var shownLayout: {
@@ -301,20 +302,27 @@ Item {
   // can't be read, assume not (no warning).
   property var shellPlugins: null
   readonly property bool iconKeepsTransomOn: root.widgetOnBar && TopBarWidget.listedInPlugins(root.shellPlugins) === false
+  // Watched, never read in the shell (rule 23): CappedRead reads it.
+  readonly property string shellJsonPath: Quickshell.env("HOME") + "/.config/omarchy/shell.json"
   FileView {
-    path: Quickshell.env("HOME") + "/.config/omarchy/shell.json"
+    path: root.shellJsonPath
+    preload: false
     watchChanges: true
     printErrors: false
-    onFileChanged: reload()
-    onLoaded: {
-      try {
-        var config = JSON.parse(text())
-        root.shellPlugins = config && typeof config === "object" ? config.plugins : null
-      } catch (error) {
-        root.shellPlugins = null
+    onFileChanged: shellRead.read()
+  }
+  CappedRead {
+    id: shellRead
+    path: root.shellJsonPath
+    cap: 2097152
+    script: root.readScript
+    onDone: function(state, text) {
+      var config = null
+      if (state === "ok") {
+        try { config = JSON.parse(text) } catch (error) { config = null }
       }
+      root.shellPlugins = config && typeof config === "object" ? config.plugins : null
     }
-    onLoadFailed: root.shellPlugins = null
   }
 
   // Shows or hides the widget's icon and saves it. Hiding it shows the
@@ -345,7 +353,9 @@ Item {
     if (root.widgetOnBar) return "already on a bar"
     console.log("transom: putting the top-bar widget back (omarchy-shell shell putBarWidget)")
     Util.execDetached("omarchy-shell shell putBarWidget " + Util.shellQuote(TopBarWidget.PLUGIN_ID) + " '{}'")
-    return "put back"
+    // Omarchy does it; this only asks (a reply that claimed it was done
+    // would be success reported before it happened).
+    return "asked Omarchy to put it back"
   }
 
   // When the last copy has been gone for a second, the taskbar shows
@@ -366,7 +376,7 @@ Item {
   // bar; without it this says so and changes nothing.
   function showTaskbar() {
     if (root.settings.visible !== false) return "shown"
-    if (root.updateWidget("bar", { visible: undefined })) return "shown"
+    if (root.updateWidget("bar", { visible: undefined }, true)) return "shown"
     // Showing is the way back, so it works while the file can't be saved
     // over, in memory only.
     var next = JSON.parse(JSON.stringify(root.layout))
@@ -404,16 +414,37 @@ Item {
   property string omarchyPath: Quickshell.env("OMARCHY_PATH") || "/usr/share/omarchy"
   readonly property bool lightBar: 0.2126 * themeBackground.r + 0.7152 * themeBackground.g + 0.0722 * themeBackground.b > 0.5
 
+  // Watched, never read in the shell (rule 23): CappedRead reads it.
   // Omarchy creates its defaults folder only when an agent is first picked,
-  // and a watch on a missing folder never fires, so while no agent is known
-  // the file is read again on window events too.
+  // and a watch on a missing folder never fires, so the folder itself is
+  // watched too (from ~/.config/omarchy, which a watch on it includes):
+  // once it appears, the file's watch is set up again and the file read.
+  readonly property string agentFolder: Quickshell.env("HOME") + "/.config/omarchy/defaults"
   FileView {
-    id: agentFile
-    path: Quickshell.env("HOME") + "/.config/omarchy/defaults/agent"
+    id: agentWatch
+    path: root.agentFolder + "/agent"
+    preload: false
     watchChanges: true
     printErrors: false
-    onFileChanged: reload()
-    onLoaded: root.agentId = QuickLaunchModel.agentIdFrom(text())
+    onFileChanged: agentRead.read()
+  }
+  FileView {
+    path: root.agentFolder
+    preload: false
+    watchChanges: true
+    printErrors: false
+    onFileChanged: {
+      agentWatch.path = ""
+      agentWatch.path = root.agentFolder + "/agent"
+      agentRead.read()
+    }
+  }
+  CappedRead {
+    id: agentRead
+    path: root.agentFolder + "/agent"
+    cap: 256
+    script: root.readScript
+    onDone: function(state, text) { root.agentId = state === "ok" ? QuickLaunchModel.agentIdFrom(text) : "" }
   }
 
   // Agent ids whose logo file is named differently.
@@ -508,148 +539,248 @@ Item {
     }
     root.settingsError = ""
     root.readGood = true
+    root.lastGood = read.layout
     root.layout = read.layout
   }
 
-  // Every change to the settings file goes through saveChange: the file
-  // read afresh, right then, plus the one change. A file that isn't there
-  // starts from the defaults; one that's there but can't be read, or doesn't
-  // fully parse, is never written (rule 19). So the rule holds in one place,
-  // decided at the moment of saving, and memory (layout) only mirrors the
-  // file for the bar to draw: it's never what a save is built on. (When a
-  // save wrote memory out, every path that left memory out of step with
-  // the file could overwrite it.)
+  // ------------------------------------------- the settings file, on disk
   //
-  // edit(layout) gets a copy of the file's layout and returns the next one,
-  // or null to change nothing. Returns whether it was saved.
-  function saveChange(edit) {
-    var disk = root.readNow()
-    if (disk.problem !== "") {
-      root.settingsError = disk.problem
-      console.warn("transom: not saved: " + root.configPath + ": " + disk.problem)
-      return false
-    }
-    // The watcher missed a change (once a symlinked transom.json is replaced
-    // or re-pointed, it keeps reading the old target): point it at
-    // the path afresh, before writing, so the write and later edits land on
-    // the file that's there now.
-    if (disk.exists && disk.text !== root.layoutText) {
-      console.log("transom: " + root.configPath + " changed on disk unseen; the change goes on top of it")
-      root.reattachUserFile()
-    }
-    var next = edit(JSON.parse(JSON.stringify(disk.exists ? disk.layout : root.defaultLayout)))
-    if (!next) return false
-    var text = JSON.stringify(next, null, 2) + "\n"
-    root.settingsError = ""
-    root.readGood = true
-    root.layoutText = text
-    root.userConfigExists = true
-    root.layout = next
-    // The write blocks, so saved or saveFailed has run by now: say whether
-    // it landed (a caller like "Show the taskbar" acts on the answer).
-    userFile.setText(text)
-    return root.saveError === ""
-  }
+  // Never read in the shell (rule 23): a watch-only FileView says when it
+  // changed, and read-capped reads it (CappedRead), so a pipe or a huge
+  // file there can't stall the desktop. Every change goes through
+  // saveChange (rule 19): it shows at once and is queued; the file is read
+  // afresh; every queued change is applied to what was read (a missing
+  // file starts from the defaults; one with a problem is never written);
+  // the result is written once, then read back and compared, since a full
+  // disk otherwise reads as saved. Memory (layout) goes back to what's on
+  // disk when a change couldn't be saved, except the way back (showing the
+  // taskbar, R2-L3).
 
-  // The file as it is right now: { exists, text, layout, problem }. Read
-  // through a FileView of its own, pointed at the path afresh and read
-  // synchronously; it says at once whether the file was missing or
-  // couldn't be read.
-  function readNow() {
-    diskCheck.path = root.configPath
-    diskCheck.status = ""
-    diskCheck.reload()
-    var text = diskCheck.text()
-    if (diskCheck.status === "missing") return { exists: false, text: "", layout: null, problem: "" }
-    if (diskCheck.status !== "loaded") return { exists: true, text: "", layout: null, problem: "it couldn't be read (" + diskCheck.failure + ")" }
-    var read = Settings.readLayout(text, root.sections)
-    return { exists: true, text: text, layout: read.layout, problem: read.problems.join("; ") }
-  }
+  readonly property string readScript: root.pluginDir + "/src/read-capped"
+  readonly property int configCap: 262144
+  // The file has been read once: the bars wait for it, so a taskbar saved
+  // as hidden (or a layout of its own) doesn't flash up as the defaults.
+  property bool settingsRead: false
+  // The last layout read from or written to the file without a problem.
+  property var lastGood: null
 
-  // Points the watching FileView at the path afresh: after a change it
-  // missed (its watch stays on a replaced symlink's old target), so it sees
-  // later edits again, and after a failed write, so it forgets the text that
-  // failed. Its load comes a moment later and changes nothing when the text
-  // is what Transom already has.
-  function reattachUserFile() {
-    userFile.path = ""
-    userFile.path = Qt.binding(function() { return root.configPath })
-  }
-
-  // blockAllReads: text() waits for the read, and loaded or loadFailed has
-  // come by the time it returns (blockLoading alone doesn't make reload()
-  // wait).
-  FileView {
-    id: diskCheck
-    blockAllReads: true
-    printErrors: false
-    property string status: ""
-    property string failure: ""
-    onLoaded: status = "loaded"
-    onLoadFailed: function(error) {
-      status = error === FileViewError.FileNotFound ? "missing" : "failed"
-      failure = FileViewError.toString(error)
-    }
+  // A read that isn't "ok" or "missing", as a problem.
+  function readProblem(state) {
+    if (state === "notfile") return "it isn't a regular file (a pipe, a device or a folder?)"
+    if (state === "large") return "it's over " + (root.configCap / 1024) + " KB"
+    if (state === "slow") return "reading it took too long"
+    return "it couldn't be read"
   }
 
   FileView {
-    path: root.pluginDir + "/src/defaults.json"
-    blockLoading: true
-    printErrors: false
-    onLoaded: {
-      var read = Settings.readLayout(text(), root.sections)
-      if (read.problems.length > 0) console.warn("transom: defaults.json: " + read.problems.join("; "))
-      if (!read.layout) return
-      root.defaultLayout = read.layout
-      if (!root.userConfigExists) root.layout = read.layout
-    }
-  }
-
-  FileView {
-    id: userFile
+    id: userWatch
     path: root.configPath
-    blockLoading: true
-    // A save waits for its write, so the next save's fresh read finds it:
-    // Quickshell writes in the background otherwise, and a newer write
-    // cancels one still queued, so a second save straight after a first
-    // read the old text and dropped the first change.
-    blockWrites: true
+    preload: false
     watchChanges: true
     printErrors: false
-    onLoaded: {
+    onFileChanged: watchRead.read()
+  }
+  CappedRead {
+    id: watchRead
+    path: root.configPath
+    cap: root.configCap
+    script: root.readScript
+    onDone: function(state, text) { root.takeUserRead(state, text) }
+  }
+
+  // Points the watch at the path afresh: after a change it missed (its
+  // watch stays on a replaced symlink's old target), so it sees later edits.
+  function rewatch() {
+    userWatch.path = ""
+    userWatch.path = Qt.binding(function() { return root.configPath })
+  }
+
+  // The watcher's read, for the bar to draw. While a save runs it waits: the
+  // save reads the file itself, and reads it again for the watcher when
+  // it's done.
+  function takeUserRead(state, text) {
+    if (root.saveBusy) return
+    root.settingsRead = true
+    if (state === "ok") {
       root.userConfigExists = true
-      root.applyUserText(text())
+      root.applyUserText(text)
+      return
     }
-    onLoadFailed: function(error) {
-      root.layoutText = ""
-      // Only a file that isn't there means "no settings yet". One that is
-      // there but can't be read (permissions, not a file) is a problem like
-      // invalid JSON: shown, and until it's readable the bar runs on what it
-      // had, or the safe defaults (saveChange won't write over it).
-      if (error === FileViewError.FileNotFound) {
-        root.userConfigExists = false
-        root.settingsError = ""
-        root.layout = root.defaultLayout
-        return
+    root.layoutText = ""
+    if (state === "missing") {
+      root.userConfigExists = false
+      root.settingsError = ""
+      root.layout = root.defaultLayout
+      return
+    }
+    // There but unusable, like invalid JSON: said, and the bar runs on what
+    // it had, or the safe defaults.
+    root.userConfigExists = true
+    root.settingsError = root.readProblem(state)
+    if (!root.readGood) root.layout = Settings.safeLayout(root.defaultLayout, root.sections)
+  }
+
+  property var queuedEdits: []
+  property bool saveBusy: false
+  property string saveStep: ""
+  property var saveTaking: []
+  property string saveWritten: ""
+  property var saveNext: null
+  property var saveBase: null
+  property bool writeFailed: false
+
+  // edit(layout, exists) gets a copy of the layout (and whether the file
+  // is there) and returns the next one, or null to change nothing. The
+  // change shows at once and is written by the queue. Refused at once (false)
+  // while the file has a known problem; otherwise a fresh read decides. A
+  // refusal also points the watch at the path afresh and reads the file
+  // again, so a fix the watch missed (a replaced symlink) is found and the
+  // next change goes through: the problem flag is never what stops saving
+  // for good (rule 19).
+  // edit.wayBack: showing the taskbar, kept in memory even when it can't be
+  // saved (R2-L3). after(saved), if given, runs once the change was written
+  // or given up.
+  function saveChange(edit, after) {
+    if (root.settingsError !== "") {
+      console.warn("transom: not saved: " + root.configPath + ": " + root.settingsError)
+      root.rewatch()
+      watchRead.read()
+      return false
+    }
+    var shown = edit(JSON.parse(JSON.stringify(root.layout)), root.userConfigExists)
+    if (shown) root.layout = shown
+    root.queuedEdits = root.queuedEdits.concat([{ edit: edit, after: after || null }])
+    if (!root.saveBusy) root.startSave()
+    return true
+  }
+
+  function startSave() {
+    if (root.queuedEdits.length === 0) return
+    root.saveBusy = true
+    root.saveTaking = root.queuedEdits
+    root.queuedEdits = []
+    root.saveStep = "read"
+    saveRead.read()
+  }
+
+  CappedRead {
+    id: saveRead
+    path: root.configPath
+    cap: root.configCap
+    script: root.readScript
+    onDone: function(state, text) {
+      if (root.saveStep === "read") root.saveAfterRead(state, text)
+      else if (root.saveStep === "check") root.saveAfterCheck(state, text)
+    }
+  }
+
+  // Writes only; never reads (rule 23). Blocking: saved or saveFailed has
+  // run when setText returns, so a later save's read finds this write.
+  FileView {
+    id: writer
+    preload: false
+    blockWrites: true
+    printErrors: false
+    onSaveFailed: root.writeFailed = true
+  }
+
+  function saveAfterRead(state, text) {
+    var exists = state !== "missing"
+    var base = null
+    var problem = ""
+    if (state === "ok") {
+      var read = Settings.readLayout(text, root.sections)
+      problem = read.problems.join("; ")
+      base = read.layout
+      if (text !== root.layoutText) {
+        if (problem === "") console.log("transom: " + root.configPath + " changed on disk unseen; the change goes on top of it")
+        root.rewatch()
       }
-      root.userConfigExists = true
-      root.settingsError = "it couldn't be read (" + FileViewError.toString(error) + ")"
-      if (!root.readGood) root.layout = Settings.safeLayout(root.defaultLayout, root.sections)
+    } else if (state === "missing") {
+      base = root.defaultLayout
+    } else {
+      problem = root.readProblem(state)
     }
-    onFileChanged: reload()
-    onSaved: root.saveError = ""
-    onSaveFailed: function(error) {
-      // Back to what's on disk (memory had already moved on), then say so.
+    if (problem !== "") {
+      root.settingsError = problem
+      console.warn("transom: not saved: " + root.configPath + ": " + problem)
+      root.saveDone(false, base)
+      return
+    }
+    var next = JSON.parse(JSON.stringify(base))
+    var changed = false
+    for (var i = 0; i < root.saveTaking.length; i++) {
+      var out = root.saveTaking[i].edit(JSON.parse(JSON.stringify(next)), exists)
+      if (out) {
+        next = out
+        changed = true
+      }
+    }
+    if (!changed) {
+      root.saveDone(true, base)
+      return
+    }
+    root.saveWritten = JSON.stringify(next, null, 2) + "\n"
+    root.saveNext = next
+    root.saveBase = base
+    // Quickshell skips a write of the text it last wrote, even after the
+    // file changed or that write failed: point it at the path afresh.
+    writer.path = ""
+    writer.path = root.configPath
+    root.writeFailed = false
+    writer.setText(root.saveWritten)
+    if (root.writeFailed) {
       root.saveError = "it couldn't be saved (is it, or its folder, read-only?)"
-      var disk = root.readNow()
-      root.layoutText = ""
-      if (disk.exists && disk.text !== "") root.applyUserText(disk.text)
-      else if (!disk.exists) root.layout = root.defaultLayout
-      // Quickshell keeps the text that failed as the file's own, and skips
-      // a write of the same text without a word, so the same change tried
-      // again would never land: re-attaching makes it read the file again.
-      Qt.callLater(root.reattachUserFile)
+      root.saveDone(false, base)
+      return
     }
+    root.saveStep = "check"
+    saveRead.read()
+  }
+
+  // The write, read back: only text equal to what was written counts as
+  // saved (a full disk's atomic write reports success with the file
+  // unchanged).
+  function saveAfterCheck(state, text) {
+    if (state === "ok" && text === root.saveWritten) {
+      root.saveError = ""
+      root.settingsError = ""
+      root.readGood = true
+      root.userConfigExists = true
+      root.layoutText = root.saveWritten
+      root.saveDone(true, root.saveNext)
+      return
+    }
+    root.saveError = "it wasn't saved: the file isn't what was written (is the disk full?)"
+    var now = state === "ok" ? Settings.readLayout(text, root.sections).layout : state === "missing" ? root.defaultLayout : null
+    root.saveDone(false, now || root.saveBase)
+  }
+
+  // A save's end: memory shows what's on disk (or what it had, or the safe
+  // defaults, when the file can't be used), with the changes still queued
+  // on top; the way back stays shown. Then the next save, or a read for
+  // the watcher (anything that changed meanwhile).
+  function saveDone(saved, disk) {
+    var taken = root.saveTaking
+    root.saveTaking = []
+    root.saveStep = ""
+    var shown = disk ? JSON.parse(JSON.stringify(disk)) : root.lastGood ? JSON.parse(JSON.stringify(root.lastGood))
+      : Settings.safeLayout(root.defaultLayout, root.sections)
+    if (saved && disk) root.lastGood = disk
+    if (!saved) {
+      for (var i = 0; i < taken.length; i++) {
+        if (taken[i].edit.wayBack && shown.bar) delete shown.bar.visible
+      }
+    }
+    for (var q = 0; q < root.queuedEdits.length; q++) {
+      var out = root.queuedEdits[q].edit(JSON.parse(JSON.stringify(shown)), root.userConfigExists)
+      if (out) shown = out
+    }
+    root.layout = shown
+    root.saveBusy = false
+    for (var a = 0; a < taken.length; a++) if (taken[a].after) taken[a].after(saved)
+    if (root.queuedEdits.length > 0) root.startSave()
+    else watchRead.read()
   }
 
   // The first entry for a widget id, or null.
@@ -669,11 +800,11 @@ Item {
   // Merges changes into a widget's entry in the file and saves
   // (saveChange). A change to undefined removes that key. A widget missing
   // from the file is added to its home section.
-  function updateWidget(id, changes) {
+  function updateWidget(id, changes, wayBack) {
     if (typeof id !== "string" || id === "") return false
     // Keys only: values can be app lists and names (the log is no place for them).
     console.log("transom: setting " + id + " " + Object.keys(changes || {}).join(" "))
-    return root.saveChange(function(next) {
+    var edit = function(next) {
       var entry = null
       // "bar" is the bar-wide options object, not a widget.
       if (id === "bar") {
@@ -696,7 +827,9 @@ Item {
         else entry[key] = changes[key]
       }
       return next
-    })
+    }
+    edit.wayBack = !!wayBack
+    return root.saveChange(edit)
   }
 
   // Omarchy's own widgets (the start button, network, battery...) are
@@ -754,8 +887,14 @@ Item {
 
   // Opens the user's settings file in the editor, creating it first.
   function openSettingsFile() {
-    if (!root.readNow().exists) root.saveChange(function(layout) { return layout })
-    Util.execDetached("omarchy launch config editor " + Util.shellQuote(root.configPath))
+    var open = function() { Util.execDetached("omarchy launch config editor " + Util.shellQuote(root.configPath)) }
+    if (root.userConfigExists) {
+      open()
+      return
+    }
+    // Created first, from the defaults (unless the save's own read finds
+    // it there after all), then opened.
+    if (!root.saveChange(function(layout, exists) { return exists ? null : layout }, open)) open()
   }
 
   // Omarchy's "Activity" (Super+Shift+T), its task manager.
@@ -909,10 +1048,7 @@ Item {
   Timer {
     id: refreshTimer
     interval: 100
-    onTriggered: {
-      Hyprland.refreshToplevels()
-      if (root.agentId === "") agentFile.reload()
-    }
+    onTriggered: Hyprland.refreshToplevels()
   }
 
   // Which screen each workspace was last on, kept after Hyprland drops an
@@ -957,6 +1093,9 @@ Item {
   Component.onCompleted: {
     Registry.service = root
     Hyprland.refreshToplevels()
+    watchRead.read()
+    shellRead.read()
+    agentRead.read()
   }
   Component.onDestruction: if (Registry.service === root) Registry.service = null
 
@@ -1132,7 +1271,8 @@ Item {
   }
 
   Variants {
-    model: root.barScreens
+    // After the first read of the settings file (settingsRead).
+    model: root.settingsRead ? root.barScreens : []
 
     delegate: Component {
       BarWindow {

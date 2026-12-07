@@ -187,8 +187,8 @@ and notes for changing it.
 ## Settings: where they live, how to change them
 
 **`~/.config/omarchy/transom.json`** says which widgets sit in which
-section, and each widget's settings. Until it exists, the plugin's
-`defaults.json` is used. Three ways to change it, all applied live:
+section, and each widget's settings. Until it exists, the release layout
+(`src/Defaults.js`) is used. Three ways to change it, all applied live:
 
 - **Right-click empty bar space** for the bar menu (below).
 - **Right-click a tray icon** for Pin/Unpin and Hide.
@@ -724,7 +724,8 @@ which sit at the top of the repo.
 | `BarWidget.qml`, `TopBarWidget.js`, `Registry.js` | The optional top-bar widget: its icon and dropdown; when the taskbar may be hidden and the dropdown's choices; how the widget finds the service on a bar that isn't Omarchy's. |
 | `IconStyle.js` | Which style each app icon gets (`iconStyle`, `windowIconStyle`, `iconStyleOn`, exceptions). |
 | `ui/CrossbarIcon.qml` | The Transom mark, drawn for the top-bar widget. |
-| `defaults.json` | The layout used until `~/.config/omarchy/transom.json` exists: which widgets, in which section. Settings left out of a file take each widget's own defaults. |
+| `Defaults.js` | The layout used until `~/.config/omarchy/transom.json` exists: which widgets, in which section. Settings left out of a file take each widget's own defaults. |
+| `CappedRead.qml`, `read-capped` | How Transom reads its files (`transom.json`, `shell.json`, Omarchy's default agent): a small helper prints a regular file under a size cap, under a deadline, so a pipe or a huge file there can't stall the desktop shell. |
 | `widgets/Tasks.qml` | The taskbar buttons (`tasks`) and their right-click menu. |
 | `widgets/QuickLaunch.qml`, `QuickLaunchModel.js` | Quick launch: buttons, launching, its menu; the model parses `apps` and does pinning. |
 | `ui/AppIcon.qml` | An app icon that falls back through candidate images, in the bar's icon style. |
@@ -761,7 +762,7 @@ which sit at the top of the repo.
    function. That keeps one popup open at a time across the bar, and a click
    on empty bar space closes it.
 3. Add its id to `widgets` in `src/Service.qml`.
-4. Put `{ "id": "<id>" }` in a section of `src/defaults.json` (and your own `transom.json`). To save settings from the widget, call `bar.updateWidget("<id>", { … })`.
+4. Put `{ "id": "<id>" }` in a section of `src/Defaults.js` (and your own `transom.json`). To save settings from the widget, call `bar.updateWidget("<id>", { … })`.
 
 Omarchy's own bar widgets (like `omarchy.network`) need none of this: put
 their id in a section (see "Omarchy's own widgets").

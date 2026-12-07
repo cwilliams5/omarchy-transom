@@ -1,0 +1,25 @@
+#!/bin/bash
+# read-capped <file> <cap>: prints <file> if it's a regular file of at most
+# <cap> bytes. The shell never opens Transom's files itself: a pipe or a
+# huge file read there would stall the whole desktop shell (CLAUDE.md,
+# rule 23). What this prints is the snapshot the shell parses; nothing
+# reopens the file afterwards.
+#
+# The caller runs it under `timeout -k`: a pipe swapped in after the check
+# below only makes head wait, and the deadline ends that, never the shell.
+#
+# Exit: 0 printed; 3 missing; 4 not a regular file (a pipe, socket, device,
+# folder, or a link to one); 5 over the cap; 6 couldn't be read; 2 bad
+# arguments. Anything printed with another exit is not the file.
+export LC_ALL=C
+file=${1-}
+cap=${2-}
+[[ -n $file && $cap =~ ^[0-9]+$ ]] || exit 2
+[ -e "$file" ] || exit 3
+[ -f "$file" ] || exit 4
+# The trailing x keeps trailing newlines through the substitution;
+# LC_ALL=C makes ${#text} count bytes.
+text=$(head -c $((cap + 1)) -- "$file" && printf x) || exit 6
+text=${text%x}
+[ ${#text} -le "$cap" ] || exit 5
+printf %s "$text"

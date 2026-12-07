@@ -112,6 +112,59 @@ else
   echo "skipped - the pointer chunks in Lua (no lua installed)"
 fi
 
+# ------------------------------------------------------------ read-capped
+
+# Transom's files are read by src/read-capped, never by the shell: it prints
+# a regular file of at most <cap> bytes, and says why not by exit code.
+rc() { timeout -k 1 2 "$repo/src/read-capped" "$@" 2>/dev/null; echo "|$?"; }
+mkdir -p "$dir/rc"
+printf '{"a": 1}\n\n' > "$dir/rc/ok.json"
+check "read-capped: a small regular file, as it is (trailing newlines kept)" "$(rc "$dir/rc/ok.json" 100 | od -c | head -2 | tail -1 | tr -s ' ')" "$(printf '{"a": 1}\n\n|0\n' | od -c | head -2 | tail -1 | tr -s ' ')"
+check "...missing" "$(rc "$dir/rc/none.json" 100)" "|3"
+mkfifo "$dir/rc/pipe.json"
+check "...a pipe is never opened (and the read doesn't wait on it)" "$(rc "$dir/rc/pipe.json" 100)" "|4"
+ln -s /dev/zero "$dir/rc/zero.json"
+check "...a link to a device is not a regular file" "$(rc "$dir/rc/zero.json" 100)" "|4"
+check "...a folder neither" "$(rc "$dir/rc" 100)" "|4"
+ln -s "$dir/rc/ok.json" "$dir/rc/link.json"
+check "...a link to a regular file is read (a dotfile manager's)" "$(rc "$dir/rc/link.json" 100 | tail -c 3)" "|0"
+printf '%s' "$(head -c 101 /dev/zero | tr '\0' 'x')" > "$dir/rc/big.json"
+check "...over the cap: nothing printed" "$(rc "$dir/rc/big.json" 100)" "|5"
+check "...exactly the cap is fine" "$(rc "$dir/rc/big.json" 101 | tail -c 3)" "|0"
+printf 'é' > "$dir/rc/utf8.json"
+check "...the cap counts bytes, not characters" "$(rc "$dir/rc/utf8.json" 1)" "|5"
+printf 'x' > "$dir/rc/locked.json"; chmod 000 "$dir/rc/locked.json"
+[ -r "$dir/rc/locked.json" ] || check "...unreadable" "$(rc "$dir/rc/locked.json" 100)" "|6"
+chmod 644 "$dir/rc/locked.json"
+check "...bad arguments" "$(rc "$dir/rc/ok.json" lots)" "|2"
+# A read that stalls (a pipe swapped in after the check) ends at the deadline.
+printf '#!/bin/sh\nsleep 5\n' > "$dir/bin/head"; chmod +x "$dir/bin/head"
+start=$(date +%s%N); got=$(rc "$dir/rc/ok.json" 100); took=$(( ($(date +%s%N) - start) / 1000000 ))
+rm "$dir/bin/head"
+check "...a stalled read ends at its deadline, printing nothing" "$got,$((took < 4000))" "|124,1"
+
+# No FileView in the code reads a file (rule 23): each is watch-only or a
+# writer (preload: false), and the reads go through read-capped.
+readers=$(python3 - "$repo/src" <<'PYEOF'
+import os, re, sys
+out = []
+for dp, dns, fns in os.walk(sys.argv[1]):
+    for fn in sorted(fns):
+        if not fn.endswith(".qml"): continue
+        text = open(os.path.join(dp, fn)).read()
+        for m in re.finditer(r"(?<![\w.])FileView\s*\{", text):
+            i, depth = m.end() - 1, 0
+            while i < len(text):
+                depth += {"{": 1, "}": -1}.get(text[i], 0)
+                if depth == 0: break
+                i += 1
+            if not re.search(r"^\s*preload\s*:\s*false\b", text[m.end():i], re.M):
+                out.append(f"{fn}:{text.count(chr(10), 0, m.start()) + 1}")
+print(" ".join(out))
+PYEOF
+)
+check "no FileView reads a file in the shell (preload: false; reads go through read-capped)" "$readers" ""
+
 # ------------------------------------------------- theme icons, main thread
 
 # An asynchronous Image with an image://icon source runs Quickshell's icon
@@ -128,7 +181,8 @@ nok=$(grep -n -E '"timeout", "[0-9]|timeout [0-9]' "$repo/minimize" "$repo"/src/
 check "every timeout kills a helper that ignores its stop (-k)" "$nok" ""
 uncapped=""
 for f in "$repo"/src/*.qml "$repo"/src/*/*.qml; do
-  n=$(grep -c 'StdioCollector' "$f"); c=$(grep -c 'head -c' "$f")
+  # A collector of read-capped's output (CappedRead) is capped by that script.
+  n=$(grep -c 'StdioCollector' "$f"); c=$(grep -c -e 'head -c' -e 'read-capped' "$f")
   [ "$n" -gt "$c" ] && uncapped+="$(basename "$f") "
 done
 check "every collected helper output is cut at the source (head -c)" "$uncapped" ""

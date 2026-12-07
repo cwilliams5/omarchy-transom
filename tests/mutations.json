@@ -156,8 +156,8 @@
   {
     "name": "save-over-broken-file",
     "file": "src/Service.qml",
-    "find": "    if (disk.problem !== \"\") {\n      root.settingsError = disk.problem",
-    "replace": "    if (false) {\n      root.settingsError = disk.problem",
+    "find": "    if (problem !== \"\") {\n      root.settingsError = problem\n      console.warn(\"transom: not saved: \"",
+    "replace": "    if (false) {\n      root.settingsError = problem\n      console.warn(\"transom: not saved: \"",
     "why": "R1-H4: a click overwrites a broken file (the save's own read no longer refuses)"
   },
   {
@@ -170,7 +170,7 @@
   {
     "name": "unknown-keys-dropped",
     "file": "src/Settings.js",
-    "find": "    layout[key] = parsed[key]\n",
+    "find": "    Object.defineProperty(layout, key, { value: parsed[key], enumerable: true, writable: true, configurable: true })\n",
     "replace": "",
     "why": "R1-H4: saves drop keys Transom doesn't know"
   },
@@ -268,16 +268,9 @@
   {
     "name": "command-counts-as-pinned",
     "file": "src/QuickLaunchModel.js",
-    "find": "  return !!value && typeof value === \"object\" && !trimmed(value.command) && appKey(value.app) === key",
+    "find": "  return !!value && typeof value === \"object\" && !runsCommand(value) && appKey(value.app) === key",
     "replace": "  return !!value && typeof value === \"object\" && appKey(value.app) === key",
     "why": "F M19: unpin removes a custom command"
-  },
-  {
-    "name": "args-unchecked",
-    "file": "src/QuickLaunchModel.js",
-    "find": "    item.args = args.filter(function(arg) { return typeof arg === \"string\" })",
-    "replace": "    item.args = args",
-    "why": "F M20: non-string args reach a command line"
   },
   {
     "name": "dropdown-hidden-rows",
@@ -296,8 +289,8 @@
   {
     "name": "r2-no-reread-before-save",
     "file": "src/Service.qml",
-    "find": "    var next = edit(JSON.parse(JSON.stringify(disk.exists ? disk.layout : root.defaultLayout)))",
-    "replace": "    var next = edit(JSON.parse(JSON.stringify(root.layout)))",
+    "find": "    var next = JSON.parse(JSON.stringify(base))\n",
+    "replace": "    var next = JSON.parse(JSON.stringify(root.layout))\n",
     "why": "R2-M1: a save built on memory, not the file, overwrites a change the watcher missed"
   },
   {
@@ -540,9 +533,9 @@
   },
   {
     "name": "r3-unreadable-is-no-file",
-    "file": "src/Service.qml",
-    "find": "      if (error === FileViewError.FileNotFound) {\n        root.userConfigExists = false",
-    "replace": "      if (true) {\n        root.userConfigExists = false",
+    "file": "src/CappedRead.qml",
+    "find": "    return \"unreadable\"\n  }",
+    "replace": "    return \"missing\"\n  }",
     "why": "R3-5: an unreadable settings file shows no problem"
   },
   {
@@ -555,22 +548,22 @@
   {
     "name": "r3-minimize-no-deadline",
     "file": "minimize",
-    "find": "hc() { timeout 2 hyprctl \"$@\"; }",
+    "find": "hc() { timeout -k 1 2 hyprctl \"$@\"; }",
     "replace": "hc() { hyprctl \"$@\"; }",
     "why": "R3-7: a Hyprland that doesn't answer leaves minimize running"
   },
   {
     "name": "r4-unreadable-read-as-missing",
     "file": "src/Service.qml",
-    "find": "      status = error === FileViewError.FileNotFound ? \"missing\" : \"failed\"",
-    "replace": "      status = \"missing\"",
+    "find": "    } else if (state === \"missing\") {\n      base = root.defaultLayout\n    } else {\n      problem = root.readProblem(state)\n    }",
+    "replace": "    } else {\n      base = root.defaultLayout\n    }",
     "why": "R4: the save takes an unreadable (write-only) file for a missing one and writes the defaults over it"
   },
   {
     "name": "r4-missing-file-refused",
     "file": "src/Service.qml",
-    "find": "    if (diskCheck.status === \"missing\") return { exists: false, text: \"\", layout: null, problem: \"\" }",
-    "replace": "    if (diskCheck.status === \"missing\") return { exists: false, text: \"\", layout: null, problem: \"missing\" }",
+    "find": "    } else if (state === \"missing\") {\n      base = root.defaultLayout\n    } else {",
+    "replace": "    } else if (state === \"missing\") {\n      problem = \"it isn't there\"\n    } else {",
     "why": "R4: with no settings file yet, no change can ever be saved"
   },
   {
@@ -638,9 +631,9 @@
   },
   {
     "name": "r4-defaults-frozen",
-    "file": "src/defaults.json",
-    "find": "\"center\": [{ \"id\": \"tasks\" }]",
-    "replace": "\"center\": [{ \"id\": \"tasks\", \"activeClick\": \"nothing\" }]",
+    "file": "src/Defaults.js",
+    "find": "    center: [{ id: \"tasks\" }],",
+    "replace": "    center: [{ id: \"tasks\", activeClick: \"nothing\" }],",
     "why": "R4-L3: the first save freezes a default into the user's file"
   },
   {
@@ -660,14 +653,14 @@
   {
     "name": "r4-actions-no-deadline",
     "file": "src/Service.qml",
-    "find": "    var command = \"timeout 2 hyprctl repl \" + Util.shellQuote(TasksModel.dispatchChunk(steps, root.keepPointer))",
-    "replace": "    var command = \"hyprctl repl \" + Util.shellQuote(TasksModel.dispatchChunk(steps, root.keepPointer))",
+    "find": "var command = \"timeout -k 1 2 hyprctl repl \"",
+    "replace": "var command = \"hyprctl repl \"",
     "why": "R4-T: an action waits on a Hyprland that doesn't answer for ever"
   },
   {
     "name": "r4-animation-left-off",
     "file": "src/Service.qml",
-    "find": "    if (after && after.length > 0) command += \"; sleep 0.4; timeout 2 hyprctl repl \" + Util.shellQuote(TasksModel.dispatchChunk(after, false))\n",
+    "find": "    if (after && after.length > 0) command += \"; sleep 0.4; timeout -k 1 2 hyprctl repl \" + Util.shellQuote(TasksModel.dispatchChunk(after, false))\n",
     "replace": "",
     "why": "R4-T: a raised or restored window keeps its animations off"
   },
@@ -681,8 +674,8 @@
   {
     "name": "r4-failed-save-not-rolled-back",
     "file": "src/Service.qml",
-    "find": "      if (disk.exists && disk.text !== \"\") root.applyUserText(disk.text)",
-    "replace": "      if (false) root.applyUserText(disk.text)",
+    "find": "    root.layout = shown\n    root.saveBusy = false",
+    "replace": "    if (saved) root.layout = shown\n    root.saveBusy = false",
     "why": "R4-T: after a failed save the bar shows a change that isn't on disk"
   },
   {
@@ -723,15 +716,15 @@
   {
     "name": "r5-retry-skipped",
     "file": "src/Service.qml",
-    "find": "      Qt.callLater(root.reattachUserFile)\n",
-    "replace": "",
+    "find": "    writer.path = \"\"\n    writer.path = root.configPath\n",
+    "replace": "    writer.path = root.configPath\n",
     "why": "R5-L1: the same change tried again after a failed save is never written"
   },
   {
     "name": "r5-failed-save-says-saved",
     "file": "src/Service.qml",
-    "find": "    return root.saveError === \"\"",
-    "replace": "    return true",
+    "find": "    if (root.writeFailed) {\n      root.saveError = \"it couldn't be saved",
+    "replace": "    if (false) {\n      root.saveError = \"it couldn't be saved",
     "why": "R5-L1: Show the taskbar says shown while it stays hidden"
   },
   {
@@ -1020,5 +1013,61 @@
     "find": "  return index >= 0 && index < LIVE_PREVIEWS\n",
     "replace": "  return index >= 0\n",
     "why": "every card in a group's strip captures its window live, however many"
+  },
+  {
+    "name": "read-any-file-type",
+    "file": "src/read-capped",
+    "find": "[ -f \"$file\" ] || exit 4\n",
+    "replace": "",
+    "why": "read-capped opens a pipe or a device (the read waits until its deadline instead of refusing)"
+  },
+  {
+    "name": "read-uncapped",
+    "file": "src/read-capped",
+    "find": "[ ${#text} -le \"$cap\" ] || exit 5\n",
+    "replace": "",
+    "why": "a file over the cap is read whole into the shell"
+  },
+  {
+    "name": "notfile-said-unreadable",
+    "file": "src/CappedRead.qml",
+    "find": "    if (code === 4) return \"notfile\"\n",
+    "replace": "",
+    "why": "a pipe in place of the settings file is reported as merely unreadable"
+  },
+  {
+    "name": "write-not-read-back",
+    "file": "src/Service.qml",
+    "find": "    if (state === \"ok\" && text === root.saveWritten) {",
+    "replace": "    if (state === \"ok\") {",
+    "why": "a write that didn't land as written (a full disk) counts as saved"
+  },
+  {
+    "name": "way-back-rolled-back",
+    "file": "src/Service.qml",
+    "find": "        if (taken[i].edit.wayBack && shown.bar) delete shown.bar.visible\n",
+    "replace": "",
+    "why": "Show the taskbar, unsaved, hides it again (R2-L3)"
+  },
+  {
+    "name": "refusal-never-rereads",
+    "file": "src/Service.qml",
+    "find": "      root.rewatch()\n      watchRead.read()\n      return false\n",
+    "replace": "      return false\n",
+    "why": "a problem the watcher saw stops saving for good, even once fixed unseen (rule 19)"
+  },
+  {
+    "name": "agent-folder-unwatched",
+    "file": "src/Service.qml",
+    "find": "      agentWatch.path = root.agentFolder + \"/agent\"\n      agentRead.read()\n",
+    "replace": "      agentWatch.path = root.agentFolder + \"/agent\"\n",
+    "why": "an agent picked after start-up is never seen (its folder didn't exist)"
+  },
+  {
+    "name": "writer-reads-file",
+    "file": "src/Service.qml",
+    "find": "    id: writer\n    preload: false\n",
+    "replace": "    id: writer\n",
+    "why": "a FileView loads the settings file whole in the shell again"
   }
 ]

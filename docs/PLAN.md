@@ -24,7 +24,7 @@ check; release; the `[Verify]`.
   item 4's gated file at risk (check-then-reopen, #16472; folder
   enumeration, #16930), and items 6-9. Cody chose (2026-12-06): a bounded
   helper read for item 1, theme names only for item 4, and all of 6-9.
-- [ ] **1. Files read only by a bounded helper.** `transom.json`,
+- [x] **1. Files read only by a bounded helper.** `transom.json`,
   `shell.json` (the plugins list) and `~/.config/omarchy/defaults/agent`
   are read whole in the shell today, so a pipe or a huge file there stalls
   it (#16930, #16929). The reviewer's wording: "bound the file read
@@ -43,8 +43,24 @@ check; release; the `[Verify]`.
   transom set` says "saving". Tests: a pipe and a link to `/dev/zero`
   named like the file (the shell still answers), over the cap, a link to a
   regular file, a replaced symlink, the queue (five changes in one tick),
-  all the save checks adapted.
-- [ ] **1b. `defaults.json` becomes a constant** (`src/Defaults.js`): no
+  all the save checks adapted. Done 2026-12-06: `src/read-capped` (exit
+  codes 3 missing, 4 not a regular file, 5 over the cap, 6 unreadable;
+  twelve checks in `scripts.test.sh` incl. a stalled read),
+  `CappedRead.qml`, rule 23; the save queue (`saveChange`, `saveAfterRead`,
+  `saveAfterCheck`, `saveDone`); the bars wait for the first read
+  (`settingsRead`, by reading: the bars are stubbed in the tests); the
+  agent file's folder watched from its parent (no reads on window events
+  any more); a static check that every `FileView` has `preload: false`.
+  Found while building it: a refusal on a known problem must also point
+  the watch at the path afresh and read again, or a problem fixed behind a
+  replaced symlink stopped saving for good (the R2-M1 class); fixed, with
+  a mutation. Fifteen old mutation entries re-pointed at the new code, one
+  dropped (`args-unchecked`), eight new. The re-pointed
+  `r4-unreadable-read-as-missing` survived at first: every test let the
+  watcher see the problem first, so the save's own read of an unusable
+  file was never tested; a check for one behind a replaced symlink now
+  kills it.
+- [x] **1b. `defaults.json` becomes a constant** (`src/Defaults.js`): no
   file read at all; README's "defaults.json is used" follows.
 - [x] **2. Quick launch runs nothing from the settings file.** `{ "command": ... }`
   items (`bash -lc`) and `args` (a terminal app with `["-e", "sh", "-c",
@@ -101,13 +117,15 @@ check; release; the `[Verify]`.
   windows" as one Hyprland chunk (by reading: Tasks.qml's actions have no
   test); a `__proto__` key in the file kept on save (node and the widget
   test, in Quickshell's engine). Five mutations, killed.
-- [ ] **9. Every save read back.** After a write, the file is read back
+- [x] **9. Every save read back.** After a write, the file is read back
   (the bounded helper) and compared, so a full disk is no longer reported
   as saved (today a documented limit; #17096, #17077); "put back" says it
-  asked Omarchy.
-- [ ] **5. Shared check.** `check-async-icons.py`'s blind spots (namespaced
-  types, `file://` anywhere in a source, no fixture) fixed in go-public's
-  `omarchy-qt-pitfalls.sh`, then copied here again.
+  asked Omarchy. Done with item 1 (`saveAfterCheck`; tested with a read
+  that prints a byte more, as a full disk's would read back).
+- [x] **5. Shared check.** `check-async-icons.py`'s blind spots (namespaced
+  types, `file://` anywhere in a source, assignments, no fixture) fixed in
+  go-public's `omarchy-qt-pitfalls.sh` (dotfiles `249bc15`: same results
+  as before on six plugins), then copied here again.
 - [ ] Not changing: the settings-problem notification stays on
   `notify-send` (a fixed message, the file's path and the JSON error).
 - [ ] Release 0.3.0, then the `[Verify]`.
