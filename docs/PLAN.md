@@ -222,9 +222,49 @@ Weight of the round (code lines, comments and blanks left out): 117 added,
 `saveWritten`, `saveNext`, `saveBase`, `skippedNotified`, and the
 `edit.wayBack` flag: no net new state.
 
-- Accepted (not fixing): `transom.json` is created with default
-  permissions, as by any `FileView` write (tightening it needs a helper
-  after every write; it holds widget layouts and app ids, nothing secret).
+- Reconsidered in R7: `transom.json`'s permissions (below).
+
+### R7. Strict review after the R6 fixes (2026-12-07, at `12a5a0a`)
+
+Two fresh reviewers (`transom-review7-{safety,fit}.md`). No critical or
+high from either; one medium each. Checked by the author first.
+
+- [ ] **R7-M1 A save whose own read fails once drops the change silently**
+  (S M1, F F2; the safety reviewer reproduced it): a read past its deadline
+  (or a one-off "unreadable") during a save is filed as a file problem, the
+  next good read clears it, and nothing says the change was lost (`set`
+  had answered "saving"); "Show the taskbar" can be undone the same way
+  (a good re-read of the same text ended the way back). Fix: the save's
+  read gets the watcher's one retry; a second failure is a `saveError`
+  (says so until a save works); only a changed file ends the way back.
+- [ ] **R7-M2 A flaky check** (F F1): "an id that isn't one is none" failed
+  3 of 6 runs from the reviewer's clone (a fixed 0.6 s sleep), and a red
+  baseline stops the mutation runner. Fix: wait on the condition.
+- [ ] **R7-L1 `transom.json` created 0644** (S L3: the reviewer flagged
+  "app lists" files left readable by other accounts on #17089, #17073;
+  Omarchy's own `shell.json` is 0600): `chmod 600` after each write that
+  lands, which also tightens files 0.2 created.
+- [ ] **R7-L2 Claims** (S L2, F F3, F F10): a slow read-back counts as
+  saved (CLAUDE.md said "neither"); stale `defaults.json` and
+  `reattachUserFile` mentions; the README's run time.
+- [ ] **R7-L3 Quick launch logs names and values** (F F6): ids only.
+- [ ] **R7-L4 A dangling or looping symlink read as "missing"** (S nit):
+  then a save writes the defaults over the link. Fix: refused, as not a
+  regular file.
+- [ ] **R7-L5 Tests** (both): "nothing else ran" exempted every command
+  under `timeout` (F F9); the asynchronous save's promises (a change shown
+  at once, a click queued during a save kept on screen, both written) had
+  no test; the save's own slow read only checked the problem, not the
+  change (S); `CappedRead`'s backstop untested (a helper that hangs).
+- [ ] **R7-L6 Cost** (F F11): the tray works out its launcher icon even
+  when its own is there.
+- Accepted (Cody to overrule): an outside edit landing in the few
+  milliseconds between a save's read and its write is written over (S L1,
+  F F5; the window is the helper's run, 2-4 ms idle); the skipped-buttons
+  notice comes once per login (F F7, as decided); a quick launch `icon`
+  that isn't a theme name is dropped without a word (F F8; the README
+  says it's a theme name); invalid UTF-8 in the file becomes U+FFFD on the
+  next save (S nit).
 
 - [ ] Release 0.3.0, then the `[Verify]`.
 
