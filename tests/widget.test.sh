@@ -50,11 +50,13 @@ printf 'import QtQuick\n// Test stand-in for the bars.\nQtObject { property var 
 # disk) would read back.
 mv "$dir/repo/src/read-capped" "$dir/repo/src/read-capped.real"
 # While $dir/slow exists, a read stalls past its deadline (under load);
-# with $dir/slow2 (a count, from 0), only the second read from then does.
+# with $dir/slowat (a number), only that read from then does
+# ($dir/slowcount counts them); while $dir/delay exists, each read takes 1 s.
 cat > "$dir/repo/src/read-capped" <<WRAP
 #!/bin/bash
 [ -e "$dir/slow" ] && sleep 4
-if [ -e "$dir/slow2" ]; then n=\$(( \$(cat "$dir/slow2") + 1 )); echo \$n > "$dir/slow2"; [ \$n = 2 ] && sleep 4; fi
+if [ -e "$dir/slowat" ]; then n=\$(( \$(cat "$dir/slowcount" 2>/dev/null || echo 0) + 1 )); echo \$n > "$dir/slowcount"; [ "\$n" = "\$(cat "$dir/slowat")" ] && sleep 4; fi
+[ -e "$dir/delay" ] && sleep 1
 "$dir/repo/src/read-capped.real" "\$@"; code=\$?
 [ -e "$dir/tamper" ] && [ \$code = 0 ] && printf " "
 exit \$code
@@ -102,7 +104,9 @@ done
 # command's arguments, which that command's own stand-in logs), then the
 # real timeout runs it, so deadlines still apply.
 # A read-capped run is logged whole (its file), anything else to the command.
-printf '#!/bin/sh\ncase "$4" in *read-capped) echo "timeout $*" ;; *) echo "timeout $1 $2 $3 $4" ;; esac >> "%s/calls.txt"\nexec /usr/bin/timeout "$@"\n' "$dir" > "$dir/bin/timeout"
+# While $dir/hang exists, a read-capped run hangs without even its deadline
+# (as if the helper never got going): only CappedRead's backstop ends it.
+printf '#!/bin/sh\ncase "$4" in *read-capped) echo "timeout $*" ;; *) echo "timeout $1 $2 $3 $4" ;; esac >> "%s/calls.txt"\ncase "$4" in *read-capped) [ -e "%s/hang" ] && exec sleep 12 ;; esac\nexec /usr/bin/timeout "$@"\n' "$dir" "$dir" > "$dir/bin/timeout"
 chmod +x "$dir/bin/timeout"
 
 # Omarchy's bar layout with the widget on it, and Transom not in plugins
@@ -212,7 +216,7 @@ ShellRoot {
         onBar: svc.widgetOnBar, shown: svc.taskbarShown, iconShown: svc.topBarIconShown,
         warn: svc.iconKeepsTransomOn, width: w ? w.implicitWidth : -1,
         keys: w ? w.navKeys : [], cursor: w ? w.cursorKey : "", hidden: svc.hidden,
-        autohide: svc.settings.autohide === true, agent: svc.agentId, bars: svc.barCount
+        autohide: svc.settings.autohide === true, locked: svc.locked, agent: svc.agentId, bars: svc.barCount
       })
     }
     function move(dx: int, dy: int): string { w.moveCursor(dx, dy); return w.cursorKey }
@@ -622,7 +626,7 @@ errors=$(grep -aE 'ReferenceError|TypeError|is not defined|Cannot assign|unavail
 check "no QML errors" "$errors" ""
 # Omarchy's own Style reads a few Hyprland options (hyprctl -j getoption):
 # read-only, and not Transom's. Anything else is a failure.
-check "nothing else ran on the desktop" "$(grep -v -e '^hyprctl -j getoption ' -e '^notify-send ' -e '^timeout ' "$dir/calls.txt" 2>/dev/null)" ""
+check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j getoption ' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (hyprctl|bash|chmod|[^ ]*/read-capped)( |$)' "$dir/calls.txt" 2>/dev/null)" ""
 # The real dispatch path (Service.qml), through the stand-in hyprctl, with
 # a good settings file again (the checks above leave it broken).
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$home/.config/omarchy/transom.json"; sleep 0.6
@@ -736,26 +740,55 @@ check "...and the next write that lands clears it" "$(st .problem),$(file .bar.a
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/target3.json"
 rm -f "$cfgfile"; ln -s "$dir/target3.json" "$cfgfile"; sleep 0.6
 rm "$cfgfile"; printf '{ "bar": { "locked": true } }\n' > "$cfgfile"; chmod 200 "$cfgfile"; sleep 0.6
-ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.6
+ipc transom set bar '{"autohide": true}' >/dev/null; sleep 4.5
 chmod 644 "$cfgfile"
-check "an unreadable file the watcher never saw: the save's own read refuses it" "$(file .bar),$(st '.problem | test("couldn.t be read")')" '{"locked":true},true'
+check "an unreadable file the watcher never saw: the save's own read refuses it (twice)" "$(file .bar),$(st '.problem | test("couldn.t be read")')" '{"locked":true},true'
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$cfgfile"; sleep 0.6
 ipc transom set bar '{"locked": false}' >/dev/null; sleep 0.6
 
-# A read past its deadline during a save (under load): nothing is written
-# (taken for "no file", the defaults would be written over the file), it's
-# said, and the file is read again on its own a moment later.
+# A save's read past its deadline (under load), once: tried again a moment
+# later, and the change is written.
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$cfgfile"; sleep 0.6
+rm -f "$dir/slowcount"; echo 1 > "$dir/slowat"
+ipc transom set bar '{"autohide": true}' >/dev/null; sleep 6.5; rm -f "$dir/slowat"
+check "a save whose read was too slow once: tried again, and written" "$(file .bar.autohide),$(st .problem)" "true,"
+# Every read past its deadline: nothing is written (taken for "no file", the
+# defaults would be written over the file), and the lost change is said
+# until a save works, even once the file reads fine again.
 cp "$cfgfile" "$dir/before-slow.json"; touch "$dir/slow"
-ipc transom set bar '{"autohide": true}' >/dev/null; sleep 3.5
-check "a read past its deadline during a save: nothing written, and said" "$(cmp -s "$dir/before-slow.json" "$cfgfile" && echo same),$(st '.problem | test("took too long")')" "same,true"
-rm "$dir/slow"; waitst .problem ""
-check "...and read again on its own a moment later: the problem clears with no click" "$(st .problem)" ""
+ipc transom set bar '{"autohide": false}' >/dev/null; sleep 7.5
+check "a save whose read is too slow twice: nothing written, the change said lost" "$(cmp -s "$dir/before-slow.json" "$cfgfile" && echo same),$(st '.problem | test("couldn.t be saved.*took too long")'),$(st .autohide)" "same,true,true"
+rm "$dir/slow"; sleep 4.5
+check "...and still said once the file reads fine (it wasn't the file)" "$(st '.problem | test("couldn.t be saved")')" "true"
+ipc transom set bar '{"autohide": false}' >/dev/null; sleep 0.8
+check "...until a save works" "$(st .problem),$(file .bar.autohide)" ",false"
 
-# A read-back that's only too slow says nothing either way: the write
-# reported success, and the read for the bar shows what's there.
-echo 0 > "$dir/slow2"; ipc transom set bar '{"autohide": true}' >/dev/null; sleep 3.5; rm -f "$dir/slow2"; sleep 0.5
+# A read-back that's only too slow counts as saved: the write reported
+# success, and the read for the bar shows what's there.
+rm -f "$dir/slowcount"; echo 2 > "$dir/slowat"; ipc transom set bar '{"autohide": true}' >/dev/null; sleep 3.5; rm -f "$dir/slowat"; sleep 0.5
 check "a save whose read-back was only too slow isn't said to have failed" "$(st .problem),$(file .bar.autohide)" ",true"
+
+# The asynchronous save's promises: a change shows at once; one made while
+# a save runs shows at once too, stays shown when the first save ends, and
+# both are written. (Each read takes 1 s here.)
+printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$cfgfile"; sleep 0.6
+touch "$dir/delay"
+ipc transom set bar '{"autohide": true}' >/dev/null
+check "a change shows at once, before it's written" "$(st .autohide),$(file .bar.autohide)" "true,null"
+sleep 0.3; ipc transom set bar '{"locked": true}' >/dev/null; sleep 0.3
+check "...one made while a save runs shows at once too" "$(st .locked)" "true"
+sleep 2.2
+check "...and stays shown when the first save ends (it's still to be written)" "$(st .locked),$(file .bar.locked)" "true,null"
+rm "$dir/delay"; sleep 2.5
+check "...and both are written" "$(file '[.bar.autohide, .bar.locked]')" "[true,true]"
+check "the settings file is private to the user's account after a save (0600)" "$(stat -c %a "$cfgfile")" "600"
+
+# A read helper that hangs without even its deadline (as if it never got
+# going) is given up on by CappedRead's backstop and tried again: nothing
+# stays waiting on it.
+touch "$dir/hang"; printf '{ "bar": { "autohide": false }, "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$cfgfile"; sleep 6
+rm "$dir/hang"; waitst .autohide false
+check "a read that hangs: given up on, tried again, and the edit shows" "$(st .autohide),$(st .problem)" "false,"
 check "set answers that it's saving, not that it saved" "$(ipc transom set bar '{"autohide": false}' | cut -c1-7)" "saving:"
 sleep 0.6
 
@@ -767,9 +800,9 @@ start=$(date +%s%N); warn=$(st .warn); took=$(( ($(date +%s%N) - start) / 100000
 check "shell.json a pipe: no plugins list (no warning), and the shell still answers" "$warned,$warn,$((took < 1000))" "true,false,1"
 rm "$home/.config/omarchy/shell.json"; mv "$dir/shell.json.kept" "$home/.config/omarchy/shell.json"
 # Omarchy's default agent: its folder appears only once an agent is picked.
-mkdir -p "$home/.config/omarchy/defaults"; printf 'claude\n' > "$home/.config/omarchy/defaults/agent"; sleep 0.8
+mkdir -p "$home/.config/omarchy/defaults"; printf 'claude\n' > "$home/.config/omarchy/defaults/agent"; waitst .agent claude
 check "the agent file, in a folder made after start-up, is read" "$(st .agent)" "claude"
-printf '../../x\n' > "$home/.config/omarchy/defaults/agent"; sleep 0.6
+printf '../../x\n' > "$home/.config/omarchy/defaults/agent"; waitst .agent ""
 check "...and an id that isn't one is none" "$(st .agent)" ""
 
 # Once the agent's folder is there, its watch is dropped: it fired for

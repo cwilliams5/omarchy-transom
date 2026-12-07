@@ -126,6 +126,8 @@ check "...a pipe is never opened (and the read doesn't wait on it)" "$(rc "$dir/
 ln -s /dev/zero "$dir/rc/zero.json"
 check "...a link to a device is not a regular file" "$(rc "$dir/rc/zero.json" 100)" "|4"
 check "...a folder neither" "$(rc "$dir/rc" 100)" "|4"
+ln -s "$dir/rc/gone.json" "$dir/rc/dangling.json"; ln -s "$dir/rc/loop.json" "$dir/rc/loop.json"
+check "...a link that leads nowhere (dangling, or a loop) isn't \"missing\": a save would replace the link" "$(rc "$dir/rc/dangling.json" 100)$(rc "$dir/rc/loop.json" 100)" "|4|4"
 ln -s "$dir/rc/ok.json" "$dir/rc/link.json"
 check "...a link to a regular file is read (a dotfile manager's)" "$(rc "$dir/rc/link.json" 100 | tail -c 3)" "|0"
 printf '%s' "$(head -c 101 /dev/zero | tr '\0' 'x')" > "$dir/rc/big.json"

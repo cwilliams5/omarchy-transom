@@ -96,7 +96,7 @@ function parse(entry, spec) {
   return { settings: settings, problems: problems }
 }
 
-// Reads the settings file's text (transom.json, or defaults.json):
+// Reads the settings file's text (transom.json):
 // { layout, problems }. layout is null when the text isn't a JSON object.
 // Otherwise: each section in sections ("left", "center", "right") as a list
 // of entries with a string id; "bar" when it's an object; and every other

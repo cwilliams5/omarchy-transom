@@ -156,8 +156,8 @@
   {
     "name": "save-over-broken-file",
     "file": "src/Service.qml",
-    "find": "    if (problem !== \"\") {\n      root.settingsError = problem\n      console.warn(\"transom: not saved: \"",
-    "replace": "    if (false) {\n      root.settingsError = problem\n      console.warn(\"transom: not saved: \"",
+    "find": "      } else {\n        root.settingsError = problem\n      }\n      console.warn(\"transom: not saved: \" + root.configPath + \": \" + problem)\n      root.saveDone(false, base)\n      return\n    }",
+    "replace": "      } else {\n        root.settingsError = problem\n      }\n      console.warn(\"transom: not saved: \" + root.configPath + \": \" + problem)\n    }",
     "why": "R1-H4: a click overwrites a broken file (the save's own read no longer refuses)"
   },
   {
@@ -1132,5 +1132,54 @@
     "find": "    if (killed || code === 124 || code === 137 || code < 0) return \"slow\"\n",
     "replace": "    if (killed || code === 124 || code === 137 || code < 0) return \"missing\"\n",
     "why": "a read past its deadline during a save is taken for no file: the defaults are written over the user's"
+  },
+  {
+    "name": "save-read-not-retried",
+    "file": "src/Service.qml",
+    "find": "        if (!root.saveRetried) {\n",
+    "replace": "        if (false) {\n",
+    "why": "one slow read during a save loses the change"
+  },
+  {
+    "name": "save-loss-as-file-problem",
+    "file": "src/Service.qml",
+    "find": "        root.saveError = \"a change couldn't be saved (\" + problem + \")\"\n",
+    "replace": "        root.settingsError = problem\n",
+    "why": "a lost change is filed as a file problem, and the next good read clears it without a word"
+  },
+  {
+    "name": "file-not-private",
+    "file": "src/Service.qml",
+    "find": "    Util.execArgv([\"timeout\", \"-k\", \"1\", \"2\", \"chmod\", \"600\", \"--\", root.configPath])\n",
+    "replace": "",
+    "why": "the settings file, with its app lists, stays readable by other accounts"
+  },
+  {
+    "name": "dangling-link-missing",
+    "file": "src/read-capped",
+    "find": "if [ ! -e \"$file\" ]; then [ -L \"$file\" ] && exit 4; exit 3; fi",
+    "replace": "[ -e \"$file\" ] || exit 3",
+    "why": "a dangling or looping link reads as no file, and a save replaces the link"
+  },
+  {
+    "name": "queued-not-shown-after-save",
+    "file": "src/Service.qml",
+    "find": "    for (var q = 0; q < root.queuedEdits.length; q++) {\n",
+    "replace": "    for (var q = 0; q < 0; q++) {\n",
+    "why": "a change made while a save runs vanishes from the bar when that save ends"
+  },
+  {
+    "name": "change-not-shown-at-once",
+    "file": "src/Service.qml",
+    "find": "    if (shown) root.layout = shown\n    root.queuedEdits = root.queuedEdits.concat",
+    "replace": "    root.queuedEdits = root.queuedEdits.concat",
+    "why": "a change shows only once it's written"
+  },
+  {
+    "name": "backstop-never-armed",
+    "file": "src/CappedRead.qml",
+    "find": "    proc.running = true\n    backstop.restart()\n",
+    "replace": "    proc.running = true\n",
+    "why": "a read helper that never gets going leaves every later read waiting"
   }
 ]

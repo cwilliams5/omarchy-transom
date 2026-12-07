@@ -266,9 +266,12 @@ isn't a regular file, or is over 256 KB), a first row says so and opens
 the file: nothing is saved over a file Transom couldn't fully read, so
 your edits are safe. A notification says what's wrong, once. A file that
 was only slow to read (a busy login) is read again a few seconds later
-before it counts as a problem. A change is checked after it's written: if
-the file then isn't what was written (a full disk can report a write as
-done), the menus say it wasn't saved.
+before it counts as a problem, and so is the read a change is saved on: a
+change that still can't be saved is said until a save works. A change is
+checked after it's written: if the file then isn't what was written (a
+full disk can report a write as done), the menus say it wasn't saved.
+`transom.json` is kept private to your account (0600), as Omarchy's own
+`shell.json` is: it lists your apps.
 
 ## Top-bar widget (optional)
 
@@ -827,7 +830,7 @@ their id in a section (see "Omarchy's own widgets").
 `CLAUDE.md` has the maintainer's notes: the rules and why they exist, the
 platform facts Transom depends on, and how to test it live.
 
-- **Tests:** `tests/run` (about a minute; nothing appears on screen and nothing
+- **Tests:** `tests/run` (about two and a half minutes; nothing appears on screen and nothing
   outside temp folders is touched). `node tests/mutate.js` checks that every
   regression in `tests/mutations.json` fails a test. CLAUDE.md says what each
   suite covers and what none does.

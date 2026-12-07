@@ -65,8 +65,8 @@ check; release; the `[Verify]`.
 - [x] **2. Quick launch runs nothing from the settings file.** `{ "command": ... }`
   items (`bash -lc`) and `args` (a terminal app with `["-e", "sh", "-c",
   ...]` runs anything) get no button: the Locus block (#16774). An old item
-  stays in the file untouched, and one notification per list names those
-  items and points to the README (a launcher from Omarchy's Install > TUI
+  stays in the file untouched, and one notification says how many (R6:
+  no names) and points to the README (a launcher from Omarchy's Install > TUI
   or Web App, pinned by id). Done: `QuickLaunchModel.runsCommand`
   (`normalizeItem` gives it no button; `launches` never counts it as the
   app), `skipped()` labels it by its own name, never its command;
@@ -93,7 +93,7 @@ check; release; the `[Verify]`.
   precedent. Such apps show their app icon instead of their own status
   picture (on the maintainer's machine: Superwhisper, hidden, and omacal,
   passive). Closes the README's known limit. Done: `IconSource.trayIcon`,
-  `Tray.iconSources` (own by theme name, launcher, generic); node test; two
+  `Tray.qml`'s `ownIcon` and `launcherIcon` (own by theme name, launcher, generic); node test; two
   mutations, killed; live check with the next UI items.
 - [x] **6. Quick launch icons and the agent id.** An `icon` in
   `transom.json` is a theme name only (any path or `image://` URL let the
@@ -229,7 +229,7 @@ Weight of the round (code lines, comments and blanks left out): 117 added,
 Two fresh reviewers (`transom-review7-{safety,fit}.md`). No critical or
 high from either; one medium each. Checked by the author first.
 
-- [ ] **R7-M1 A save whose own read fails once drops the change silently**
+- [x] **R7-M1 A save whose own read fails once drops the change silently**
   (S M1, F F2; the safety reviewer reproduced it): a read past its deadline
   (or a one-off "unreadable") during a save is filed as a file problem, the
   next good read clears it, and nothing says the change was lost (`set`
@@ -237,27 +237,47 @@ high from either; one medium each. Checked by the author first.
   (a good re-read of the same text ended the way back). Fix: the save's
   read gets the watcher's one retry; a second failure is a `saveError`
   (says so until a save works); only a changed file ends the way back.
-- [ ] **R7-M2 A flaky check** (F F1): "an id that isn't one is none" failed
+- [x] **R7-M2 A flaky check** (F F1): "an id that isn't one is none" failed
   3 of 6 runs from the reviewer's clone (a fixed 0.6 s sleep), and a red
   baseline stops the mutation runner. Fix: wait on the condition.
-- [ ] **R7-L1 `transom.json` created 0644** (S L3: the reviewer flagged
+- [x] **R7-L1 `transom.json` created 0644** (S L3: the reviewer flagged
   "app lists" files left readable by other accounts on #17089, #17073;
   Omarchy's own `shell.json` is 0600): `chmod 600` after each write that
   lands, which also tightens files 0.2 created.
-- [ ] **R7-L2 Claims** (S L2, F F3, F F10): a slow read-back counts as
+- [x] **R7-L2 Claims** (S L2, F F3, F F10): a slow read-back counts as
   saved (CLAUDE.md said "neither"); stale `defaults.json` and
   `reattachUserFile` mentions; the README's run time.
-- [ ] **R7-L3 Quick launch logs names and values** (F F6): ids only.
-- [ ] **R7-L4 A dangling or looping symlink read as "missing"** (S nit):
+- [x] **R7-L3 Quick launch logs names and values** (F F6): ids only.
+- [x] **R7-L4 A dangling or looping symlink read as "missing"** (S nit):
   then a save writes the defaults over the link. Fix: refused, as not a
   regular file.
-- [ ] **R7-L5 Tests** (both): "nothing else ran" exempted every command
+- [x] **R7-L5 Tests** (both): "nothing else ran" exempted every command
   under `timeout` (F F9); the asynchronous save's promises (a change shown
   at once, a click queued during a save kept on screen, both written) had
   no test; the save's own slow read only checked the problem, not the
   change (S); `CappedRead`'s backstop untested (a helper that hangs).
-- [ ] **R7-L6 Cost** (F F11): the tray works out its launcher icon even
+- [x] **R7-L6 Cost** (F F11): the tray works out its launcher icon even
   when its own is there.
+Fixed 2026-12-07, each with a test that fails without it (mutation
+entries: `save-read-not-retried`, `save-loss-as-file-problem`,
+`file-not-private`, `dangling-link-missing`, `queued-not-shown-after-save`,
+`change-not-shown-at-once`, `backstop-never-armed`; `save-over-broken-file`
+re-pointed): the save's read retried once, a second failure a
+`saveError`; the way back ends only on a changed file (by reading: the
+case needs a file problem whose text comes back unchanged); `chmod 600`
+after each write; a dangling or looping link refused; quick launch logs
+a button's place, not its name (by reading); "nothing else ran" names the
+commands allowed under `timeout`; the asynchronous save's promises tested
+with reads slowed to 1 s; a helper that hangs past every deadline given up
+on by the backstop; the flaky agent check waits on its condition (green 4
+runs of 4 afterwards); the tray's launcher icon only when its own is
+missing (by reading).
+
+Weight of the round (code lines, comments and blanks left out): 30 added,
+7 removed; branches +5, -2. New state: `saveRetried` (the save's
+own retry, apart from the watcher's `readRetried` so one can't use up the
+other) and its timer.
+
 - Accepted (Cody to overrule): an outside edit landing in the few
   milliseconds between a save's read and its write is written over (S L1,
   F F5; the window is the helper's run, 2-4 ms idle); the skipped-buttons

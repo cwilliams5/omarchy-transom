@@ -16,7 +16,9 @@ set -o pipefail
 file=${1-}
 cap=${2-}
 [[ -n $file && $cap =~ ^[0-9]+$ ]] || exit 2
-[ -e "$file" ] || exit 3
+# A link that leads nowhere (dangling, or a loop) is no file to start
+# afresh: a save would replace the link itself.
+if [ ! -e "$file" ]; then [ -L "$file" ] && exit 4; exit 3; fi
 [ -f "$file" ] || exit 4
 # The trailing x keeps trailing newlines through the substitution;
 # LC_ALL=C makes ${#text} count bytes. Bash drops NUL bytes from a

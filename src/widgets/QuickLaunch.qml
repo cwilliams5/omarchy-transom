@@ -120,14 +120,16 @@ Item {
   function launch(button) {
     if (!button) return
     var item = button.item
-    console.log("transom: quick launch " + button.name)
+    // Its place, not its name: names and commands from the file stay out of
+    // the log.
+    console.log("transom: quick launch button " + (item.at + 1))
     // Only apps and Omarchy's own launchers: nothing from the settings file
     // runs as a command (QuickLaunchModel.runsCommand).
     if (item.special) {
       // Omarchy's own launchers start their app themselves.
       Util.execArgv(QuickLaunchModel.SPECIALS[item.special].command)
     } else if (!button.entry) {
-      console.warn("transom: quick launch: no app called " + item.app)
+      console.warn("transom: quick launch: button " + (item.at + 1) + " names no installed app")
     } else {
       var action = launcher.newWindowAction(button.entry)
       if (action) launcher.runApp(QuickLaunchModel.commandWith(action.command))
@@ -136,7 +138,7 @@ Item {
   }
 
   function runAction(action) {
-    console.log("transom: quick launch action " + action.name)
+    console.log("transom: quick launch action chosen")
     launcher.runApp(QuickLaunchModel.commandWith(action.command))
   }
 

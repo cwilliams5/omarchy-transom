@@ -196,7 +196,8 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 
 ## Rules that must not be broken (and why)
 
-1. **Only ever write `~/.config/omarchy/transom.json`.** Never `shell.json`,
+1. **Only ever write `~/.config/omarchy/transom.json`** (and set it private
+   to the user's account, rule 19). Never `shell.json`,
    Hyprland config or anything else. One exception, on a click only: the
    bar menu's "Top-bar icon" puts the widget back on Omarchy's bar after it
    was dragged off, by Omarchy's own `omarchy-shell shell putBarWidget`
@@ -341,8 +342,11 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     A change while the watcher knows of a problem is refused at once, and
     that refusal points the watch at the path afresh and reads the file
     again, so a fix the watch missed is found and the next change goes
-    through. A watcher read that was too slow or couldn't read is tried
-    once more 3 s later before it counts (a busy login), never in a loop.
+    through. A read that was too slow or couldn't read, the watcher's or a
+    save's, is tried once more 3 s later before it counts (a busy login),
+    never in a loop; a save's second failure loses its changes and says
+    so (`saveError`, until a save works: the file may read fine by then, so
+    it isn't filed as a file problem a later read would clear).
     Saves are asynchronous since 0.3.0 (the read is a helper process, rule
     23): callers learn the result from `saveError` and `settingsError`,
     and the replies say so (`set` answers "saving: ...", show and hide
@@ -354,8 +358,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     write failed (R5-L1). Only a write that reads back as written counts as
     saved: a full disk's atomic write reports success with the file
     unchanged, so it's now said (`saveError`), not missed. A read-back
-    that was only too slow counts as neither (the write reported success;
-    the read for the bar shows what's there). One known limit:
+    that was only too slow counts as saved (the write reported success;
+    the read for the bar shows what's there). After each write that lands,
+    the file is made private to the user's account (`chmod 600`, as
+    Omarchy's own `shell.json` is): it lists their apps. One known limit:
     a list setting's new value (tray pins, hidden and order, quick launch
     apps) is worked out from what the bar shows, so an editor's change to
     that same list is lost if the watcher missed it. Redesigned this way in
@@ -370,7 +376,8 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     while saving is paused, since it's the way back (R2-L3): `shownAnyway`
     holds it over any layout read with a problem (a file that can still be
     partly read says hidden again), and the next save that lands writes
-    it; a changed good file, or hiding, ends it. A file broken at start-up runs on the defaults minus
+    it; a good file that changed, or hiding, ends it (the same text read
+    again after a problem doesn't). A file broken at start-up runs on the defaults minus
     anything that closes or launches (`Settings.safeLayout`, R2-L4), and
     the bars wait for the first read (`settingsRead`), so neither the
     defaults nor a taskbar saved as hidden flash up at start. Why: a typo
@@ -662,11 +669,11 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
 
 ## Working on it
 
-- **Tests:** `tests/run` before every commit (about two minutes, nothing on
+- **Tests:** `tests/run` before every commit (about two and a half minutes, nothing on
   screen, nothing written outside temp folders):
   - `node tests/run.js` (144 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (36 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (37 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
@@ -674,7 +681,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     code (every `timeout` has `-k` and wraps its pipeline, every collected
     output is capped, no `FileView` reads), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (140 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (148 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -700,7 +707,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about four hours: about 90 s a mutant) plants each of the 162 entries in
+    test, about six hours: about 2 minutes a mutant) plants each of the 169 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

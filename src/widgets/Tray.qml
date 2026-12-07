@@ -588,7 +588,8 @@ Item {
       height: tray.iconSize
       // Best first: its own, by theme name; its launcher's; a generic one.
       readonly property string own: button.trayItem ? tray.ownIcon(button.trayItem) : ""
-      readonly property string launcher: button.trayItem ? tray.launcherIcon(button.trayItem.id, button.trayItem.title) : ""
+      // Only needed when its own isn't there.
+      readonly property string launcher: button.trayItem && own === "" ? tray.launcherIcon(button.trayItem.id, button.trayItem.title) : ""
       sources: [own, launcher, "application-x-executable"].filter(function(s) { return s !== "" })
       iconStyle: tray.bar && button.trayItem
         ? tray.bar.iconStyleFor([button.trayItem.id, button.trayItem.title, tray.nameOf(button.trayItem)], "tray") : "color"

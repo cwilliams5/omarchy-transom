@@ -22,7 +22,7 @@ import "Hosting.js" as Hosting
 // left/center/right sections. Widgets live in widgets/.
 //
 // Which widgets go where, and their settings: ~/.config/omarchy/transom.json
-// (the user's), or the plugin's defaults.json until that file exists. The
+// (the user's), or the release layout (Defaults.js) until that file exists. The
 // user's file is outside the plugin folder on purpose: Omarchy reloads the
 // whole plugin when anything in its folder changes, and the bar writes the
 // file itself when settings change from its menus.
@@ -647,6 +647,7 @@ Item {
   // The file's text, for the bar to draw.
   function applyUserText(text) {
     if (text === root.layoutText && root.settingsError === "") return
+    var changed = text !== root.layoutText
     var read = Settings.readLayout(text, root.sections)
     root.layoutText = text
     if (read.problems.length > 0) {
@@ -655,7 +656,9 @@ Item {
       return
     }
     root.settingsError = ""
-    root.shownAnyway = false
+    // Only a file that changed ends the way back: the same text read again
+    // (after a problem that went away) still says what it said.
+    if (changed) root.shownAnyway = false
     root.lastGood = read.layout
     root.layout = read.layout
   }
@@ -669,6 +672,17 @@ Item {
   // text and layout, and what was read before it).
   property var inFlight: null
   property bool writeFailed: false
+  // A save's read that was too slow or couldn't read is tried once more, as
+  // the watcher's is; a second failure loses the changes, and says so.
+  property bool saveRetried: false
+  Timer {
+    id: saveRetry
+    interval: 3000
+    onTriggered: {
+      root.saveStep = ""
+      root.startSave()
+    }
+  }
 
   // edit(layout, exists) gets a copy of the layout (and whether the file
   // is there) and returns the next one, or null to change nothing. The
@@ -740,11 +754,27 @@ Item {
       problem = root.readProblem(state)
     }
     if (problem !== "") {
-      root.settingsError = problem
+      if (state === "slow" || state === "unreadable") {
+        if (!root.saveRetried) {
+          // Once more, a moment later; the save stays busy meanwhile, so
+          // later changes queue behind these.
+          root.saveRetried = true
+          root.queuedEdits = root.saveTaking.concat(root.queuedEdits)
+          root.saveTaking = []
+          saveRetry.restart()
+          return
+        }
+        // Twice: these changes are lost, which is said until a save works
+        // (the file may be fine by the next read: it's not a file problem).
+        root.saveError = "a change couldn't be saved (" + problem + ")"
+      } else {
+        root.settingsError = problem
+      }
       console.warn("transom: not saved: " + root.configPath + ": " + problem)
       root.saveDone(false, base)
       return
     }
+    root.saveRetried = false
     var next = JSON.parse(JSON.stringify(base))
     var changed = false
     for (var i = 0; i < root.saveTaking.length; i++) {
@@ -775,15 +805,19 @@ Item {
       root.saveDone(false, base)
       return
     }
+    // Private to the user's account, as Omarchy's own shell.json is: it
+    // lists their apps. After each write, so a file an older version made
+    // is tightened too.
+    Util.execArgv(["timeout", "-k", "1", "2", "chmod", "600", "--", root.configPath])
     root.saveStep = "check"
     saveRead.read()
   }
 
   // The write, read back: only text equal to what was written counts as
   // saved (a full disk's atomic write reports success with the file
-  // unchanged). A read-back that was only too slow says nothing either way:
-  // the write reported success, and the read for the bar that follows
-  // shows what's there.
+  // unchanged). A read-back that was only too slow counts as saved: the
+  // write reported success, and the read for the bar that follows shows
+  // what's there.
   function saveAfterCheck(state, text) {
     var w = root.inFlight
     root.inFlight = null
