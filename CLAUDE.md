@@ -27,8 +27,9 @@ update` pulls main), so the crash fix ships now, and 0.3.0 (branch
 in the shell, rule 23; quick launch runs apps only; tray icons by theme
 name; helper deadlines and caps; privacy in argv and the log; a budget for
 live previews; each save read back), then a strict review (R6, PLAN) and
-its fixes. Next: the full mutation check, a live check, the version bump,
-the release, the `[Verify]`.
+its fixes, then a second (R7, no critical or high) and its fixes; the
+full mutation check killed 169 of 169. Next: a live check with the
+maintainer, the version bump, the release, the `[Verify]`.
 
 What 0.2.1 changes (`docs/PLAN.md`, 0.2.1): the settings save rebuilt
 (every save is the file read afresh plus the one change, rule 19); the

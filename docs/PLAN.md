@@ -12,6 +12,11 @@ likely draw Mediums. 0.3.0 fixes them, then one `[Verify]: Transom` (both
 acknowledgment boxes). Cody decided the design on 2026-12-05 (all items
 below, as proposed). 0.3.0, not 0.2.2: quick launch loses its commands.
 
+The full mutation check on the final code: 169 of 169 killed (2026-12-07,
+at `a61c25a`, about 6 h). R7 met the strict-review stopping rule (no
+critical or high, every planted mutant killed). Left: the live check with
+the maintainer, the version bump, the release, the `[Verify]`.
+
 Order: the "predict the reviewer" pass first (done); then 3, 2 (done), 6,
 4, 8, 7, then 1 with 1b and 9, then 5; each fix with a test that fails
 without it and a mutation; a strict review of the delta; the full mutation
