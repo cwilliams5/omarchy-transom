@@ -128,6 +128,68 @@ check; release; the `[Verify]`.
   as before on six plugins), then copied here again.
 - [ ] Not changing: the settings-problem notification stays on
   `notify-send` (a fixed message, the file's path and the JSON error).
+
+### R6. Strict review of the 0.3.0 delta (2026-12-07, at `69ac9ec`)
+
+Two fresh reviewers (`transom-review6-{safety,fit}.md` in the maintainer's
+review folder). Safety: "not ready" (one high). Fit: no critical or high.
+Each finding below checked by the author first (confirmed unless noted).
+Their own mutants: safety 4 of 4 survived, fit 12 of 31 survived (the
+survivors cluster at call sites the tests don't load, and CappedRead's
+failure states).
+
+- [ ] **R6-H1 A quick launch `app` reaches the image loader** (S1, confirmed
+  in node; the reviewer froze a sealed shell with a pipe): `QuickLaunch.qml`
+  pushes the raw `app` text as an icon candidate, so `/dev/zero`,
+  `~/x.png` or `image://icon/x?path=<dir>` (read on the main thread) come
+  from the synced file. Item 6 closed `icon`, not `app`. Fix: theme names
+  only for every icon candidate from the file.
+- [ ] **R6-M1 The way back is undone by a refusal's re-read** (S2): for a
+  file with a partial problem (an entry without an id), the re-read puts
+  `bar.visible: false` straight back. Fix: the way back as its own state
+  (`shownAnyway`), applied over any layout read with a problem.
+- [ ] **R6-M2 The speed test's payload (the Wi-Fi name) still goes on argv**
+  (S3, F1, confirmed in Omarchy's network panel): an allow-list of
+  display payloads (`omarchy.osd`, `omarchy.menu`), `{}` for the rest.
+- [ ] **R6-M3 A read that fails for a moment is never retried** (S4, F5): a
+  slow or unreadable first read leaves the bar on the safe defaults with a
+  false notice until a click. Fix: one delayed retry; a slow read-back
+  isn't "not saved".
+- [ ] **R6-L1 NUL bytes** (S5, confirmed): bash drops them before the byte
+  count, so an over-cap file can read as ok. Fix: map NUL to a byte JSON
+  refuses, before counting.
+- [ ] **R6-L2 CappedRead's backstop and exit not tied to their run** (S6,
+  F6).
+- [ ] **R6-L3 The agent folder's watch fires on every change in
+  `~/.config/omarchy`** (S7, F3, measured by both): watch the folder only
+  until it exists.
+- [ ] **R6-L4 The skipped-items notice** (S8, F2): names in argv, the log
+  and the toast's markup, and sent again at every plugin reload. Fix: a
+  count, no names; once per shell run (Registry.js outlives reloads).
+- [ ] **R6-L5 `set`, `hide` and `show` answer before the save** (S9, F7):
+  say "saving".
+- [ ] **R6-L6 Cost** (F4, F8): the watcher's read of our own write is
+  wasted (no read while a save runs; the save reads at its end); tray
+  icons re-run the launcher search on every icon or tooltip change (the
+  launcher icon by id and title only).
+- [ ] **R6-W Weight and docs** (fit): `saveBusy` duplicates `saveStep`,
+  `readGood` duplicates `lastGood`, three in-flight fields for one write,
+  "what to show when the file can't be used" answered three ways, the way
+  back kept by two mechanisms, review IDs and issue numbers back in code
+  comments, the skipped items logged on every parse; claims: the tray's
+  launcher fallback can be an app-written file (F9), the README's settings
+  problems list, test run times, the agent watch comment.
+- [ ] **R6-T Tests** (both): no test drives a slow read or a never-started
+  helper through the shell (a slow read taken for "missing" would write the
+  defaults over the user's file: the worst outcome, untested); the new call
+  sites (`OmarchyBarApi` payloads, the tray's icon sources, the strip
+  budget, the bars' start-up gate) aren't loaded by any test; the static
+  checks are easy to word around (a removed `timeout`, `reload()`/`text()`
+  on a watch-only FileView, a namespaced `FileView`).
+- Accepted (not fixing): `transom.json` is created with default
+  permissions, as by any `FileView` write (tightening it needs a helper
+  after every write; it holds widget layouts and app ids, nothing secret).
+
 - [ ] Release 0.3.0, then the `[Verify]`.
 
 ## 0.2.1 (released 2026-12-05, no verification request: see 0.3.0)
