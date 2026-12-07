@@ -26,7 +26,7 @@ function toList(value) {
 // Whether an element of the apps setting is one of the forms that ran what
 // the file says: { "command": ... } (through a shell) or { "app": ...,
 // "args": [...] } (a terminal app with ["-e", "sh", "-c", ...] runs
-// anything). Transom runs neither since 0.3.0: a settings file is often
+// anything). Transom runs neither: a settings file is often
 // synced between computers, and a command in it would run on another one
 // without asking. Such an element stays in the file, untouched, and gets
 // no button (Service's notice names it).
@@ -57,7 +57,9 @@ function normalizeItem(value, index) {
   if (typeof value === "string") {
     item.app = value.trim()
   } else if (value && typeof value === "object" && !Array.isArray(value)) {
-    if (runsCommand(value)) return null
+    // undefined, not null: skipped without a parse problem (logged on every
+    // read otherwise); Service's notice says it once.
+    if (runsCommand(value)) return undefined
     item.app = trimmed(value.app)
     item.name = trimmed(value.name)
     item.icon = themeName(value.icon)
@@ -162,9 +164,28 @@ function commandWith(command) {
   return (toList(command) || []).filter(function(word) { return !/^%[a-zA-Z]$/.test(String(word)) })
 }
 
+// A button's pictures, best first: its own icon, then the agent's logos
+// (Omarchy's own files, by a checked id), its launcher's icon, its app
+// name as a theme icon, a generic one. Everything from the settings file
+// is a theme name only: an app given as a path or a URL there would point
+// the shell's image decoder at a file the synced file chose (or make
+// Quickshell read a folder on the main thread: image://icon/x?path=).
+// item: normalizeItem's; entryIcon: the launcher's Icon=; agentIcons:
+// Service.agentIcons().
+function icons(item, entryIcon, agentIcons) {
+  var out = []
+  if (item.icon) out.push(item.icon)
+  if (item.special === "agent") out = out.concat(agentIcons || [])
+  if (entryIcon) out.push(String(entryIcon))
+  var name = item.special ? "" : themeName(item.app)
+  if (name) out.push(name, name.toLowerCase())
+  out.push(item.special === "terminal" || item.special === "agent" ? "utilities-terminal" : "application-x-executable")
+  return out
+}
+
 // Omarchy's default agent id, from its file (~/.config/omarchy/defaults/
 // agent), or "" when it isn't one: it becomes part of a logo's path, so
-// nothing like "../" may pass (#15761, #16728).
+// nothing like "../" may pass.
 function agentIdFrom(text) {
   var id = String(text || "").trim()
   return /^[a-z0-9][a-z0-9_-]*$/.test(id) ? id : ""
@@ -184,6 +205,6 @@ if (typeof module !== "undefined") {
     SPECIALS: SPECIALS, SETTINGS: SETTINGS, normalizeItem: normalizeItem, appKey: appKey, launches: launches,
     isPinned: isPinned, appsAfterPin: appsAfterPin, appsAfterUnpin: appsAfterUnpin, appsAfterRemove: appsAfterRemove,
     appsAfterReorder: appsAfterReorder, commandWith: commandWith, agentName: agentName, helperId: helperId,
-    runsCommand: runsCommand, skipped: skipped, themeName: themeName, agentIdFrom: agentIdFrom
+    runsCommand: runsCommand, skipped: skipped, themeName: themeName, agentIdFrom: agentIdFrom, icons: icons
   }
 }

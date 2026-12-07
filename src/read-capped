@@ -12,14 +12,18 @@
 # folder, or a link to one); 5 over the cap; 6 couldn't be read; 2 bad
 # arguments. Anything printed with another exit is not the file.
 export LC_ALL=C
+set -o pipefail
 file=${1-}
 cap=${2-}
 [[ -n $file && $cap =~ ^[0-9]+$ ]] || exit 2
 [ -e "$file" ] || exit 3
 [ -f "$file" ] || exit 4
 # The trailing x keeps trailing newlines through the substitution;
-# LC_ALL=C makes ${#text} count bytes.
-text=$(head -c $((cap + 1)) -- "$file" && printf x) || exit 6
+# LC_ALL=C makes ${#text} count bytes. Bash drops NUL bytes from a
+# substitution, which would shrink the count and change the text: each
+# becomes \001 first, so the count is the file's and the text, never valid
+# JSON with one, is refused rather than taken for something it isn't.
+text=$(head -c $((cap + 1)) -- "$file" | tr '\000' '\001' && printf x) || exit 6
 text=${text%x}
 [ ${#text} -le "$cap" ] || exit 5
 printf %s "$text"

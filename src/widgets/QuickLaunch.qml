@@ -77,20 +77,18 @@ Item {
   function describe(item) {
     var entry = null
     var name = item.name
-    var icons = item.icon ? [item.icon] : []
     if (item.special === "terminal") entry = launcher.lookup(launcher.terminalId)
     else if (item.special === "browser") entry = launcher.lookup(launcher.browserId)
-    else if (item.special === "agent" && launcher.bar) icons = icons.concat(launcher.bar.agentIcons())
-    else if (item.app) entry = launcher.lookup(item.app)
+    else if (item.app && !item.special) entry = launcher.lookup(item.app)
     if (!name) {
       if (item.special === "agent") name = QuickLaunchModel.agentName(launcher.bar ? launcher.bar.agentId : "")
       else if (entry && entry.name) name = String(entry.name)
       else if (item.special) name = QuickLaunchModel.SPECIALS[item.special].name
       else name = item.app
     }
-    if (entry && entry.icon) icons.push(String(entry.icon))
-    if (item.app && !item.special) icons.push(item.app, item.app.toLowerCase())
-    icons.push(item.special === "terminal" || item.special === "agent" ? "utilities-terminal" : "application-x-executable")
+    // Theme names only from the settings file (QuickLaunchModel.icons).
+    var icons = QuickLaunchModel.icons(item, entry && entry.icon ? entry.icon : "",
+      item.special === "agent" && launcher.bar ? launcher.bar.agentIcons() : [])
     return { item: item, entry: entry, name: name, icons: icons }
   }
 

@@ -42,14 +42,15 @@ function menuList(widgets) {
 // The payload a hosted widget's summon or toggle may carry on the command
 // line. Omarchy's own bar summons in-process; Transom can't (a service may
 // summon only its own panels), so it runs omarchy-shell, whose arguments
-// any account on the machine can read (/proc/<pid>/cmdline). The Wi-Fi QR
-// card's payload is the network's name and interface: dropped, and the card
-// finds the network itself (Omarchy's network panel says it does with
-// none). Every other payload Omarchy's widgets send is display data (an
-// OSD's icon and value, a menu's name).
-var PRIVATE_PAYLOADS = { "omarchy.wifiqr": true }
+// any account on the machine can read (/proc/<pid>/cmdline). Only payloads
+// known to be display data pass (an OSD's icon and value, a menu's name);
+// every other one is sent as {}. The network panel's Wi-Fi QR card and
+// speed test get the network's name in theirs, and both find it themselves
+// with none (Omarchy's network panel says so), and a panel added later
+// can't put anything private on a command line either.
+var DISPLAY_PAYLOADS = { "omarchy.osd": true, "omarchy.menu": true }
 function argvPayload(id, payloadJson) {
-  if (Object.prototype.hasOwnProperty.call(PRIVATE_PAYLOADS, String(id || ""))) return "{}"
+  if (!Object.prototype.hasOwnProperty.call(DISPLAY_PAYLOADS, String(id || ""))) return "{}"
   return String(payloadJson || "{}")
 }
 

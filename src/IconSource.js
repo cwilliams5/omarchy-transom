@@ -63,7 +63,7 @@ function appIcon(value, iconPath) {
 // image://icon/<name>?path=<the app's folder>, and loads an absolute name
 // as that file: a file the app chose, read in the shell (a pipe there would
 // hang it; decoding an app's file is the marketplace reviewer's concern,
-// as for menu icons, #13977). So a name counts only when the theme has it:
+// as for menu icons). So a name counts only when the theme has it:
 // iconPath(name) asks (Quickshell.iconPath(name, true): the provider itself
 // never fails, it draws a placeholder). "" otherwise: the caller falls back
 // to the app's launcher icon. A picture sent over D-Bus (Chrome's) comes

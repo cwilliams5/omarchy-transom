@@ -79,7 +79,7 @@ function parse(entry, spec) {
         for (var n = 0; n < list.length; n++) {
           var made = rule.item(list[n], n)
           if (made) settings[key].push(made)
-          else problems.push(key + " skipped entry " + (n + 1) + " (" + briefly(list[n]) + ")")
+          else if (made !== undefined) problems.push(key + " skipped entry " + (n + 1) + " (" + briefly(list[n]) + ")")
         }
       } else {
         settings[key] = list.filter(function(item) { return typeof item === "string" && item.trim() !== "" })

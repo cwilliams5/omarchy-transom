@@ -8,7 +8,7 @@ palette). The reasons below matter as much as the rules.
 This file is public with the repo: no personal details, nothing about the
 maintainer's work setup.
 
-## Status (2026-12-05)
+## Status (2026-12-07)
 
 Released and listed. 0.2.1 (2026-12-05, tag `v0.2.1`) is the latest
 release. The verified listing is still 0.2.0 (`0c6072e`,
@@ -21,7 +21,14 @@ unverified" until a newer commit is verified.
 December 2026, re-checks every new commit against them, and Transom has
 several (`docs/PLAN.md`, 0.3.0). Users get 0.2.1 anyway (`omarchy plugin
 update` pulls main), so the crash fix ships now, and 0.3.0 (branch
-`v0.3.0`) meets those rules and gets the one verification request.
+`v0.3.0`) is built to those rules and gets the one verification request.
+
+0.3.0 on `v0.3.0` (not released): every planned item built (no file read
+in the shell, rule 23; quick launch runs apps only; tray icons by theme
+name; helper deadlines and caps; privacy in argv and the log; a budget for
+live previews; each save read back), then a strict review (R6, PLAN) and
+its fixes. Next: the full mutation check, a live check, the version bump,
+the release, the `[Verify]`.
 
 What 0.2.1 changes (`docs/PLAN.md`, 0.2.1): the settings save rebuilt
 (every save is the file read afresh plus the one change, rule 19); the
@@ -214,7 +221,11 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
    (`image://icon/<name>?path=`): Quickshell's icon provider reads a file
    there on the shell's main thread, so a pipe would hang the shell. The
    tray icon is a theme name too (since 0.3.0, `IconSource.trayIcon`): its
-   own name when the theme has it, else its launcher's icon. Until then it
+   own name when the theme has it, else its launcher's icon (the launcher's
+   `Icon=`, a theme name or a file as for the taskbar's buttons: never a
+   file the tray app names over D-Bus). Quick launch takes icons from the
+   settings file as theme names only, its `app` names too
+   (`QuickLaunchModel.icons`). Until then it
    used the app's folder or file, a known limit Omarchy's tray shares; the
    marketplace reviewer's December rules made it a likely finding.
 5. **Windows hidden from screen capture are never captured.** Omarchy marks
@@ -330,15 +341,21 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     A change while the watcher knows of a problem is refused at once, and
     that refusal points the watch at the path afresh and reads the file
     again, so a fix the watch missed is found and the next change goes
-    through. Saves are asynchronous since 0.3.0 (the read is a helper
-    process, rule 23): callers learn the result from `saveError` and
-    `settingsError`, not a return value, and `omarchy-shell transom set`
-    answers with the change as shown. Writes block (`blockWrites`), and the
+    through. A watcher read that was too slow or couldn't read is tried
+    once more 3 s later before it counts (a busy login), never in a loop.
+    Saves are asynchronous since 0.3.0 (the read is a helper process, rule
+    23): callers learn the result from `saveError` and `settingsError`,
+    and the replies say so (`set` answers "saving: ...", show and hide
+    "(saving)"). While a save runs the watcher doesn't read (the save reads
+    for the bar at its end): a click costs three short helper runs (the
+    fresh read, the read-back, the read for the bar). Writes block (`blockWrites`), and the
     writer is pointed at the path afresh before each one: Quickshell skips
     a write of the text it last wrote, even after the file changed or that
     write failed (R5-L1). Only a write that reads back as written counts as
     saved: a full disk's atomic write reports success with the file
-    unchanged, so it's now said (`saveError`), not missed. One known limit:
+    unchanged, so it's now said (`saveError`), not missed. A read-back
+    that was only too slow counts as neither (the write reported success;
+    the read for the bar shows what's there). One known limit:
     a list setting's new value (tray pins, hidden and order, quick launch
     apps) is worked out from what the bar shows, so an editor's change to
     that same list is lost if the watcher missed it. Redesigned this way in
@@ -350,8 +367,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     Keys Transom doesn't know are kept (a `__proto__` key too). A change
     that couldn't be saved puts the display back to what's on disk and
     says so until a save works (`saveError`). Showing the taskbar works
-    while saving is paused, in memory, since it's the way back (R2-L3:
-    `wayBack`). A file broken at start-up runs on the defaults minus
+    while saving is paused, since it's the way back (R2-L3): `shownAnyway`
+    holds it over any layout read with a problem (a file that can still be
+    partly read says hidden again), and the next save that lands writes
+    it; a changed good file, or hiding, ends it. A file broken at start-up runs on the defaults minus
     anything that closes or launches (`Settings.safeLayout`, R2-L4), and
     the bars wait for the first read (`settingsRead`), so neither the
     defaults nor a taskbar saved as hidden flash up at start. Why: a typo
@@ -405,9 +424,13 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     parses, never reopened. A watch-only `FileView` (`preload: false`) says
     when to read again; the only other `FileView` writes. A pipe, a device
     or a huge file there is a problem the menus show, never a stall of the
-    whole desktop shell. `tests/scripts.test.sh` checks that every
-    `FileView` has `preload: false`, and tests the helper against a pipe,
-    a link to `/dev/zero`, over the cap, unreadable and a stalled read. Why:
+    whole desktop shell. NUL bytes become `\001` before the byte count
+    (bash would drop them, shrinking the count): such a file is never
+    taken for valid JSON. `tests/scripts.test.sh` checks that every
+    `FileView`, namespaced or not, has `preload: false` and that nothing
+    calls `reload()` or `text()` on one, and tests the helper against a
+    pipe, a link to `/dev/zero`, a folder, over the cap, NUL bytes,
+    unreadable and a stalled read. Why:
     the marketplace's reviewer blocks a file loaded whole in the shell
     (#16930, December 2026) and asks for the read itself to be bounded, not
     a check followed by a read (#16472, #16912). `defaults.json` became a
@@ -566,6 +589,9 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
   - With `preload: false` it never reads, and `watchChanges` still works
     (a watch-only FileView): the watch covers the file and its folder, and
     a file created later is reported (`onWatchedDirectoryChanged`). A
+    FileView whose path is a folder reports every change in that folder
+    and its parent (a folder is never in the watcher's `files()`): watch a
+    folder only until it exists. A
     missing folder isn't watched: watch the folder's own path from its
     parent to see it appear (the agent file's `defaults/`). A watched path
     that was a symlink stays on its old target after the link is replaced,
@@ -636,11 +662,11 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
 
 ## Working on it
 
-- **Tests:** `tests/run` before every commit (about a minute, nothing on
+- **Tests:** `tests/run` before every commit (about two minutes, nothing on
   screen, nothing written outside temp folders):
-  - `node tests/run.js` (143 tests): every pure `.js` file but `CaptureCache.js`
+  - `node tests/run.js` (144 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (33 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (36 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
@@ -648,7 +674,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     code (every `timeout` has `-k` and wraps its pipeline, every collected
     output is capped, no `FileView` reads), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (131 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (140 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -674,7 +700,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about two hours) plants each of the 153 entries in
+    test, about four hours: about 90 s a mutant) plants each of the 162 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
@@ -688,7 +714,14 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     node: `findEntry`, `appView`, `afterClick`), `ShowDesktop.qml` with
     real windows and the real `minimize` chain, `WindowPreview.qml`'s
     privacy check, `BarMenu.qml`,
-    and Service.qml's workspace memory (`workspaceScreens`). The widget test
+    and Service.qml's workspace memory (`workspaceScreens`). Nor the call
+    sites of pure functions the node tests check: quick launch's icons
+    (`QuickLaunch.qml` → `QuickLaunchModel.icons`), the tray's
+    (`Tray.qml` → `IconSource.trayIcon`, the launcher icon by id and
+    title), the strip's budget (`Tasks.qml` → `hasLivePreview`); that the
+    bars wait for the first read (only that a fresh install gets them);
+    and `CappedRead`'s backstop and stale exits (a helper that stalls past
+    5 s). Hosted widgets' summons are tested through `OmarchyBarApi`. The widget test
     does run the real dispatch path (`focusWindow`, `restoreWindow`) through
     a stand-in `hyprctl`.
 - **Try a change live:** commit on a branch in the working copy, then

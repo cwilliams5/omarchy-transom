@@ -220,17 +220,17 @@ Item {
   readonly property int workspaceId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
 
   // The icon as TrayModel sees it.
-  // The icon's pictures, best first: its own by theme name only
-  // (IconSource.trayIcon: never a file the app chose), then its launcher's,
-  // then a generic one.
-  function iconSources(item) {
-    var out = []
-    var own = IconSource.trayIcon(item.icon, function(name) { return Quickshell.iconPath(name, true) })
-    if (own) out.push(own)
-    var entry = tray.entryForIcon(item)
-    if (entry && entry.icon) out.push(String(entry.icon))
-    out.push("application-x-executable")
-    return out
+  // An icon's own picture by theme name only (IconSource.trayIcon: never a
+  // file the app names over D-Bus).
+  function ownIcon(item) {
+    return IconSource.trayIcon(item.icon, function(name) { return Quickshell.iconPath(name, true) })
+  }
+  // The launcher's icon, for an icon whose own the theme lacks: found by id
+  // and title only, so a tooltip that changes (progress, status) doesn't
+  // search every launcher again.
+  function launcherIcon(id, title) {
+    var entry = TrayModel.findEntry(TrayModel.iconNames({ id: String(id || ""), title: String(title || ""), tooltipTitle: "" }), tray.desktopEntries)
+    return entry && entry.icon ? String(entry.icon) : ""
   }
 
   function iconOf(item) {
@@ -586,7 +586,10 @@ Item {
       anchors.centerIn: parent
       width: tray.iconSize
       height: tray.iconSize
-      sources: button.trayItem ? tray.iconSources(button.trayItem) : []
+      // Best first: its own, by theme name; its launcher's; a generic one.
+      readonly property string own: button.trayItem ? tray.ownIcon(button.trayItem) : ""
+      readonly property string launcher: button.trayItem ? tray.launcherIcon(button.trayItem.id, button.trayItem.title) : ""
+      sources: [own, launcher, "application-x-executable"].filter(function(s) { return s !== "" })
       iconStyle: tray.bar && button.trayItem
         ? tray.bar.iconStyleFor([button.trayItem.id, button.trayItem.title, tray.nameOf(button.trayItem)], "tray") : "color"
       tint: tray.bar ? tray.bar.iconTintFor(iconStyle) : tray.foreground

@@ -133,6 +133,10 @@ check "...over the cap: nothing printed" "$(rc "$dir/rc/big.json" 100)" "|5"
 check "...exactly the cap is fine" "$(rc "$dir/rc/big.json" 101 | tail -c 3)" "|0"
 printf 'é' > "$dir/rc/utf8.json"
 check "...the cap counts bytes, not characters" "$(rc "$dir/rc/utf8.json" 1)" "|5"
+{ printf '{"a":1}'; head -c 30 /dev/zero; } > "$dir/rc/nul.json"
+check "...NUL bytes count too (bash would drop them before the count)" "$(rc "$dir/rc/nul.json" 20)" "|5"
+{ printf '{"a":"x'; head -c 1 /dev/zero; printf 'y"}'; } > "$dir/rc/nul2.json"
+check "...and a NUL never vanishes from what's printed (the text isn't valid JSON then)" "$(rc "$dir/rc/nul2.json" 100 | od -An -c | tr -s ' ')" "$(printf '{"a":"x\001y"}|0\n' | od -An -c | tr -s ' ')"
 printf 'x' > "$dir/rc/locked.json"; chmod 000 "$dir/rc/locked.json"
 [ -r "$dir/rc/locked.json" ] || check "...unreadable" "$(rc "$dir/rc/locked.json" 100)" "|6"
 chmod 644 "$dir/rc/locked.json"
@@ -152,7 +156,7 @@ for dp, dns, fns in os.walk(sys.argv[1]):
     for fn in sorted(fns):
         if not fn.endswith(".qml"): continue
         text = open(os.path.join(dp, fn)).read()
-        for m in re.finditer(r"(?<![\w.])FileView\s*\{", text):
+        for m in re.finditer(r"(?<![\w.])(?:[A-Za-z_]\w*\.)?FileView\s*\{", text):
             i, depth = m.end() - 1, 0
             while i < len(text):
                 depth += {"{": 1, "}": -1}.get(text[i], 0)
@@ -164,6 +168,9 @@ print(" ".join(out))
 PYEOF
 )
 check "no FileView reads a file in the shell (preload: false; reads go through read-capped)" "$readers" ""
+# ...and nothing asks one to read (reload(), text() wait for a whole read).
+calls=$(grep -rn -E '\.reload\(\)|\.text\(\)' "$repo"/src --include=*.qml || true)
+check "...nor calls one to read (reload(), text())" "$calls" ""
 
 # ------------------------------------------------- theme icons, main thread
 

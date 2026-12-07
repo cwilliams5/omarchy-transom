@@ -310,8 +310,8 @@
   {
     "name": "r2-show-refused-while-paused",
     "file": "src/Service.qml",
-    "find": "    // Showing is the way back, so it works while the file can't be saved\n    // over, in memory only.\n    var next = JSON.parse(JSON.stringify(root.layout))\n    if (next.bar) delete next.bar.visible\n    root.layout = next\n",
-    "replace": "",
+    "find": "    root.shownAnyway = true\n    if (root.updateWidget(\"bar\", { visible: undefined }))",
+    "replace": "    if (root.updateWidget(\"bar\", { visible: undefined }))",
     "why": "R2-L3: no way back while the file is broken"
   },
   {
@@ -674,8 +674,8 @@
   {
     "name": "r4-failed-save-not-rolled-back",
     "file": "src/Service.qml",
-    "find": "    root.layout = shown\n    root.saveBusy = false",
-    "replace": "    if (saved) root.layout = shown\n    root.saveBusy = false",
+    "find": "    root.layout = shown\n    for (var a = 0;",
+    "replace": "    if (saved) root.layout = shown\n    for (var a = 0;",
     "why": "R4-T: after a failed save the bar shows a change that isn't on disk"
   },
   {
@@ -800,8 +800,8 @@
   {
     "name": "widget-test-off-its-bus",
     "file": "tests/widget.test.sh",
-    "find": "  DBUS_SESSION_BUS_ADDRESS=\"$bus\" \\\n",
-    "replace": "  DBUS_SESSION_BUS_ADDRESS=\"unix:path=$dir/no-bus\" \\\n",
+    "find": "  DBUS_SESSION_BUS_ADDRESS=\"$bus\" \\\n  HOME=\"$home\" XDG_CONFIG_HOME=\"$home/.config\"",
+    "replace": "  DBUS_SESSION_BUS_ADDRESS=\"unix:path=$dir/no-bus\" \\\n  HOME=\"$home\" XDG_CONFIG_HOME=\"$home/.config\"",
     "why": "the widget test's Quickshell isn't on its private bus (planted as a dead address: a mutant must never put it on the desktop's real bus)"
   },
   {
@@ -863,8 +863,8 @@
   {
     "name": "widget-test-keeps-display",
     "file": "tests/widget.test.sh",
-    "find": "env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE",
-    "replace": "env -u WAYLAND_DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE",
+    "find": "env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u QT_QPA_PLATFORMTHEME \\\n  DBUS_SESSION_BUS_ADDRESS=\"$bus\" \\\n  HOME=\"$home\" ",
+    "replace": "env -u WAYLAND_DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u QT_QPA_PLATFORMTHEME \\\n  DBUS_SESSION_BUS_ADDRESS=\"$bus\" \\\n  HOME=\"$home\" ",
     "why": "the widget test's Quickshell keeps the desktop's X display (offscreen and without the GTK theme, so the planted version reaches nothing)"
   },
   {
@@ -933,8 +933,8 @@
   {
     "name": "skipped-notice-repeats",
     "file": "src/Service.qml",
-    "find": "      if (names === \"\" || names === root.skippedNotified) return\n",
-    "replace": "      if (names === \"\") return\n",
+    "find": "      if (count === 0 || key === Registry.skippedNotified) return\n",
+    "replace": "      if (count === 0) return\n",
     "why": "the skipped-buttons notice comes again on every change to the file"
   },
   {
@@ -973,17 +973,17 @@
     "why": "a name the theme lacks draws Quickshell's placeholder instead of the launcher's icon"
   },
   {
-    "name": "wifiqr-payload-on-argv",
+    "name": "payload-allowlist-bypassed",
     "file": "src/Hosting.js",
-    "find": "var PRIVATE_PAYLOADS = { \"omarchy.wifiqr\": true }",
-    "replace": "var PRIVATE_PAYLOADS = {}",
-    "why": "the Wi-Fi network's name goes on a command line other accounts can read"
+    "find": "  if (!Object.prototype.hasOwnProperty.call(DISPLAY_PAYLOADS, String(id || \"\"))) return \"{}\"\n",
+    "replace": "",
+    "why": "a hosted widget's payload goes on a command line whatever it holds (the speed test's and Wi-Fi QR's network name)"
   },
   {
     "name": "problem-shows-entry",
     "file": "src/Settings.js",
-    "find": "          else problems.push(key + \" skipped entry \" + (n + 1) + \" (\" + briefly(list[n]) + \")\")",
-    "replace": "          else problems.push(key + \" skipped \" + JSON.stringify(list[n]))",
+    "find": "          else if (made !== undefined) problems.push(key + \" skipped entry \" + (n + 1) + \" (\" + briefly(list[n]) + \")\")",
+    "replace": "          else if (made !== undefined) problems.push(key + \" skipped \" + JSON.stringify(list[n]))",
     "why": "a skipped entry (an old quick launch command) is written to the log whole"
   },
   {
@@ -1038,16 +1038,16 @@
   {
     "name": "write-not-read-back",
     "file": "src/Service.qml",
-    "find": "    if (state === \"ok\" && text === root.saveWritten) {",
-    "replace": "    if (state === \"ok\") {",
+    "find": "    if ((state === \"ok\" && text === w.text) || state === \"slow\") {",
+    "replace": "    if (state === \"ok\" || state === \"slow\") {",
     "why": "a write that didn't land as written (a full disk) counts as saved"
   },
   {
     "name": "way-back-rolled-back",
     "file": "src/Service.qml",
-    "find": "        if (taken[i].edit.wayBack && shown.bar) delete shown.bar.visible\n",
-    "replace": "",
-    "why": "Show the taskbar, unsaved, hides it again (R2-L3)"
+    "find": "TopBarWidget.taskbarShown(root.shownAnyway ? undefined : root.settings.visible,",
+    "replace": "TopBarWidget.taskbarShown(root.settings.visible,",
+    "why": "Show the taskbar, unsaved, is undone by the next read of a file with a problem (R2-L3)"
   },
   {
     "name": "refusal-never-rereads",
@@ -1069,5 +1069,68 @@
     "find": "    id: writer\n    preload: false\n",
     "replace": "    id: writer\n",
     "why": "a FileView loads the settings file whole in the shell again"
+  },
+  {
+    "name": "quicklaunch-app-as-icon",
+    "file": "src/QuickLaunchModel.js",
+    "find": "  var name = item.special ? \"\" : themeName(item.app)\n",
+    "replace": "  var name = item.special ? \"\" : item.app\n",
+    "why": "a quick launch app given as a path or URL points the image decoder at a file the synced file chose"
+  },
+  {
+    "name": "read-not-retried",
+    "file": "src/Service.qml",
+    "find": "    if ((state === \"slow\" || state === \"unreadable\") && !root.readRetried) {\n      root.readRetried = true\n      readRetry.restart()\n      return\n    }\n",
+    "replace": "",
+    "why": "one slow read at a busy login leaves the bar on the safe defaults until a click"
+  },
+  {
+    "name": "slow-readback-not-saved",
+    "file": "src/Service.qml",
+    "find": "    if ((state === \"ok\" && text === w.text) || state === \"slow\") {",
+    "replace": "    if (state === \"ok\" && text === w.text) {",
+    "why": "a save whose read-back was only slow is said to have failed"
+  },
+  {
+    "name": "nul-bytes-dropped",
+    "file": "src/read-capped",
+    "find": " | tr '\\000' '\\001'",
+    "replace": "",
+    "why": "NUL bytes vanish before the byte count: an over-cap file reads as fine"
+  },
+  {
+    "name": "agent-folder-always-watched",
+    "file": "src/Service.qml",
+    "find": "    path: root.agentFolderSeen ? \"\" : root.agentFolder\n",
+    "replace": "    path: root.agentFolder\n",
+    "why": "every file saved in ~/.config/omarchy reads the agent file"
+  },
+  {
+    "name": "settingsread-only-on-ok",
+    "file": "src/Service.qml",
+    "find": "    root.readRetried = false\n    root.settingsRead = true\n    if (state === \"ok\") {\n      root.userConfigExists = true\n",
+    "replace": "    root.readRetried = false\n    if (state === \"ok\") {\n      root.settingsRead = true\n      root.userConfigExists = true\n",
+    "why": "a fresh install (no settings file) never shows the taskbar"
+  },
+  {
+    "name": "agent-watch-reloads",
+    "file": "src/Service.qml",
+    "find": "    onFileChanged: agentRead.read()\n",
+    "replace": "    onFileChanged: agentWatch.reload()\n",
+    "why": "a FileView reads the agent file in the shell again"
+  },
+  {
+    "name": "way-back-not-written",
+    "file": "src/Service.qml",
+    "find": "    if (root.shownAnyway && next.bar && next.bar.visible === false) {",
+    "replace": "    if (false) {",
+    "why": "the taskbar shown while saving failed is hidden again by the next save that lands"
+  },
+  {
+    "name": "slow-read-as-missing",
+    "file": "src/CappedRead.qml",
+    "find": "    if (killed || code === 124 || code === 137 || code < 0) return \"slow\"\n",
+    "replace": "    if (killed || code === 124 || code === 137 || code < 0) return \"missing\"\n",
+    "why": "a read past its deadline during a save is taken for no file: the defaults are written over the user's"
   }
 ]

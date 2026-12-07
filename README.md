@@ -261,10 +261,14 @@ Toggles keep the menu open, except "Show on all displays" (it can remove
 the bar the menu is on); the last two rows close it.
 
 While `transom.json` has a problem (invalid JSON, a section that isn't a
-list, an entry without an `id`, a file that's there but can't be read), a
-first row says so and opens the file:
-nothing is saved over a file Transom couldn't fully read, so your edits
-are safe. A notification says what's wrong, once.
+list, an entry without an `id`, a file that's there but can't be read,
+isn't a regular file, or is over 256 KB), a first row says so and opens
+the file: nothing is saved over a file Transom couldn't fully read, so
+your edits are safe. A notification says what's wrong, once. A file that
+was only slow to read (a busy login) is read again a few seconds later
+before it counts as a problem. A change is checked after it's written: if
+the file then isn't what was written (a full disk can report a write as
+done), the menus say it wasn't saved.
 
 ## Top-bar widget (optional)
 
@@ -452,14 +456,15 @@ Each element of `apps` is one of:
   folder), `"browser"` (your default browser),
   `"agent"` (your default coding agent, as `omarchy agent`, with its logo).
 - **An app with its own name or icon:** `{ "app": "google-chrome", "name": "Chrome", "icon": "web-browser" }`.
-  `icon` is a theme icon name (not a path: since 0.3.0, a settings file
-  never points the shell at a file).
+  `icon` is a theme icon name, as is the `app` name when it's used as an
+  icon: never a path or a URL, so a settings file never points the shell
+  at a file.
 
 Quick launch runs apps only. A command, or an app with arguments, can't be
 a button (Transom 0.2 took `"command"` and `"args"`): a settings file is
 often synced between computers, and a command in it would run on another
 one without asking. Such an element is left in your file, gets no button,
-and one notification names it. To launch a command, make a launcher for
+and one notification at start-up says how many. To launch a command, make a launcher for
 it, and pin that: Omarchy's menu, Install, then **TUI** (a terminal app,
 like `btop`) or **Web App**. It appears in the app launcher, and you pin
 it here by its name, or with the taskbar button's "Pin to quick launch".

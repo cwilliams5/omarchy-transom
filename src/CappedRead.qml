@@ -23,6 +23,9 @@ Item {
 
   property bool again: false
   property bool waiting: false
+  // Exits still owed by runs the backstop gave up on: each belongs to an
+  // old run, never to the one waiting now.
+  property int staleExits: 0
 
   function read() {
     if (reader.path === "" || reader.script === "") return
@@ -38,6 +41,9 @@ Item {
     id: backstop
     interval: 5000
     onTriggered: {
+      // A run that's still alive will report its exit later: that exit is
+      // this run's, so the next read doesn't take it for its own.
+      if (proc.running) reader.staleExits++
       proc.running = false
       reader.finish(-1, true)
     }
@@ -49,6 +55,10 @@ Item {
     // After the collector has the whole output (Qt delivers it before the
     // exit, but let any queued text land first).
     onExited: function(code, status) {
+      if (reader.staleExits > 0) {
+        reader.staleExits--
+        return
+      }
       backstop.stop()
       Qt.callLater(reader.finish, code, status !== 0)
     }

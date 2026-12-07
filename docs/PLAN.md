@@ -138,54 +138,90 @@ Their own mutants: safety 4 of 4 survived, fit 12 of 31 survived (the
 survivors cluster at call sites the tests don't load, and CappedRead's
 failure states).
 
-- [ ] **R6-H1 A quick launch `app` reaches the image loader** (S1, confirmed
+- [x] **R6-H1 A quick launch `app` reaches the image loader** (S1, confirmed
   in node; the reviewer froze a sealed shell with a pipe): `QuickLaunch.qml`
   pushes the raw `app` text as an icon candidate, so `/dev/zero`,
   `~/x.png` or `image://icon/x?path=<dir>` (read on the main thread) come
   from the synced file. Item 6 closed `icon`, not `app`. Fix: theme names
   only for every icon candidate from the file.
-- [ ] **R6-M1 The way back is undone by a refusal's re-read** (S2): for a
+- [x] **R6-M1 The way back is undone by a refusal's re-read** (S2): for a
   file with a partial problem (an entry without an id), the re-read puts
   `bar.visible: false` straight back. Fix: the way back as its own state
   (`shownAnyway`), applied over any layout read with a problem.
-- [ ] **R6-M2 The speed test's payload (the Wi-Fi name) still goes on argv**
+- [x] **R6-M2 The speed test's payload (the Wi-Fi name) still goes on argv**
   (S3, F1, confirmed in Omarchy's network panel): an allow-list of
   display payloads (`omarchy.osd`, `omarchy.menu`), `{}` for the rest.
-- [ ] **R6-M3 A read that fails for a moment is never retried** (S4, F5): a
+- [x] **R6-M3 A read that fails for a moment is never retried** (S4, F5): a
   slow or unreadable first read leaves the bar on the safe defaults with a
   false notice until a click. Fix: one delayed retry; a slow read-back
   isn't "not saved".
-- [ ] **R6-L1 NUL bytes** (S5, confirmed): bash drops them before the byte
+- [x] **R6-L1 NUL bytes** (S5, confirmed): bash drops them before the byte
   count, so an over-cap file can read as ok. Fix: map NUL to a byte JSON
   refuses, before counting.
-- [ ] **R6-L2 CappedRead's backstop and exit not tied to their run** (S6,
+- [x] **R6-L2 CappedRead's backstop and exit not tied to their run** (S6,
   F6).
-- [ ] **R6-L3 The agent folder's watch fires on every change in
+- [x] **R6-L3 The agent folder's watch fires on every change in
   `~/.config/omarchy`** (S7, F3, measured by both): watch the folder only
   until it exists.
-- [ ] **R6-L4 The skipped-items notice** (S8, F2): names in argv, the log
+- [x] **R6-L4 The skipped-items notice** (S8, F2): names in argv, the log
   and the toast's markup, and sent again at every plugin reload. Fix: a
   count, no names; once per shell run (Registry.js outlives reloads).
-- [ ] **R6-L5 `set`, `hide` and `show` answer before the save** (S9, F7):
+- [x] **R6-L5 `set`, `hide` and `show` answer before the save** (S9, F7):
   say "saving".
-- [ ] **R6-L6 Cost** (F4, F8): the watcher's read of our own write is
+- [x] **R6-L6 Cost** (F4, F8): the watcher's read of our own write is
   wasted (no read while a save runs; the save reads at its end); tray
   icons re-run the launcher search on every icon or tooltip change (the
   launcher icon by id and title only).
-- [ ] **R6-W Weight and docs** (fit): `saveBusy` duplicates `saveStep`,
+- [x] **R6-W Weight and docs** (fit): `saveBusy` duplicates `saveStep`,
   `readGood` duplicates `lastGood`, three in-flight fields for one write,
   "what to show when the file can't be used" answered three ways, the way
   back kept by two mechanisms, review IDs and issue numbers back in code
   comments, the skipped items logged on every parse; claims: the tray's
   launcher fallback can be an app-written file (F9), the README's settings
   problems list, test run times, the agent watch comment.
-- [ ] **R6-T Tests** (both): no test drives a slow read or a never-started
+- [x] **R6-T Tests** (both): no test drives a slow read or a never-started
   helper through the shell (a slow read taken for "missing" would write the
   defaults over the user's file: the worst outcome, untested); the new call
   sites (`OmarchyBarApi` payloads, the tray's icon sources, the strip
   budget, the bars' start-up gate) aren't loaded by any test; the static
   checks are easy to word around (a removed `timeout`, `reload()`/`text()`
   on a watch-only FileView, a namespaced `FileView`).
+Fixed 2026-12-07, each with a test that fails without it (mutation entries
+named for each, all killed, unless "by reading"):
+- H1: `QuickLaunchModel.icons` (theme names only from the file; node
+  test); the call in `QuickLaunch.qml` by reading.
+- M1: `shownAnyway` (the way back as its own state) replaces the in-memory
+  layout edit and the `edit.wayBack` flag; the next save that lands
+  writes it.
+- M2: `Hosting.argvPayload` is an allow-list; tested through the real
+  `OmarchyBarApi` in the widget test.
+- M3: one retry 3 s later for a slow or unreadable watcher read; a slow
+  read-back counts as neither saved nor failed.
+- L1: NUL → `\001` before the count. L2: `staleExits` (by reading: needs a
+  helper stalled past 5 s). L3: the folder watched only until it exists.
+  L4: a count, no names, once per shell run (`Registry.skippedNotified`);
+  a command item is skipped without a parse problem (`normalizeItem`
+  returns undefined). L5: "saving" in the replies. L6: no watcher read
+  while a save runs; the tray's launcher icon by id and title.
+- W: `saveBusy` derived from `saveStep`; `readGood` gone (`lastGood`);
+  one `inFlight` object; one `fallbackLayout()`; review IDs and issue
+  numbers out of code comments.
+- T: a read stalled past its deadline during a save (nothing written), and
+  a read-back stalled; a fresh install's bars (a second sealed
+  Quickshell); summons through `OmarchyBarApi`; the agent watch's cost;
+  static checks for namespaced `FileView`s and `reload()`/`text()`.
+  Fifteen mutation entries added or re-pointed. Still by reading: the
+  three call sites in `QuickLaunch.qml`, `Tray.qml` and `Tasks.qml`
+  (the bars aren't loaded in the tests), the bars' start-up wait beyond
+  "they come", `CappedRead`'s backstop.
+
+Weight of the round (code lines, comments and blanks left out): 117 added,
+83 removed; branches +45, -34. State: added `shownAnyway`, `readRetried`,
+`agentFolderSeen`, `inFlight`, CappedRead's `staleExits`,
+`Registry.skippedNotified`; removed `readGood`, `saveBusy` (now derived),
+`saveWritten`, `saveNext`, `saveBase`, `skippedNotified`, and the
+`edit.wayBack` flag: no net new state.
+
 - Accepted (not fixing): `transom.json` is created with default
   permissions, as by any `FileView` write (tightening it needs a helper
   after every write; it holds widget layouts and app ids, nothing secret).
