@@ -17,6 +17,14 @@ at `a61c25a`, about 6 h). R7 met the strict-review stopping rule (no
 critical or high, every planted mutant killed). Left: the live check with
 the maintainer, the version bump, the release, the `[Verify]`.
 
+- [ ] Before the `[Verify]`: check against reviewer findings Overherd's
+  release review met after ours (its CLAUDE.md rules 6 and 8, 2026-12-08):
+  runs never detached (#17219: Transom detaches every Hyprland dispatch,
+  launches, notify-send and the new `chmod`), success only once a helper
+  says it landed (#17056), what toasts keep in Omarchy's history (#15528,
+  #17307), capped lines and totals (#16425, #17159), #15104. Read the
+  reviewer's comments first; decide with the maintainer what applies.
+
 Order: the "predict the reviewer" pass first (done); then 3, 2 (done), 6,
 4, 8, 7, then 1 with 1b and 9, then 5; each fix with a test that fails
 without it and a mutation; a strict review of the delta; the full mutation
