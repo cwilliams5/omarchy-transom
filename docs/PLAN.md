@@ -15,15 +15,52 @@ below, as proposed). 0.3.0, not 0.2.2: quick launch loses its commands.
 The full mutation check on the final code: 169 of 169 killed (2026-12-07,
 at `a61c25a`, about 6 h). R7 met the strict-review stopping rule (no
 critical or high, every planted mutant killed). Left: the live check with
-the maintainer, the version bump, the release, the `[Verify]`.
+the maintainer, the version bump, the release, the `[Verify]`. Then (2026-12-08)
+the check against the reviewer's newest findings added items 10 and 11.
 
-- [ ] Before the `[Verify]`: check against reviewer findings Overherd's
-  release review met after ours (its CLAUDE.md rules 6 and 8, 2026-12-08):
-  runs never detached (#17219: Transom detaches every Hyprland dispatch,
-  launches, notify-send and the new `chmod`), success only once a helper
-  says it landed (#17056), what toasts keep in Omarchy's history (#15528,
-  #17307), capped lines and totals (#16425, #17159), #15104. Read the
-  reviewer's comments first; decide with the maintainer what applies.
+- [x] Before the `[Verify]`: checked against reviewer findings Overherd's
+  release review met after ours (its CLAUDE.md rules 6 and 8) and the
+  reviewer's comments of 2026-12-07/08 (2026-12-08). Apply: #17219 and
+  #17433 (one-shot runs detached, no limit, no order) with #17056 (a
+  record cleared before the command landed): item 10; #17590 (a list
+  written whole from a separate read): item 11. Cody chose both
+  (2026-12-08). Nothing to do: toasts (#15528, #17307: a fixed text, the
+  file's path, the layout problem, a count); lines (#16425: no line
+  reader, every collected output capped); totals (#17159: three fixed
+  files, each capped, no folder listing); #15104 (bounded read, fresh
+  read, read back: done; no native text field; rule 18). App launches
+  stay detached: an app outlives what started it, as with Omarchy's dock.
+- [ ] **10. Short runs one at a time, never detached** (#17219, #17433,
+  #17056). Every Hyprland action (`Service.dispatch`), the bar's minimize,
+  hosted widgets' `omarchy-shell` calls and the notifications are
+  detached today: during a Hyprland stall a spun wheel starts a run per
+  notch, they land in any order, and stale ones still land on recovery.
+  Show desktop clears its record before its restore lands (with the
+  taskbar buttons off, a failed restore loses its only way back). Fix:
+  `src/Runner.qml`, one Process at a time under `timeout -k`, a capped
+  queue (the oldest droppable run goes), runs that waited past their
+  moment dropped, a newer focus replacing a queued one, a backstop tied
+  to its run, done(ok) to the caller; an action's `after` steps (animation
+  back on) run 0.4 s later and are never dropped. Three runners: Hyprland
+  actions, `omarchy-shell` calls, notifications (one stalled service
+  never holds up another). Show desktop clears its record only when the
+  restore's run says it landed. `chmod 600` moves into the save's
+  read-back (`read-capped --private`): no run of its own. App launches
+  (and hosted widgets' `bar.run`, Omarchy's own API) stay detached,
+  marked `// detached-ok:` with the reason; a static check fails on any
+  other. Tests: order, one at a time, the cap, stale drops, the focus
+  replaced, `after` kept, a hung run given up on, show desktop's record
+  kept after a failed restore; mutations for each.
+- [ ] **11. List settings edited on the file as read** (#17590, #17314,
+  #17188). Tray pins, hidden and order, quick launch's apps: the new list
+  is worked out from what the bar shows and written whole, so a hand edit
+  to the same list the bar hasn't read yet is lost (rule 19's known
+  limit). Fix: such a change is a function of the list in the file as
+  read (`updateWidget(id, { key: function(list) })`): pin, unpin, hide,
+  unhide by name; remove an app by its value; a drag applied only to the
+  list it was made on (otherwise dropped and said in the log); the
+  tray's order merged as now. Tests: each with the file changed behind
+  the bar's back; mutations.
 
 Order: the "predict the reviewer" pass first (done); then 3, 2 (done), 6,
 4, 8, 7, then 1 with 1b and 9, then 5; each fix with a test that fails
