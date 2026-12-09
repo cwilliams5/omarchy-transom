@@ -646,8 +646,8 @@
   {
     "name": "r4-actions-no-deadline",
     "file": "src/Runner.qml",
-    "find": "proc.command = [\"timeout\", \"-k\", \"1\", String(job.deadline), \"bash\"",
-    "replace": "proc.command = [\"bash\"",
+    "find": "proc.command = [\"timeout\", \"-k\", \"1\", String(job.deadline)].concat(job.argv)",
+    "replace": "proc.command = job.argv",
     "why": "R4-T: an action waits on a Hyprland that doesn't answer for ever"
   },
   {
@@ -870,8 +870,8 @@
   {
     "name": "dispatch-timeout-no-kill",
     "file": "src/Runner.qml",
-    "find": "proc.command = [\"timeout\", \"-k\", \"1\", String(job.deadline), \"bash\"",
-    "replace": "proc.command = [\"timeout\", String(job.deadline), \"bash\"",
+    "find": "proc.command = [\"timeout\", \"-k\", \"1\", String(job.deadline)].concat(job.argv)",
+    "replace": "proc.command = [\"timeout\", String(job.deadline)].concat(job.argv)",
     "why": "a hyprctl that ignores the polite stop outlives its deadline"
   },
   {
@@ -1258,13 +1258,6 @@
     "find": "      if (proc.running) runner.staleExits++\n",
     "replace": "",
     "why": "a given-up run's late exit is taken for the next run's"
-  },
-  {
-    "name": "runner-output-kept",
-    "file": "src/Runner.qml",
-    "find": "\"exec \\\"$@\\\" >/dev/null 2>&1\"",
-    "replace": "\"exec \\\"$@\\\"\"",
-    "why": "a helper that prints (hyprctl's ok) writes into a closed pipe"
   },
   {
     "name": "dispatch-detached",

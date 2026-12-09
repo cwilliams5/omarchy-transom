@@ -457,9 +457,8 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 24. **Short runs go one at a time, never detached.** Every Hyprland
     action, the bar's minimize, hosted widgets' `omarchy-shell` calls,
     putting the top-bar widget back and the notifications run through
-    `Runner.qml`: one Process at a time under `timeout -k`, its output to
-    `/dev/null` (a Process with no reader closes the pipe, and `hyprctl`
-    prints "ok"), at most 8 waiting (the oldest that may be dropped goes),
+    `Runner.qml`: one Process at a time under `timeout -k`, at most 8
+    waiting (the oldest that may be dropped goes),
     a run that waited over 3 s dropped when its turn comes, a newer focus
     replacing one still waiting, an action's clean-up (its window's
     animation back on, 0.4 s later, and only for an action that ran) never
@@ -611,10 +610,11 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
   `running = false` signals only its direct child: give a helper a deadline
   of its own (`timeout`, which signals its whole process group) and a
   backstop timer.
-- **A Process with no `stdout` parser has its output channel closed**
-  (Quickshell's docs, v0.3.2): a helper that prints (`hyprctl`'s "ok")
-  writes into a closed pipe. `Runner.qml` sends a run's output to
-  `/dev/null` itself.
+- **A Process with no `stdout` parser discards its output.** Quickshell's
+  docs (v0.3.2) say the channel is "closed", but a helper's writes succeed
+  and nothing reaches the shell's log (a 200 KB write, measured in a sealed
+  Quickshell, 2026-12-08), so a helper that prints (`hyprctl`'s "ok") is
+  fine without a reader.
 - **`qs ipc call` splits an argument at its commas** (the widget harness
   passes JSON base64-encoded).
 - **FileView** (Quickshell 0.3.2):
@@ -754,7 +754,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about six hours: about 2 minutes a mutant) plants each of the 196 entries in
+    test, about six hours: about 2 minutes a mutant) plants each of the 195 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

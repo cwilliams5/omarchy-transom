@@ -55,9 +55,11 @@ the check against the reviewer's newest findings added items 10 and 11.
   `runLater` for clean-ups, only after a run that ran (found while
   building: one per dropped click would pile up, since clean-ups are
   never dropped); `read-capped --private`; `// detached-ok:` on the
-  seven launches and `bar.run`. Found by the docs: a Process with no
-  reader closes the pipe, so a run's output goes to /dev/null (hyprctl
-  prints "ok"); the test's hyprctl stand-in now prints it too. Widget
+  seven launches and `bar.run`. The test's hyprctl stand-in now prints
+  "ok" as the real one does. (A `/dev/null` wrapper, added because
+  Quickshell's docs say an unread output is "closed", was taken out
+  after R8: its mutant survived, and a sealed check showed the output is
+  discarded, a 200 KB write succeeding.) Widget
   checks: the Runner on its own (order, one at a time, the key, the cap,
   stale and keep, deadline and exit code, the backstop), a focus
   replaced behind a slowed Hyprland, clean-ups only for runs that ran,
@@ -396,9 +398,14 @@ fit together). No critical or high. Checked by the author first.
   defaults folder without an agent; the Runner checks' limits widened
   (they hung on `qs ipc` speed); `mutate.js` reports a suite that ran out
   of time as TIMEOUT, never a kill (three of the round's "kills" were
-  that). Mutations: eight new, one re-pointed, one dropped
+  that); "...and stays shown when the first save ends" timed from the
+  first write (it flaked: a fixed sleep left the qs ipc calls too little
+  room). Mutations: eight new, three re-pointed, two dropped
   (`show-desktop-forgets-on-empty`: only the stand-in's answer to an
-  empty restore, which the real one never gives, killed it).
+  empty restore, which the real one never gives, killed it;
+  `runner-output-kept`: it survived, and a sealed check showed Quickshell
+  discards an unread output, so the `/dev/null` wrapper went too). The
+  27 new or moved mutants: all killed by the checks aimed at them.
 - Accepted: R8-L4 and R8-L5 (rule 24's limits); nits (`ran` true for a
   run that couldn't start; `summon` answering true with no service; a
   dropped quick launch drag logged twice; `runLater` beside the Runner).

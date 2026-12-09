@@ -8,7 +8,7 @@ import Quickshell.Io
 // dropped rather than landing late (the marketplace reviewer's #17219,
 // #17433).
 //
-// run(argv, options) queues argv (no shell; its output goes nowhere).
+// run(argv, options) queues argv (no shell; Quickshell discards its output).
 // options:
 //   deadline  seconds before `timeout` stops it (default 2; killed a second
 //             after that if it ignores the stop)
@@ -75,9 +75,7 @@ Item {
 
   function start(job) {
     runner.current = job
-    // Its output to /dev/null: a Process with no reader closes the pipe,
-    // and a helper that prints (hyprctl's "ok") would die writing to it.
-    proc.command = ["timeout", "-k", "1", String(job.deadline), "bash", "-c", "exec \"$@\" >/dev/null 2>&1", "run"].concat(job.argv)
+    proc.command = ["timeout", "-k", "1", String(job.deadline)].concat(job.argv)
     proc.running = true
     backstop.interval = (job.deadline + 3) * 1000
     backstop.restart()

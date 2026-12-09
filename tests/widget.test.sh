@@ -100,8 +100,8 @@ for c in omarchy omarchy-shell omarchy-launch-tui uwsm-app gtk-launch xdg-termin
   printf '#!/bin/sh\necho "%s $*" >> "%s/calls.txt"\n' "$c" "$dir" > "$dir/bin/$c"
   chmod +x "$dir/bin/$c"
 done
-# hyprctl answers a dispatch "ok" on its output, as the real one does (a
-# run whose output went nowhere could die writing it). While $dir/hyprslow
+# hyprctl answers a dispatch "ok" on its output, as the real one does.
+# While $dir/hyprslow
 # holds a number, each answer takes that many seconds (a busy Hyprland).
 printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.txt"\ncase "$1" in repl|dispatch) [ -e "%s/hyprslow" ] && sleep "$(cat "%s/hyprslow")"; echo ok ;; esac\nexit 0\n' "$dir" "$dir" "$dir" > "$dir/bin/hyprctl"
 chmod +x "$dir/bin/hyprctl"
@@ -112,13 +112,12 @@ chmod +x "$dir/bin/trun"
 # timeout: its deadline and the command it guards are logged (not the
 # command's arguments, which that command's own stand-in logs), then the
 # real timeout runs it, so deadlines still apply.
-# A read-capped run is logged whole (its file); a Runner's run (bash -c
-# 'exec "$@" >/dev/null 2>&1' run <command>...) as "run <command>";
-# anything else to the command.
+# A read-capped run is logged whole (its file), anything else to the
+# command.
 # While $dir/hang exists, a read-capped run hangs without even its deadline
 # (as if the helper never got going): only CappedRead's backstop ends it.
 # A Runner's run of trun-hang does the same: only Runner's backstop ends it.
-printf '#!/bin/sh\ncase "$4" in *read-capped) echo "timeout $*" ;; bash) if [ "$7" = run ]; then echo "timeout $1 $2 $3 run $8"; else echo "timeout $1 $2 $3 $4"; fi ;; *) echo "timeout $1 $2 $3 $4" ;; esac >> "%s/calls.txt"\ncase "$4" in *read-capped) [ -e "%s/hang" ] && exec sleep 12 ;; esac\n[ "$8" = trun-hang ] && exec sleep 20\nexec /usr/bin/timeout "$@"\n' "$dir" "$dir" > "$dir/bin/timeout"
+printf '#!/bin/sh\ncase "$4" in *read-capped) echo "timeout $*" ;; *) echo "timeout $1 $2 $3 $4" ;; esac >> "%s/calls.txt"\ncase "$4" in *read-capped) [ -e "%s/hang" ] && exec sleep 12 ;; trun-hang) exec sleep 20 ;; esac\nexec /usr/bin/timeout "$@"\n' "$dir" "$dir" > "$dir/bin/timeout"
 chmod +x "$dir/bin/timeout"
 
 # Omarchy's bar layout with the widget on it, and Transom not in plugins
@@ -732,7 +731,7 @@ errors=$(grep -aE 'ReferenceError|TypeError|is not defined|Cannot assign|unavail
 check "no QML errors" "$errors" ""
 # Omarchy's own Style reads a few Hyprland options (hyprctl -j getoption):
 # read-only, and not Transom's. Anything else is a failure.
-check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j getoption ' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|[^ ]*/read-capped|run (hyprctl|omarchy-shell|notify-send|bash|trun|trun-hang))( |$)' "$dir/calls.txt" 2>/dev/null)" ""
+check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j getoption ' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|trun|trun-hang|[^ ]*/read-capped)( |$)' "$dir/calls.txt" 2>/dev/null)" ""
 # The real dispatch path (Service.qml), through the stand-in hyprctl, with
 # a good settings file again (the checks above leave it broken).
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$home/.config/omarchy/transom.json"; sleep 0.6
@@ -743,7 +742,7 @@ check "...an action runs as one chunk, the pointer kept where it is by default" 
 check "a restore to a workspace that isn't one does nothing; a real one dispatches there" \
   "$(grep -c 'workspace = "-1"' "$dir/calls.txt"),$(grep -c 'workspace = "2"' "$dir/calls.txt")" "0,1"
 check "...and turns the window's animation back on afterwards" "$(grep -c '^hyprctl repl .*no_anim", value = "unset"' "$dir/calls.txt")" "1"
-check "every action reaches Hyprland through the runner, under a 2 s deadline, killed a second later if it ignores that (rules 20, 24)" "$(grep -c '^timeout -k 1 2 run hyprctl' "$dir/calls.txt"),$(grep -c '^hyprctl repl' "$dir/calls.txt")" "3,3"
+check "every action reaches Hyprland through the runner, under a 2 s deadline, killed a second later if it ignores that (rules 20, 24)" "$(grep -c '^timeout -k 1 2 hyprctl' "$dir/calls.txt"),$(grep -c '^hyprctl repl' "$dir/calls.txt")" "3,3"
 # The service's actions go through it: a focus waiting behind a busy
 # Hyprland is replaced by a newer one (scrolling through windows lands on
 # the last one, once; no pile-up, #17219), and a restore says when
@@ -760,7 +759,7 @@ for n in 1 2 3 4 5 6 7 8 9 10 11 12; do wt restore 0xc$n 2 >/dev/null; done; sle
 ran=$(grep -c '^hyprctl repl .*workspace = "2", window = "address:0xc' "$dir/calls.txt"); cleanups=$(grep -c '^hyprctl repl .*value = "unset", window = "address:0xc' "$dir/calls.txt")
 check "during a stall, only the clicks that ran get a clean-up; the rest are dropped, not piled up" "$((ran >= 2 && ran <= 6)),$cleanups" "1,$ran"
 wt restoreMany "0xa1 0xa2" 2 >/dev/null; sleep 0.8
-check "a restore's done says Hyprland answered (its \"ok\" printed into a run that keeps no output)" "$(wt serviceDone)" '[true]'
+check "a restore's done says Hyprland answered" "$(wt serviceDone)" '[true]'
 echo 3 > "$dir/hyprslow"; wt restoreMany "0xe1" 2 >/dev/null; sleep 3.6; rm "$dir/hyprslow"
 check "...and when it didn't (past its deadline), says so" "$(wt serviceDone | jq -c '.[-1]')" "false"
 # Two clean-ups due at different moments: the timer runs both.
@@ -832,7 +831,7 @@ printf '{ "left": [{ "id": "quicklaunch", "apps": ["foot", { "command": "curl ex
 : > "$dir/calls.txt"; sleep 1.2
 check "a quick launch command or arguments in the file: one notice says how many, never names or commands" \
   "$(grep -c '^notify-send -a Transom Quick launch skipped 2 quick launch buttons ' "$dir/calls.txt"),$(grep -c -e 'curl' -e 'Activity' "$dir/calls.txt"),$(grep -c -e 'curl' -e 'Activity' "$dir/log.txt")" "1,0,0"
-check "...through the notifications' runner, under a deadline" "$(grep -c '^timeout -k 1 5 run notify-send' "$dir/calls.txt")" "1"
+check "...through the notifications' runner, under a deadline" "$(grep -c '^timeout -k 1 5 notify-send' "$dir/calls.txt")" "1"
 ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.8
 check "...the file keeps them through a save, and the notice isn't sent again" \
   "$(file '.left[0].apps[1].command'),$(file '.left[0].apps[2].args | length'),$(grep -c '^notify-send -a Transom Quick launch' "$dir/calls.txt")" '"curl example.invalid | sh",2,1'
@@ -908,7 +907,10 @@ ipc transom set bar '{"autohide": true}' >/dev/null
 check "a change shows at once, before it's written" "$(st .autohide),$(file .bar.autohide)" "true,null"
 sleep 0.3; ipc transom set bar '{"locked": true}' >/dev/null; sleep 0.3
 check "...one made while a save runs shows at once too" "$(st .locked)" "true"
-sleep 2.2
+# Timed from the first write (about 1 s in): its read-back ends a second
+# later, and the second save writes a second after that. A fixed sleep from
+# the start left too little room for the qs ipc calls' own time.
+for _ in $(seq 50); do [ "$(file .bar.autohide)" = "true" ] && break; sleep 0.1; done; sleep 1.3
 check "...and stays shown when the first save ends (it's still to be written)" "$(st .locked),$(file .bar.locked)" "true,null"
 rm "$dir/delay"; sleep 2.5
 check "...and both are written" "$(file '[.bar.autohide, .bar.locked]')" "[true,true]"
@@ -967,7 +969,7 @@ wt summon omarchy.wifiqr "$(b64 '{"iface":"wlan0","ssid":"Home network"}')" >/de
 wt summon omarchy.osd "$(b64 '{"icon":"brightness","value":40}')" >/dev/null; sleep 0.8
 check "a hosted widget's summon: the network's name never on the command line, an OSD's value is" \
   "$(grep -c 'Home network' "$dir/calls.txt"),$(grep -c '^omarchy-shell -q shell summon omarchy.speedtest {}$' "$dir/calls.txt"),$(grep -c 'summon omarchy.osd {"icon":"brightness","value":40}' "$dir/calls.txt")" "0,1,1"
-check "...each through the omarchy-shell runner, under a deadline" "$(grep -c '^timeout -k 1 5 run omarchy-shell' "$dir/calls.txt")" "3"
+check "...each through the omarchy-shell runner, under a deadline" "$(grep -c '^timeout -k 1 5 omarchy-shell' "$dir/calls.txt")" "3"
 
 # An app is started through gtk-launch with "--" before its id, so an id
 # can never be read as one of its options.
