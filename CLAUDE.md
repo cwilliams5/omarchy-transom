@@ -28,8 +28,10 @@ in the shell, rule 23; quick launch runs apps only; tray icons by theme
 name; helper deadlines and caps; privacy in argv and the log; a budget for
 live previews; each save read back), then a strict review (R6, PLAN) and
 its fixes, then a second (R7, no critical or high) and its fixes; the
-full mutation check killed 169 of 169. Next: a live check with the
-maintainer, the version bump, the release, the `[Verify]`.
+full mutation check killed 169 of 169. Then (2026-12-08) a check against
+the reviewer's newest findings added short runs one at a time (rule 24)
+and list settings changed on the file as read (rule 19). Next: a live
+check with the maintainer, the version bump, the release, the `[Verify]`.
 
 What 0.2.1 changes (`docs/PLAN.md`, 0.2.1): the settings save rebuilt
 (every save is the file read afresh plus the one change, rule 19); the
@@ -157,6 +159,8 @@ src/                  the code (QML and JS; the paths below and elsewhere
   Hosting.js            which of Omarchy's widgets the bottom bar hosts
   Defaults.js           the release layout (widgets and sections only)
   CappedRead.qml        reads a small file through read-capped (rule 23)
+  Runner.qml            runs short helpers one at a time, under a deadline,
+                        never detached (rule 24)
   read-capped           prints a regular file under a cap, or says why not
   Settings.js           reads transom.json (readLayout: problems pause saving)
                         and checks an entry against a widget's spec
@@ -361,8 +365,9 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     unchanged, so it's now said (`saveError`), not missed. A read-back
     that was only too slow counts as saved (the write reported success;
     the read for the bar shows what's there). After each write that lands,
-    the file is made private to the user's account (`chmod 600`, as
-    Omarchy's own `shell.json` is): it lists their apps. A list setting
+    the read-back first makes the file private to the user's account
+    (`read-capped --private`: `chmod 600`, as Omarchy's own `shell.json`
+    is; no run of its own): it lists their apps. A list setting
     (tray pins, hidden names and order, quick launch's apps) changes as a
     function of the list as read (`updateWidget(id, { key: function })`,
     `Settings.listEdit`): pin, hide, unhide and remove go by name or value,
@@ -447,6 +452,28 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     a check followed by a read (#16472, #16912). `defaults.json` became a
     constant (`Defaults.js`) for the same reason.
 
+24. **Short runs go one at a time, never detached.** Every Hyprland
+    action, the bar's minimize, hosted widgets' `omarchy-shell` calls,
+    putting the top-bar widget back and the notifications run through
+    `Runner.qml`: one Process at a time under `timeout -k`, its output to
+    `/dev/null` (a Process with no reader closes the pipe, and `hyprctl`
+    prints "ok"), at most 8 waiting (the oldest that may be dropped goes),
+    a run that waited over 3 s dropped when its turn comes, a newer focus
+    replacing one still waiting, an action's clean-up (its window's
+    animation back on, 0.4 s later) never dropped, a backstop tied to its
+    run, and done(ok) for the caller. Three runners (Hyprland actions,
+    `omarchy-shell`, notifications), so one stalled service never holds up
+    another. Show desktop's record lets go of windows only once Hyprland
+    has taken the restore (with the taskbar buttons off it's their only way
+    back); its minimize chain is a Process of its own (rule 20). Only app
+    launches stay detached (and a hosted widget's own `bar.run`, as
+    Omarchy's API runs it): an app outlives what started it, as with
+    Omarchy's dock. Each says so in a `// detached-ok:` comment, and
+    `tests/scripts.test.sh` fails on any other. Why: during a Hyprland
+    stall, a spun wheel started a run per notch, landing in any order and
+    late, and show desktop forgot windows it never got back (the
+    marketplace reviewer's #17219, #17433, #17056; 0.3.0).
+
 ## How it works, in one screen
 
 - **Service.qml** loads as an Omarchy `service` plugin. Omarchy's `bar` kind
@@ -476,9 +503,9 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 - **Windows** come from Quickshell's `Hyprland.toplevels`, turned into plain
   objects by `TasksModel.describe`; `TasksModel.belongsTo` decides which
   taskbar shows each one (`windows`: workspace, monitor or all).
-- **Actions** are Hyprland Lua dispatches run with `hyprctl dispatch`
-  through `Util.execDetached` (`Service.dispatch`, logged with the
-  `transom:` prefix). Bringing a window forward is focus + `alter_zorder
+- **Actions** are Hyprland Lua chunks run with `hyprctl repl` through the
+  actions runner, one at a time (`Service.dispatch`, `Runner.qml`, rule 24;
+  logged with the `transom:` prefix). Bringing a window forward is focus + `alter_zorder
   top`; a real maximized window gets the un-maximize/raise/re-maximize
   workaround (`raiseSteps`, bar option `maximizedRaiseWorkaround`) for a
   Hyprland 0.56.2 stacking bug.
@@ -577,6 +604,10 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
   `running = false` signals only its direct child: give a helper a deadline
   of its own (`timeout`, which signals its whole process group) and a
   backstop timer.
+- **A Process with no `stdout` parser has its output channel closed**
+  (Quickshell's docs, v0.3.2): a helper that prints (`hyprctl`'s "ok")
+  writes into a closed pipe. `Runner.qml` sends a run's output to
+  `/dev/null` itself.
 - **`qs ipc call` splits an argument at its commas** (the widget harness
   passes JSON base64-encoded).
 - **FileView** (Quickshell 0.3.2):
@@ -602,7 +633,11 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     a file created later is reported (`onWatchedDirectoryChanged`). A
     FileView whose path is a folder reports every change in that folder
     and its parent (a folder is never in the watcher's `files()`): watch a
-    folder only until it exists. A
+    folder only until it exists. A file that appears while its watch is
+    being pointed afresh can end up watched by nobody, so every later
+    rewrite goes unseen (seen as a flaky check on the agent file,
+    2026-12-08; rewrites of a file that was there when its watch was set
+    are reported): point the watch at it again once a read finds it. A
     missing folder isn't watched: watch the folder's own path from its
     parent to see it appear (the agent file's `defaults/`). A watched path
     that was a symlink stays on its old target after the link is replaced,
@@ -673,11 +708,11 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
 
 ## Working on it
 
-- **Tests:** `tests/run` before every commit (about two and a half minutes, nothing on
+- **Tests:** `tests/run` before every commit (about three minutes, nothing on
   screen, nothing written outside temp folders):
-  - `node tests/run.js` (144 tests): every pure `.js` file but `CaptureCache.js`
+  - `node tests/run.js` (147 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (37 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (39 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
@@ -685,7 +720,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     code (every `timeout` has `-k` and wraps its pipeline, every collected
     output is capped, no `FileView` reads), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (148 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (163 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -711,7 +746,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about six hours: about 2 minutes a mutant) plants each of the 169 entries in
+    test, about six hours: about 2 minutes a mutant) plants each of the 189 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
@@ -732,7 +767,12 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     title), the strip's budget (`Tasks.qml` → `hasLivePreview`); that the
     bars wait for the first read (only that a fresh install gets them);
     and `CappedRead`'s backstop and stale exits (a helper that stalls past
-    5 s). Hosted widgets' summons are tested through `OmarchyBarApi`. The widget test
+    5 s). The list changes' call sites (`Tray.qml`, `QuickLaunch.qml`,
+    `BarMenu.qml`: the model functions are tested in node, and the service
+    path with a pin and a hide shaped like Tray's), the agent watch's
+    re-point once the file is found (the race it closes can't be made to
+    happen on demand), and that an action's clean-up is queued as one
+    that's never dropped (Runner's `keep` is tested on its own). Hosted widgets' summons are tested through `OmarchyBarApi`. The widget test
     does run the real dispatch path (`focusWindow`, `restoreWindow`) through
     a stand-in `hyprctl`.
 - **Try a change live:** commit on a branch in the working copy, then

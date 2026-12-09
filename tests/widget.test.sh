@@ -96,17 +96,29 @@ Item {
 EOF
 
 # Every command Transom runs, logged instead of run.
-for c in hyprctl omarchy omarchy-shell omarchy-launch-tui uwsm-app gtk-launch xdg-terminal-exec notify-send; do
+for c in omarchy omarchy-shell omarchy-launch-tui uwsm-app gtk-launch xdg-terminal-exec notify-send; do
   printf '#!/bin/sh\necho "%s $*" >> "%s/calls.txt"\n' "$c" "$dir" > "$dir/bin/$c"
   chmod +x "$dir/bin/$c"
 done
+# hyprctl answers a dispatch "ok" on its output, as the real one does (a
+# run whose output went nowhere could die writing it). While $dir/hyprslow
+# holds a number, each answer takes that many seconds (a busy Hyprland).
+printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.txt"\ncase "$1" in repl|dispatch) [ -e "%s/hyprslow" ] && sleep "$(cat "%s/hyprslow")"; echo ok ;; esac\nexit 0\n' "$dir" "$dir" "$dir" > "$dir/bin/hyprctl"
+chmod +x "$dir/bin/hyprctl"
+# trun <name> <seconds> [code]: a run for the Runner checks, logged to
+# runner.txt as it starts and ends.
+printf '#!/bin/sh\necho "start $1" >> "%s/runner.txt"\nsleep "$2"\necho "end $1" >> "%s/runner.txt"\nexit "${3:-0}"\n' "$dir" "$dir" > "$dir/bin/trun"
+chmod +x "$dir/bin/trun"
 # timeout: its deadline and the command it guards are logged (not the
 # command's arguments, which that command's own stand-in logs), then the
 # real timeout runs it, so deadlines still apply.
-# A read-capped run is logged whole (its file), anything else to the command.
+# A read-capped run is logged whole (its file); a Runner's run (bash -c
+# 'exec "$@" >/dev/null 2>&1' run <command>...) as "run <command>";
+# anything else to the command.
 # While $dir/hang exists, a read-capped run hangs without even its deadline
 # (as if the helper never got going): only CappedRead's backstop ends it.
-printf '#!/bin/sh\ncase "$4" in *read-capped) echo "timeout $*" ;; *) echo "timeout $1 $2 $3 $4" ;; esac >> "%s/calls.txt"\ncase "$4" in *read-capped) [ -e "%s/hang" ] && exec sleep 12 ;; esac\nexec /usr/bin/timeout "$@"\n' "$dir" "$dir" > "$dir/bin/timeout"
+# A Runner's run of trun-hang does the same: only Runner's backstop ends it.
+printf '#!/bin/sh\ncase "$4" in *read-capped) echo "timeout $*" ;; bash) if [ "$7" = run ]; then echo "timeout $1 $2 $3 run $8"; else echo "timeout $1 $2 $3 $4"; fi ;; *) echo "timeout $1 $2 $3 $4" ;; esac >> "%s/calls.txt"\ncase "$4" in *read-capped) [ -e "%s/hang" ] && exec sleep 12 ;; esac\n[ "$8" = trun-hang ] && exec sleep 20\nexec /usr/bin/timeout "$@"\n' "$dir" "$dir" > "$dir/bin/timeout"
 chmod +x "$dir/bin/timeout"
 
 # Omarchy's bar layout with the widget on it, and Transom not in plugins
@@ -149,6 +161,7 @@ ShellRoot {
     property var barConfig: ({ layout: widgetOnLayout ? { right: [{ id: "io.github.cwilliams5.transom" }] } : {} })
     property bool widgetOnLayout: true
     property var bar: ({ barHidden: false })
+    property string pluginId: "io.github.cwilliams5.transom"
   }
   T.Service { id: svc; shell: fakeShell; startupGraceMs: 1500 }
   // What Omarchy's bar hands a widget. shell is null, so the widget finds
@@ -178,8 +191,13 @@ ShellRoot {
     property string chainCommand: "sleep 1"
     property var minimizes: []
     property var restores: []
+    // Whether Hyprland takes a restore (its done(ok)).
+    property bool restoreLands: true
     function minimizeCommand(addresses) { minimizes = minimizes.concat([addresses.join(",")]); return chainCommand }
-    function restoreWindows(addresses, workspaceId) { restores = restores.concat([workspaceId + ":" + addresses.join(",")]) }
+    function restoreWindows(addresses, workspaceId, done) {
+      restores = restores.concat([workspaceId + ":" + addresses.join(",")])
+      if (done) done(restoreLands)
+    }
     function dismissPopups() {}
   }
   TW.ShowDesktop { id: sd; bar: fakeTaskbar; workspaceId: 2; toplevels: [] }
@@ -191,7 +209,11 @@ ShellRoot {
     }
   }
   // What Transom hands a hosted Omarchy widget as its bar: its summons.
-  TU.OmarchyBarApi { id: barApi }
+  TU.OmarchyBarApi { id: barApi; service: svc }
+  // Runner.qml on its own, with short limits, running trun; what each run's
+  // done(ok) said, in order. And done(ok) of the service's real restores.
+  T.Runner { id: tr; name: "test"; cap: 3; staleMs: 1500 }
+  QtObject { id: doneLog; property var runner: []; property var service: [] }
   // An app icon and a menu row, for the icon checks.
   Item {
     width: 300
@@ -242,6 +264,18 @@ ShellRoot {
     function focus(address: string): string { svc.focusWindow(address); return "ok" }
     function restore(address: string, workspace: int): string { svc.restoreWindow(address, workspace); return "ok" }
     function minimizeCmd(address: string): string { return svc.minimizeCommand([address]) }
+    function trRun(name: string, secs: string, key: string, keep: bool, deadline: int, code: int): string {
+      tr.run([name === "hang" ? "trun-hang" : "trun", name, secs, String(code)], { key: key, keep: keep, deadline: deadline,
+        done: function(ok) { doneLog.runner = doneLog.runner.concat([name + ":" + ok]) } })
+      return "ok"
+    }
+    function trState(): string { return JSON.stringify({ done: doneLog.runner, waiting: tr.queue.length, running: !!tr.current }) }
+    function trReset(): string { doneLog.runner = []; return "ok" }
+    function restoreMany(addresses: string, workspace: int): string {
+      svc.restoreWindows(addresses.split(" "), workspace, function(ok) { doneLog.service = doneLog.service.concat([ok]) })
+      return "ok"
+    }
+    function serviceDone(): string { return JSON.stringify(doneLog.service) }
     // List changes as the bar's menus make them: quick launch's pin (the
     // service's own), and a tray icon hidden as Tray.qml does it.
     function pinQL(id: string): string { svc.pinToQuickLaunch(id); return "ok" }
@@ -261,8 +295,9 @@ ShellRoot {
       svc.updateWidget("bar", { iconTint: "text" })
       return "ok"
     }
+    function sdLands(on: bool): string { fakeTaskbar.restoreLands = on; return "ok" }
     function sdReset(chain: string, deadline: int, settle: int): string {
-      fakeTaskbar.minimizes = []; fakeTaskbar.restores = []; fakeTaskbar.chainCommand = chain
+      fakeTaskbar.minimizes = []; fakeTaskbar.restores = []; fakeTaskbar.chainCommand = chain; fakeTaskbar.restoreLands = true
       sd.chainDeadlineMs = deadline; sd.settleMs = settle; sd.workspaceId = 2; sd.minimizedByUs = ({})
       return "ok"
     }
@@ -284,7 +319,8 @@ ShellRoot {
     function sdWorkspace(id: int): string { sd.workspaceId = id; return "ok" }
     function sdClick(): string { sd.clicked(); return "ok" }
     function sdState(): string {
-      return JSON.stringify({ busy: sd.busy, queued: sd.queued, minimizes: fakeTaskbar.minimizes, restores: fakeTaskbar.restores, windows: sd.toplevels.length, open: sd.openWindows() })
+      return JSON.stringify({ busy: sd.busy, queued: sd.queued, minimizes: fakeTaskbar.minimizes, restores: fakeTaskbar.restores, windows: sd.toplevels.length, open: sd.openWindows(),
+        record: sd.minimizedByUs[sd.workspaceId] || [] })
     }
     function topBar(hidden: bool): string { fakeShell.bar = { barHidden: hidden }; return String(svc.hidden) }
     // Icons, read in the same call that sets them: a synchronous load is
@@ -517,11 +553,19 @@ until_t "$t0" 2.6
 check "show desktop: a click minimizes the workspace's windows, the active one last" "$first" '[["0xa,0xb"],true]'
 check "...a second click while they go down waits: no second minimize" "$second" '[["0xa,0xb"],true]'
 check "...and once they're down and tagged, brings them all back" "$(sdst '[.restores, .busy, .queued]')" '[["2:0xa,0xb"],false,false]'
+check "...and lets go of them once Hyprland took the restore" "$(sdst .record)" '[]'
 
 sdreset "sleep 0.2" 5000 200; wt sdWindows "$open2" >/dev/null
 wt sdClick >/dev/null; sleep 0.8; wt sdWindows "$stale" >/dev/null; wt sdClick >/dev/null
 wt sdWindows "$down" >/dev/null; wt sdClick >/dev/null
 check "...a click that finds nothing to bring back (tags not read yet) keeps the record" "$(sdst .restores)" '["2:","2:0xa,0xb"]'
+# A restore Hyprland didn't take (a stall past its deadline): the record
+# keeps the windows, so the next click brings them back (#17056; with the
+# taskbar buttons off, it's their only way back).
+sdreset "sleep 0.2" 5000 200; wt sdLands false >/dev/null; wt sdWindows "$open2" >/dev/null
+wt sdClick >/dev/null; sleep 0.8; wt sdWindows "$down" >/dev/null
+wt sdClick >/dev/null; wt sdClick >/dev/null; sleep 0.2
+check "...a restore Hyprland didn't take keeps the record: the next click tries again" "$(sdst '[.restores, .record]')" '[["2:0xa,0xb","2:0xa,0xb"],["0xa","0xb"]]'
 # Something opened between two clicks: the second minimizes it and keeps the
 # first click's windows, so the next brings all of them back (with the
 # taskbar buttons off, show desktop is their only way back).
@@ -631,11 +675,38 @@ check "a menu row's theme icon loads at once, on the main thread" "$(wt rowIcon 
 check "...its icon file in the background" "$(wt rowIcon "file://$dir/icons/file2.png" | jq -c '.[0] | [.status, .async]')" '[2,true]'
 check "no icon came out as Quickshell's 'missing' picture" "$(grep -c 'Could not load icon' "$dir/log.txt")" "0"
 
+# Runner.qml (rule 24): short runs one at a time, in order, never
+# detached; at most 3 waiting here, the oldest dropped first; a run that
+# waited over 1.5 s dropped when its turn comes; a newer run with the same
+# key replacing one waiting; a clean-up never dropped; a deadline; and a
+# backstop for a run that never reports back.
+trst() { wt trState | jq -c "$1"; }
+runs() { paste -sd, "$dir/runner.txt"; }
+: > "$dir/runner.txt"; wt trReset >/dev/null
+for r in a b c; do wt trRun $r 0.3 "" false 2 0 >/dev/null; done; sleep 1.5
+check "Runner: one run at a time, in the order asked" "$(runs)" "start a,end a,start b,end b,start c,end c"
+check "...each done once it exits 0" "$(trst .done)" '["a:true","b:true","c:true"]'
+: > "$dir/runner.txt"; wt trReset >/dev/null
+wt trRun x 0.6 "" false 2 0 >/dev/null; wt trRun f1 0.05 focus false 2 0 >/dev/null; wt trRun f2 0.05 focus false 2 0 >/dev/null; sleep 1.2
+check "...a newer run with the same key replaces one waiting" "$(runs),$(trst .done)" 'start x,end x,start f2,end f2,["f1:false","x:true","f2:true"]'
+: > "$dir/runner.txt"; wt trReset >/dev/null
+wt trRun h 0.8 "" false 2 0 >/dev/null; for q in q1 q2 q3 q4 q5; do wt trRun $q 0.05 "" false 2 0 >/dev/null; done; sleep 1.6
+check "...at most 3 wait, the oldest dropped first" "$(grep -c '^start' "$dir/runner.txt"),$(trst .done)" '4,["q1:false","q2:false","h:true","q3:true","q4:true","q5:true"]'
+: > "$dir/runner.txt"; wt trReset >/dev/null
+wt trRun s 2 "" false 3 0 >/dev/null; wt trRun k 0.05 "" true 2 0 >/dev/null; wt trRun n 0.05 "" false 2 0 >/dev/null; sleep 2.8
+check "...a run that waited past its moment is dropped; a clean-up never is" "$(runs),$(trst .done)" 'start s,end s,start k,end k,["s:true","k:true","n:false"]'
+: > "$dir/runner.txt"; wt trReset >/dev/null
+wt trRun late 5 "" false 1 0 >/dev/null; wt trRun then 0.05 "" false 2 0 >/dev/null; wt trRun bad 0.05 "" false 2 3 >/dev/null; sleep 2.2
+check "...one past its deadline is stopped and failed, as is one that exits non-zero; the next runs" "$(trst .done),$(grep -c 'end late' "$dir/runner.txt")" '["late:false","then:true","bad:false"],0'
+: > "$dir/runner.txt"; wt trReset >/dev/null
+wt trRun hang 0 "" false 1 0 >/dev/null; wt trRun on 0.05 "" true 2 0 >/dev/null; sleep 4.8
+check "...one that never reports back is given up on by the backstop, and the next runs" "$(trst '[.done, .running]')" '[["hang:false","on:true"],false]'
+
 errors=$(grep -aE 'ReferenceError|TypeError|is not defined|Cannot assign|unavailable|Failed to load|Unable to assign' "$dir/log.txt" | grep -v qmlscanner || true)
 check "no QML errors" "$errors" ""
 # Omarchy's own Style reads a few Hyprland options (hyprctl -j getoption):
 # read-only, and not Transom's. Anything else is a failure.
-check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j getoption ' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (hyprctl|bash|chmod|[^ ]*/read-capped)( |$)' "$dir/calls.txt" 2>/dev/null)" ""
+check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j getoption ' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|[^ ]*/read-capped|run (hyprctl|omarchy-shell|notify-send|bash|trun|trun-hang))( |$)' "$dir/calls.txt" 2>/dev/null)" ""
 # The real dispatch path (Service.qml), through the stand-in hyprctl, with
 # a good settings file again (the checks above leave it broken).
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$home/.config/omarchy/transom.json"; sleep 0.6
@@ -646,7 +717,25 @@ check "...an action runs as one chunk, the pointer kept where it is by default" 
 check "a restore to a workspace that isn't one does nothing; a real one dispatches there" \
   "$(grep -c 'workspace = "-1"' "$dir/calls.txt"),$(grep -c 'workspace = "2"' "$dir/calls.txt")" "0,1"
 check "...and turns the window's animation back on afterwards" "$(grep -c '^hyprctl repl .*no_anim", value = "unset"' "$dir/calls.txt")" "1"
-check "every action reaches Hyprland under a 2 s deadline, killed a second later if it ignores that (rule 20)" "$(grep -c '^timeout -k 1 2 hyprctl' "$dir/calls.txt"),$(grep -c '^hyprctl repl' "$dir/calls.txt")" "3,3"
+check "every action reaches Hyprland through the runner, under a 2 s deadline, killed a second later if it ignores that (rules 20, 24)" "$(grep -c '^timeout -k 1 2 run hyprctl' "$dir/calls.txt"),$(grep -c '^hyprctl repl' "$dir/calls.txt")" "3,3"
+# The service's actions go through it: a focus waiting behind a busy
+# Hyprland is replaced by a newer one (scrolling through windows lands on
+# the last one, once; no pile-up, #17219), and a restore says when
+# Hyprland answered (show desktop's record waits for that).
+: > "$dir/calls.txt"; echo 0.5 > "$dir/hyprslow"
+wt focus 0x11 >/dev/null; wt focus 0x12 >/dev/null; wt focus 0x13 >/dev/null; sleep 1.6; rm "$dir/hyprslow"
+check "a focus waiting behind a busy Hyprland is replaced by a newer one" \
+  "$(grep -c '^hyprctl repl .*address:0x11' "$dir/calls.txt"),$(grep -c 'address:0x12' "$dir/calls.txt"),$(grep -c '^hyprctl repl .*address:0x13' "$dir/calls.txt")" "1,0,1"
+# Clicks dropped during a stall (too many waiting, or waiting too long)
+# never ran, so they get no clean-up run either: clean-ups are never
+# dropped, and one per dropped click would pile up all the same.
+: > "$dir/calls.txt"; echo 1 > "$dir/hyprslow"
+for n in 1 2 3 4 5 6 7 8 9 10 11 12; do wt restore 0xc$n 2 >/dev/null; done; sleep 9; rm "$dir/hyprslow"
+ran=$(grep -c '^hyprctl repl .*workspace = "2", window = "address:0xc' "$dir/calls.txt"); cleanups=$(grep -c '^hyprctl repl .*value = "unset", window = "address:0xc' "$dir/calls.txt")
+check "during a stall, only the clicks that ran get a clean-up; the rest are dropped, not piled up" "$((ran >= 2 && ran <= 6)),$cleanups" "1,$ran"
+wt restoreMany "0xa1 0xa2" 2 >/dev/null; sleep 0.8
+check "a restore's done says Hyprland answered (its \"ok\" printed into a run that keeps no output)" "$(wt serviceDone)" '[true]'
+
 check "the bar's minimizes keep the pointer too" "$(wt minimizeCmd 0xabc | grep -c -- '--keep-pointer')" "1"
 # The code is in src/, minimize at the plugin's top level (users' Super+M
 # lines point there): the command must name the script where it is.
@@ -711,6 +800,7 @@ printf '{ "left": [{ "id": "quicklaunch", "apps": ["foot", { "command": "curl ex
 : > "$dir/calls.txt"; sleep 1.2
 check "a quick launch command or arguments in the file: one notice says how many, never names or commands" \
   "$(grep -c '^notify-send -a Transom Quick launch skipped 2 quick launch buttons ' "$dir/calls.txt"),$(grep -c -e 'curl' -e 'Activity' "$dir/calls.txt"),$(grep -c -e 'curl' -e 'Activity' "$dir/log.txt")" "1,0,0"
+check "...through the notifications' runner, under a deadline" "$(grep -c '^timeout -k 1 5 run notify-send' "$dir/calls.txt")" "1"
 ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.8
 check "...the file keeps them through a save, and the notice isn't sent again" \
   "$(file '.left[0].apps[1].command'),$(file '.left[0].apps[2].args | length'),$(grep -c '^notify-send -a Transom Quick launch' "$dir/calls.txt")" '"curl example.invalid | sh",2,1'
@@ -835,9 +925,10 @@ check "files saved elsewhere in ~/.config/omarchy don't read the agent file" "$(
 : > "$dir/calls.txt"
 wt summon omarchy.speedtest "$(b64 '{"connection":"Home network"}')" >/dev/null
 wt summon omarchy.wifiqr "$(b64 '{"iface":"wlan0","ssid":"Home network"}')" >/dev/null
-wt summon omarchy.osd "$(b64 '{"icon":"brightness","value":40}')" >/dev/null; sleep 0.3
+wt summon omarchy.osd "$(b64 '{"icon":"brightness","value":40}')" >/dev/null; sleep 0.8
 check "a hosted widget's summon: the network's name never on the command line, an OSD's value is" \
   "$(grep -c 'Home network' "$dir/calls.txt"),$(grep -c '^omarchy-shell -q shell summon omarchy.speedtest {}$' "$dir/calls.txt"),$(grep -c 'summon omarchy.osd {"icon":"brightness","value":40}' "$dir/calls.txt")" "0,1,1"
+check "...each through the omarchy-shell runner, under a deadline" "$(grep -c '^timeout -k 1 5 run omarchy-shell' "$dir/calls.txt")" "3"
 
 # An app is started through gtk-launch with "--" before its id, so an id
 # can never be read as one of its options.

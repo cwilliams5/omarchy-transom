@@ -110,8 +110,8 @@ Item {
       return
     }
     var open = root.openWindows()
-    var next = Object.assign({}, root.minimizedByUs)
     if (open.length > 0) {
+      var next = Object.assign({}, root.minimizedByUs)
       root.busy = true
       root.chainStartedAt = Date.now()
       console.log("transom: show desktop: minimize " + open.join(" "))
@@ -124,14 +124,21 @@ Item {
       // Kept with any it minimized before that are still down: with the
       // taskbar buttons switched off, this record is their only way back.
       next[root.workspaceId] = root.stillMinimized().concat(open)
+      root.minimizedByUs = next
     } else {
       var back = root.stillMinimized()
-      root.bar.restoreWindows(back, root.workspaceId)
-      // Nothing to bring back keeps the record: an empty answer may only
-      // mean the tags weren't read back yet.
-      if (back.length > 0) next[root.workspaceId] = []
+      var workspace = root.workspaceId
+      // The record lets go of these windows only once Hyprland has taken
+      // the restore (#17056): with the taskbar buttons off, it's their only
+      // way back. Nothing to bring back keeps it too: an empty answer may
+      // only mean the tags weren't read back yet.
+      root.bar.restoreWindows(back, workspace, function(ok) {
+        if (!ok) return
+        var after = Object.assign({}, root.minimizedByUs)
+        after[workspace] = (after[workspace] || []).filter(function(address) { return back.indexOf(address) < 0 })
+        root.minimizedByUs = after
+      })
     }
-    root.minimizedByUs = next
   }
 
   // The minimizes are down: wait for the tags, then run a queued click.

@@ -114,6 +114,7 @@ Item {
   // Runs a command line as its own app (uwsm-app), like Omarchy's launchers.
   function runApp(argv) {
     if (!argv || argv.length === 0) return
+    // detached-ok: an app, which outlives what started it.
     Util.execArgv(["uwsm-app", "--"].concat(argv))
   }
 
@@ -127,6 +128,7 @@ Item {
     // runs as a command (QuickLaunchModel.runsCommand).
     if (item.special) {
       // Omarchy's own launchers start their app themselves.
+      // detached-ok: a launcher, which starts an app that outlives it.
       Util.execArgv(QuickLaunchModel.SPECIALS[item.special].command)
     } else if (!button.entry) {
       console.warn("transom: quick launch: button " + (item.at + 1) + " names no installed app")

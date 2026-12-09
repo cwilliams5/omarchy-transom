@@ -287,6 +287,7 @@ Item {
   // Starts the app again. Most apps open a new window when started while
   // running.
   function newWindow(entry) {
+    // detached-ok: Omarchy's agent picker, which starts an app.
     if (taskbar.appIdOf(entry.toplevel) === taskbar.agentAppId) Util.execArgv(["omarchy-agent", "--pick"])
     else if (taskbar.bar) taskbar.bar.launchEntry(taskbar.entryFor(taskbar.appIdOf(entry.toplevel)))
   }

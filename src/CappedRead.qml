@@ -19,6 +19,8 @@ Item {
   property string path: ""
   property int cap: 262144
   property string script: ""
+  // The next read first makes the file private (read-capped --private).
+  property bool makePrivate: false
   signal done(string state, string text)
 
   property bool again: false
@@ -31,7 +33,7 @@ Item {
     if (reader.path === "" || reader.script === "") return
     if (reader.waiting) { reader.again = true; return }
     reader.waiting = true
-    proc.command = ["timeout", "-k", "1", "2", reader.script, reader.path, String(reader.cap)]
+    proc.command = ["timeout", "-k", "1", "2", reader.script].concat(reader.makePrivate ? ["--private"] : [], [reader.path, String(reader.cap)])
     proc.running = true
     backstop.restart()
   }

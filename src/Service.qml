@@ -352,7 +352,7 @@ Item {
   function putWidgetOnTopBar() {
     if (root.widgetOnBar) return "already on a bar"
     console.log("transom: putting the top-bar widget back (omarchy-shell shell putBarWidget)")
-    Util.execDetached("omarchy-shell shell putBarWidget " + Util.shellQuote(TopBarWidget.PLUGIN_ID) + " '{}'")
+    root.shellCall(["omarchy-shell", "shell", "putBarWidget", TopBarWidget.PLUGIN_ID, "{}"])
     // Omarchy does it; this only asks (a reply that claimed it was done
     // would be success reported before it happened).
     return "asked Omarchy to put it back"
@@ -421,8 +421,8 @@ Item {
   // and a watch on a missing folder never fires, so until the folder is
   // known to be there it's watched itself (from ~/.config/omarchy, which a
   // watch on it includes): once it appears, the file's watch is set up
-  // again and the file read. Then that watch is dropped, since it would
-  // fire for every file saved in ~/.config/omarchy.
+  // again and the file read. Once a read finds the file, that watch is
+  // dropped, since it would fire for every file saved in ~/.config/omarchy.
   property bool agentFolderSeen: false
   readonly property string agentFolder: Quickshell.env("HOME") + "/.config/omarchy/defaults"
   FileView {
@@ -438,8 +438,9 @@ Item {
     preload: false
     watchChanges: true
     printErrors: false
+    // Kept until a read finds the file (agentRead), not dropped when the
+    // folder appears: a file made just after this read would be missed.
     onFileChanged: {
-      root.agentFolderSeen = true
       agentWatch.path = ""
       agentWatch.path = root.agentFolder + "/agent"
       agentRead.read()
@@ -451,10 +452,26 @@ Item {
     cap: 256
     script: root.readScript
     onDone: function(state, text) {
-      if (state !== "missing") root.agentFolderSeen = true
       root.agentId = state === "ok" ? QuickLaunchModel.agentIdFrom(text) : ""
+      if (state === "missing") {
+        root.agentFileWatched = false
+        return
+      }
+      root.agentFolderSeen = true
+      // Omarchy makes the folder and the file at once: a file that appears
+      // while its watch is being pointed afresh is watched by nobody, and
+      // every later rewrite goes unseen (a flaky check found it). Once it's
+      // there, the watch is pointed at it again, and it's read once more
+      // for anything in between.
+      if (!root.agentFileWatched) {
+        root.agentFileWatched = true
+        agentWatch.path = ""
+        agentWatch.path = root.agentFolder + "/agent"
+        agentRead.read()
+      }
     }
   }
+  property bool agentFileWatched: false
 
   // Agent ids whose logo file is named differently.
   readonly property var agentLogoNames: ({ "cursor-agent": "cursor", "ori": "openrouter" })
@@ -501,8 +518,7 @@ Item {
       root.notifiedProblem = problem
       console.warn("transom: " + root.configPath + ": " + problem)
       var effect = root.settingsError !== "" ? "Changes from the menus are paused until it's fixed." : "Changes from the menus can't be saved."
-      Util.execDetached("notify-send -a Transom " + Util.shellQuote("Transom's settings file has a problem")
-        + " " + Util.shellQuote(root.configPath + ": " + problem + ". " + effect))
+      notices.run(["notify-send", "-a", "Transom", "Transom's settings file has a problem", root.configPath + ": " + problem + ". " + effect], { deadline: 5 })
     }
   }
 
@@ -528,9 +544,9 @@ Item {
       Registry.skippedNotified = key
       var buttons = count === 1 ? "1 quick launch button" : count + " quick launch buttons"
       console.warn("transom: quick launch: skipped " + buttons + " that run a command from transom.json")
-      Util.execDetached("notify-send -a Transom " + Util.shellQuote("Quick launch skipped " + buttons)
-        + " " + Util.shellQuote("Transom no longer runs a command or arguments from transom.json, which may be synced to other computers. "
-        + "Make a launcher for each (Omarchy menu, Install, TUI or Web App) and pin that instead. Your settings file is unchanged."))
+      notices.run(["notify-send", "-a", "Transom", "Quick launch skipped " + buttons,
+        "Transom no longer runs a command or arguments from transom.json, which may be synced to other computers. "
+        + "Make a launcher for each (Omarchy menu, Install, TUI or Web App) and pin that instead. Your settings file is unchanged."], { deadline: 5 })
     }
   }
 
@@ -712,6 +728,7 @@ Item {
     root.saveTaking = root.queuedEdits
     root.queuedEdits = []
     root.saveStep = "read"
+    saveRead.makePrivate = false
     saveRead.read()
   }
 
@@ -805,11 +822,12 @@ Item {
       root.saveDone(false, base)
       return
     }
-    // Private to the user's account, as Omarchy's own shell.json is: it
-    // lists their apps. After each write, so a file an older version made
-    // is tightened too.
-    Util.execArgv(["timeout", "-k", "1", "2", "chmod", "600", "--", root.configPath])
+    // The read-back first makes the file private to the user's account
+    // (read-capped --private), as Omarchy's own shell.json is: it lists
+    // their apps. After each write, so a file an older version made is
+    // tightened too; no run of its own.
     root.saveStep = "check"
+    saveRead.makePrivate = true
     saveRead.read()
   }
 
@@ -957,6 +975,7 @@ Item {
 
   // Opens the user's settings file in the editor, creating it first.
   function openSettingsFile() {
+    // detached-ok: an editor window, which outlives what started it.
     var open = function() { Util.execDetached("omarchy launch config editor " + Util.shellQuote(root.configPath)) }
     if (root.userConfigExists) {
       open()
@@ -969,6 +988,7 @@ Item {
 
   // Omarchy's "Activity" (Super+Shift+T), its task manager.
   function openTaskManager() {
+    // detached-ok: an app, which outlives what started it.
     Util.execDetached("omarchy launch or focus tui btop")
   }
 
@@ -986,17 +1006,64 @@ Item {
   // pointerToWindow off).
   readonly property bool keepPointer: root.settings.pointerToWindow !== true
 
+  // Hyprland actions, one at a time, each under a 2 s deadline (rule 24):
+  // a Hyprland that doesn't answer never piles them up, and they land in
+  // the order they were clicked.
+  Runner { id: actions; name: "hyprland" }
+  // omarchy-shell calls (a hosted widget's panels, the top-bar widget put
+  // back) and notifications, each on its own: one stalled service never
+  // holds up another.
+  Runner { id: shellCalls; name: "omarchy-shell" }
+  Runner { id: notices; name: "notifications"; cap: 4; staleMs: 10000 }
+
+  function shellCall(argv) { shellCalls.run(argv, { deadline: 5 }) }
+
   // Runs Hyprland dispatches in order, as one Lua chunk inside Hyprland
   // (TasksModel.dispatchChunk: nothing interleaves, and the pointer stays
-  // put unless pointerToWindow), then any `after` ones 0.4s later. Each is
-  // logged to the shell log (see README, Developing).
-  function dispatch(steps, after) {
+  // put unless pointerToWindow), then any `after` ones 0.4 s after it ran.
+  // Each is logged to the shell log (see README, Developing). options:
+  // key (a newer action with the same key replaces this one while it
+  // waits: a focus), done(ok) (Hyprland answered, or not; Runner.qml).
+  // Only an action that ran gets its clean-up: one per dropped click
+  // would pile up during a stall, since clean-ups are never dropped.
+  function dispatch(steps, after, options) {
     console.log("transom: " + steps.concat(after || []).join(" ; "))
-    // Each hyprctl under a deadline: a Hyprland that doesn't answer mustn't
-    // leave these running (CLAUDE.md rule 20).
-    var command = "timeout -k 1 2 hyprctl repl " + Util.shellQuote(TasksModel.dispatchChunk(steps, root.keepPointer))
-    if (after && after.length > 0) command += "; sleep 0.4; timeout -k 1 2 hyprctl repl " + Util.shellQuote(TasksModel.dispatchChunk(after, false))
-    Util.execDetached(command)
+    var o = options || {}
+    var later = after && after.length > 0 ? TasksModel.dispatchChunk(after, false) : ""
+    actions.run(["hyprctl", "repl", TasksModel.dispatchChunk(steps, root.keepPointer)], {
+      key: o.key,
+      done: function(ok, ran) {
+        if (ran && later !== "") root.runLater(later)
+        if (o.done) o.done(ok)
+      }
+    })
+  }
+
+  // An action's clean-up (its window's animation back on), 0.4 s after the
+  // action ran, then queued as one that's never dropped.
+  property var laterRuns: []
+  function runLater(chunk) {
+    root.laterRuns = root.laterRuns.concat([{ chunk: chunk, due: Date.now() + 400 }])
+    if (!laterTimer.running) {
+      laterTimer.interval = 400
+      laterTimer.start()
+    }
+  }
+  Timer {
+    id: laterTimer
+    onTriggered: {
+      var now = Date.now()
+      var waiting = root.laterRuns.filter(function(run) {
+        if (run.due > now + 10) return true
+        actions.run(["hyprctl", "repl", run.chunk], { keep: true })
+        return false
+      })
+      root.laterRuns = waiting
+      if (waiting.length > 0) {
+        laterTimer.interval = Math.max(10, waiting[0].due - now)
+        laterTimer.start()
+      }
+    }
   }
 
   // A window's last snapshot (lastIpcObject), by address, or null.
@@ -1040,7 +1107,9 @@ Item {
   function focusWindow(address) {
     var t = root.target(address)
     var raise = root.raiseSteps(t, root.settings.maximizedRaiseWorkaround && root.isMaximized(address))
-    root.dispatch(["hl.dsp.focus({ " + t + " })"].concat(raise.steps), raise.after)
+    // A newer focus replaces one still waiting (scrolling through windows
+    // while Hyprland is busy lands on the last one, once).
+    root.dispatch(["hl.dsp.focus({ " + t + " })"].concat(raise.steps), raise.after, { key: "focus" })
   }
 
   // Brings a minimized window back to a workspace, focused and on top,
@@ -1060,11 +1129,13 @@ Item {
     ])
   }
 
-  // Minimizes windows, one after another (a button's click or menu).
+  // Minimizes windows, one after another (a button's click or menu), in
+  // turn with the other actions; each hyprctl in `minimize` has its own
+  // deadline, the whole run 10 s.
   function minimizeWindows(addresses) {
     if (!addresses || addresses.length === 0) return
     console.log("transom: minimize " + addresses.join(" "))
-    Util.execDetached(root.minimizeCommand(addresses))
+    actions.run(["bash", "-c", root.minimizeCommand(addresses)], { deadline: 10 })
   }
 
   // The shell command that minimizes windows one after another (show
@@ -1078,8 +1149,8 @@ Item {
 
   // Brings several minimized windows back to a workspace, in order; the
   // last one gets focus (show desktop's second click). Keeps going if one
-  // has closed meanwhile.
-  function restoreWindows(addresses, workspaceId) {
+  // has closed meanwhile. done(ok): whether Hyprland answered.
+  function restoreWindows(addresses, workspaceId, done) {
     if (!addresses || addresses.length === 0 || !(workspaceId >= 1)) return
     var steps = []
     var after = []
@@ -1090,7 +1161,7 @@ Item {
       after.push("hl.dsp.window.set_prop({ prop = \"no_anim\", value = \"unset\", " + t + " })")
     })
     steps.push("hl.dsp.focus({ " + root.target(addresses[addresses.length - 1]) + " })")
-    root.dispatch(steps, after)
+    root.dispatch(steps, after, { done: done })
   }
 
   // Starts an app from its desktop entry, the way Omarchy's launcher does.
@@ -1100,10 +1171,13 @@ Item {
     console.log("transom: start " + entry.id)
     if (entry.runInTerminal) {
       var words = (entry.command || []).filter(function(word) { return !/^%[a-zA-Z]$/.test(String(word)) })
+      // detached-ok: an app, which outlives what started it.
       if (words.length > 0) Util.execDetached("omarchy-launch-tui " + words.map(function(word) { return Util.shellQuote(word) }).join(" "))
       return
     }
     // "--": an id is never read as one of gtk-launch's options.
+    // detached-ok: an app, which outlives what started it (as Omarchy's
+    // dock and launcher start them); one per click.
     Util.execDetached("uwsm-app -- gtk-launch -- " + Util.shellQuote(entry.id + ".desktop"))
   }
 

@@ -186,7 +186,7 @@ check "no asynchronous Image can load a theme icon (they crashed the shell)" "$i
 # polite stop would otherwise keep its Process running, and a Process that
 # waits for its end never runs again. And every helper whose output the
 # shell collects (StdioCollector buffers it whole) has it cut (head -c).
-nok=$(grep -n -E '"timeout", "[0-9]|timeout [0-9]' "$repo/minimize" "$repo"/src/*.qml "$repo"/src/*/*.qml | grep -v '^\s*//' || true)
+nok=$(grep -n -E '"timeout", ("[0-9]|String\()|timeout [0-9]' "$repo/minimize" "$repo"/src/*.qml "$repo"/src/*/*.qml | grep -v '^\s*//' || true)
 check "every timeout kills a helper that ignores its stop (-k)" "$nok" ""
 uncapped=""
 for f in "$repo"/src/*.qml "$repo"/src/*/*.qml; do
@@ -200,10 +200,27 @@ check "every collected helper output is cut at the source (head -c)" "$uncapped"
 # output open (the marketplace reviewer's #16241).
 inside=$(grep -n -E '"-c", "[^"]*timeout ' "$repo"/src/*.qml "$repo"/src/*/*.qml || true)
 check "no deadline sits inside a pipeline: it wraps the whole of it" "$inside" ""
+# Nothing runs detached but an app starting (rule 24): a short run goes
+# through Runner.qml (one at a time, a deadline, a capped queue), so a
+# stalled Hyprland can't pile runs up (the marketplace reviewer's #17219).
+# Each detached start says why, in a "detached-ok:" comment just above it.
+detached=$(for f in "$repo"/src/*.qml "$repo"/src/*/*.qml; do
+  awk -v f="$(basename "$f")" '
+    /execDetached|execArgv|startDetached/ && !/^[[:space:]]*\/\// && p1 !~ /detached-ok:/ && p2 !~ /detached-ok:/ { print f ":" NR }
+    { p2 = p1; p1 = $0 }' "$f"
+done)
+check "nothing runs detached but an app starting, each saying why (detached-ok)" "$detached" ""
 
 # ...and the check still sees one: a check gone blind would pass the above.
 mkdir -p "$dir/qml"
 printf 'import QtQuick\nImage { asynchronous: true; source: "image://icon/x" }\n' > "$dir/qml/Bad.qml"
 check "...the check itself fails an asynchronous theme icon" "$(python3 "$repo/tests/check-async-icons.py" "$dir/qml" >/dev/null 2>&1; echo $?)" "1"
+
+# read-capped --private makes the file private before reading it (the
+# save's read-back, rule 19); a plain read leaves its mode alone.
+printf '{}' > "$dir/priv.json"; chmod 644 "$dir/priv.json"
+plain=$(rc "$dir/priv.json" 100); plainmode=$(stat -c %a "$dir/priv.json")
+check "read-capped --private: the file read and made private; a plain read changes nothing" \
+  "$plain,$plainmode,$(rc --private "$dir/priv.json" 100),$(stat -c %a "$dir/priv.json")" "{}|0,644,{}|0,600"
 
 exit $fail

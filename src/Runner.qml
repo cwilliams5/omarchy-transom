@@ -1,0 +1,114 @@
+import QtQuick
+import Quickshell.Io
+
+// Runs short helper commands one at a time, each under its own deadline
+// (CLAUDE.md rule 24). Never detached: while what they talk to is stalled
+// (a Hyprland that doesn't answer), runs don't pile up, they land in the
+// order they were asked for, and ones that waited past their moment are
+// dropped rather than landing late (the marketplace reviewer's #17219,
+// #17433).
+//
+// run(argv, options) queues argv (no shell; its output goes nowhere).
+// options:
+//   deadline  seconds before `timeout` stops it (default 2; killed a second
+//             after that if it ignores the stop)
+//   key       replaces a queued run with the same key (a newer focus)
+//   keep      never dropped (an action's clean-up: its window's animation
+//             back on)
+//   done      done(ok, ran): ok once it exited 0 within its deadline; ran
+//             false if it was dropped (it never started)
+// A run that waited longer than staleMs is dropped when its turn comes; at
+// most `cap` wait, the oldest one that may be dropped going first.
+Item {
+  id: runner
+  visible: false
+
+  property string name: ""
+  property int cap: 8
+  property int staleMs: 3000
+
+  property var queue: []
+  property var current: null
+  // Exits still owed by runs the backstop gave up on: each belongs to an
+  // old run, never to the one running now.
+  property int staleExits: 0
+
+  function run(argv, options) {
+    var o = options || {}
+    var job = { argv: argv, deadline: o.deadline || 2, key: o.key || "", keep: o.keep === true, done: o.done || null, at: Date.now() }
+    var waiting = runner.queue.filter(function(other) {
+      if (job.key === "" || other.key !== job.key) return true
+      runner.dropped(other, "a newer one replaced it")
+      return false
+    })
+    waiting.push(job)
+    while (waiting.length > runner.cap) {
+      var oldest = -1
+      for (var i = 0; i < waiting.length && oldest < 0; i++) if (!waiting[i].keep) oldest = i
+      if (oldest < 0) break
+      runner.dropped(waiting.splice(oldest, 1)[0], "too many waiting")
+    }
+    runner.queue = waiting
+    runner.next()
+  }
+
+  function next() {
+    if (runner.current) return
+    var waiting = runner.queue.slice()
+    var job = null
+    while (waiting.length > 0 && !job) {
+      job = waiting.shift()
+      if (!job.keep && Date.now() - job.at > runner.staleMs) {
+        runner.dropped(job, "it waited too long")
+        job = null
+      }
+    }
+    runner.queue = waiting
+    if (!job) return
+    runner.current = job
+    // Its output to /dev/null: a Process with no reader closes the pipe,
+    // and a helper that prints (hyprctl's "ok") would die writing to it.
+    proc.command = ["timeout", "-k", "1", String(job.deadline), "bash", "-c", "exec \"$@\" >/dev/null 2>&1", "run"].concat(job.argv)
+    proc.running = true
+    backstop.interval = (job.deadline + 3) * 1000
+    backstop.restart()
+  }
+
+  function dropped(job, why) {
+    // Never the command: it can hold window addresses and payloads.
+    console.warn("transom: " + runner.name + ": a run was dropped (" + why + ")")
+    if (job.done) job.done(false, false)
+  }
+
+  // A Process that can't start sends no exit: give up on it after its
+  // deadline and the kill, and go on.
+  Timer {
+    id: backstop
+    onTriggered: {
+      if (proc.running) runner.staleExits++
+      proc.running = false
+      runner.finish(false)
+    }
+  }
+
+  Process {
+    id: proc
+    onExited: function(code, status) {
+      if (runner.staleExits > 0) {
+        runner.staleExits--
+        return
+      }
+      backstop.stop()
+      // The next run starts after this handler, not inside it.
+      Qt.callLater(runner.finish, code === 0 && status === 0)
+    }
+  }
+
+  function finish(ok) {
+    var job = runner.current
+    if (!job) return
+    runner.current = null
+    if (job.done) job.done(ok, true)
+    runner.next()
+  }
+}

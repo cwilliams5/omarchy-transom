@@ -492,8 +492,8 @@
   {
     "name": "show-desktop-forgets-on-empty",
     "file": "src/widgets/ShowDesktop.qml",
-    "find": "      if (back.length > 0) next[root.workspaceId] = []",
-    "replace": "      next[root.workspaceId] = []",
+    "find": "after[workspace] = (after[workspace] || []).filter(function(address) { return back.indexOf(address) < 0 })",
+    "replace": "after[workspace] = []",
     "why": "a click before the tags are read forgets the windows to bring back"
   },
   {
@@ -652,15 +652,15 @@
   },
   {
     "name": "r4-actions-no-deadline",
-    "file": "src/Service.qml",
-    "find": "var command = \"timeout -k 1 2 hyprctl repl \"",
-    "replace": "var command = \"hyprctl repl \"",
+    "file": "src/Runner.qml",
+    "find": "proc.command = [\"timeout\", \"-k\", \"1\", String(job.deadline), \"bash\"",
+    "replace": "proc.command = [\"bash\"",
     "why": "R4-T: an action waits on a Hyprland that doesn't answer for ever"
   },
   {
     "name": "r4-animation-left-off",
     "file": "src/Service.qml",
-    "find": "    if (after && after.length > 0) command += \"; sleep 0.4; timeout -k 1 2 hyprctl repl \" + Util.shellQuote(TasksModel.dispatchChunk(after, false))\n",
+    "find": "        if (ran && later !== \"\") root.runLater(later)\n",
     "replace": "",
     "why": "R4-T: a raised or restored window keeps its animations off"
   },
@@ -876,9 +876,9 @@
   },
   {
     "name": "dispatch-timeout-no-kill",
-    "file": "src/Service.qml",
-    "find": "var command = \"timeout -k 1 2 hyprctl repl \"",
-    "replace": "var command = \"timeout 2 hyprctl repl \"",
+    "file": "src/Runner.qml",
+    "find": "proc.command = [\"timeout\", \"-k\", \"1\", String(job.deadline), \"bash\"",
+    "replace": "proc.command = [\"timeout\", String(job.deadline), \"bash\"",
     "why": "a hyprctl that ignores the polite stop outlives its deadline"
   },
   {
@@ -1150,7 +1150,7 @@
   {
     "name": "file-not-private",
     "file": "src/Service.qml",
-    "find": "    Util.execArgv([\"timeout\", \"-k\", \"1\", \"2\", \"chmod\", \"600\", \"--\", root.configPath])\n",
+    "find": "    saveRead.makePrivate = true\n",
     "replace": "",
     "why": "the settings file, with its app lists, stays readable by other accounts"
   },
@@ -1216,5 +1216,110 @@
     "find": "  if (!sameApps(apps, madeOn)) return apps\n",
     "replace": "",
     "why": "a drag's indexes are applied to a list edited since, scrambling it"
+  },
+  {
+    "name": "runner-concurrent",
+    "file": "src/Runner.qml",
+    "find": "    if (runner.current) return\n",
+    "replace": "",
+    "why": "runs overlap and land in any order"
+  },
+  {
+    "name": "runner-no-cap",
+    "file": "src/Runner.qml",
+    "find": "    while (waiting.length > runner.cap) {",
+    "replace": "    while (false) {",
+    "why": "runs pile up without limit while what they talk to is stalled (#17219)"
+  },
+  {
+    "name": "runner-no-stale",
+    "file": "src/Runner.qml",
+    "find": "      if (!job.keep && Date.now() - job.at > runner.staleMs) {",
+    "replace": "      if (false) {",
+    "why": "a run that waited past its moment still lands, late"
+  },
+  {
+    "name": "runner-keep-dropped",
+    "file": "src/Runner.qml",
+    "find": "      if (!job.keep && Date.now() - job.at > runner.staleMs) {",
+    "replace": "      if (Date.now() - job.at > runner.staleMs) {",
+    "why": "an action's clean-up is dropped, leaving a window's animation off"
+  },
+  {
+    "name": "runner-key-ignored",
+    "file": "src/Runner.qml",
+    "find": "      if (job.key === \"\" || other.key !== job.key) return true",
+    "replace": "      return true",
+    "why": "every waiting focus runs in turn after a stall"
+  },
+  {
+    "name": "runner-backstop-never-armed",
+    "file": "src/Runner.qml",
+    "find": "    backstop.interval = (job.deadline + 3) * 1000\n    backstop.restart()\n",
+    "replace": "",
+    "why": "a run that never reports back stops every run after it"
+  },
+  {
+    "name": "runner-stale-exit-taken",
+    "file": "src/Runner.qml",
+    "find": "      if (proc.running) runner.staleExits++\n",
+    "replace": "",
+    "why": "a given-up run's late exit is taken for the next run's"
+  },
+  {
+    "name": "runner-output-kept",
+    "file": "src/Runner.qml",
+    "find": "\"exec \\\"$@\\\" >/dev/null 2>&1\"",
+    "replace": "\"exec \\\"$@\\\"\"",
+    "why": "a helper that prints (hyprctl's ok) writes into a closed pipe"
+  },
+  {
+    "name": "dispatch-detached",
+    "file": "src/Service.qml",
+    "find": "    actions.run([\"hyprctl\", \"repl\", TasksModel.dispatchChunk(steps, root.keepPointer)], {",
+    "replace": "    Util.execDetached([\"hyprctl\", \"repl\", TasksModel.dispatchChunk(steps, root.keepPointer)]); void({",
+    "why": "Hyprland actions run detached again: no limit, no order (#17219)"
+  },
+  {
+    "name": "focus-no-key",
+    "file": "src/Service.qml",
+    "find": "raise.after, { key: \"focus\" })",
+    "replace": "raise.after)",
+    "why": "a stalled Hyprland gets every waiting focus in turn"
+  },
+  {
+    "name": "sd-record-cleared-early",
+    "file": "src/widgets/ShowDesktop.qml",
+    "find": "        if (!ok) return\n",
+    "replace": "",
+    "why": "show desktop forgets windows whose restore never landed (#17056)"
+  },
+  {
+    "name": "notices-detached",
+    "file": "src/Service.qml",
+    "find": "      notices.run([\"notify-send\", \"-a\", \"Transom\", \"Quick launch skipped \" + buttons,",
+    "replace": "      Util.execArgv([\"notify-send\", \"-a\", \"Transom\", \"Quick launch skipped \" + buttons,",
+    "why": "a notification runs detached, with no deadline"
+  },
+  {
+    "name": "summon-detached",
+    "file": "src/ui/OmarchyBarApi.qml",
+    "find": "      if (api.service) api.service.shellCall([\"omarchy-shell\", \"-q\", \"shell\", \"summon\",",
+    "replace": "      Util.execArgv([\"omarchy-shell\", \"-q\", \"shell\", \"summon\",",
+    "why": "a hosted widget's panel call runs detached, with no deadline"
+  },
+  {
+    "name": "read-capped-private-ignored",
+    "file": "src/read-capped",
+    "find": "[ -n \"$private\" ] && chmod 600 -- \"$file\" 2>/dev/null\n",
+    "replace": "",
+    "why": "--private reads without making the file private"
+  },
+  {
+    "name": "cleanup-for-dropped",
+    "file": "src/Service.qml",
+    "find": "        if (ran && later !== \"\") root.runLater(later)\n",
+    "replace": "        if (later !== \"\") root.runLater(later)\n",
+    "why": "each click dropped in a stall queues a clean-up that's never dropped: a pile-up (#17219)"
   }
 ]

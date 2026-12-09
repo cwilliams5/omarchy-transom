@@ -67,16 +67,17 @@ QtObject {
     // Through omarchy-shell (a service may summon only its own panels), so
     // the payload is on a command line: Hosting.argvPayload keeps private
     // ones (the Wi-Fi QR card's network name) off it.
+    // One at a time, under a deadline (Service.shellCall, rule 24).
     function summon(id, payloadJson) {
-      Util.execArgv(["omarchy-shell", "-q", "shell", "summon", String(id || ""), Hosting.argvPayload(id, payloadJson)])
+      if (api.service) api.service.shellCall(["omarchy-shell", "-q", "shell", "summon", String(id || ""), Hosting.argvPayload(id, payloadJson)])
       return true
     }
     function hide(id) {
-      Util.execArgv(["omarchy-shell", "-q", "shell", "hide", String(id || "")])
+      if (api.service) api.service.shellCall(["omarchy-shell", "-q", "shell", "hide", String(id || "")])
       return true
     }
     function toggle(id, payloadJson) {
-      Util.execArgv(["omarchy-shell", "-q", "shell", "toggle", String(id || ""), Hosting.argvPayload(id, payloadJson)])
+      if (api.service) api.service.shellCall(["omarchy-shell", "-q", "shell", "toggle", String(id || ""), Hosting.argvPayload(id, payloadJson)])
       return true
     }
     function isPluginOpen(id) { return scoped ? scoped.isPluginOpen(id) : false }
@@ -96,6 +97,8 @@ QtObject {
     function mutateShellConfig(mutator) { return false }
   }
 
+  // detached-ok: a hosted widget's own command, as Omarchy's PluginBarApi
+  // runs it: what it starts (an app, a menu) outlives the click.
   function run(command) { Util.execDetached(command) }
 
   // Tooltips, through the bottom bar's tooltip.

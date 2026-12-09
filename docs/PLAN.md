@@ -30,7 +30,7 @@ the check against the reviewer's newest findings added items 10 and 11.
   files, each capped, no folder listing); #15104 (bounded read, fresh
   read, read back: done; no native text field; rule 18). App launches
   stay detached: an app outlives what started it, as with Omarchy's dock.
-- [ ] **10. Short runs one at a time, never detached** (#17219, #17433,
+- [x] **10. Short runs one at a time, never detached** (#17219, #17433,
   #17056). Every Hyprland action (`Service.dispatch`), the bar's minimize,
   hosted widgets' `omarchy-shell` calls and the notifications are
   detached today: during a Hyprland stall a spun wheel starts a run per
@@ -50,7 +50,31 @@ the check against the reviewer's newest findings added items 10 and 11.
   marked `// detached-ok:` with the reason; a static check fails on any
   other. Tests: order, one at a time, the cap, stale drops, the focus
   replaced, `after` kept, a hung run given up on, show desktop's record
-  kept after a failed restore; mutations for each.
+  kept after a failed restore; mutations for each. Done 2026-12-08:
+  `src/Runner.qml` (done(ok, ran)); three runners in `Service.qml`;
+  `runLater` for clean-ups, only after a run that ran (found while
+  building: one per dropped click would pile up, since clean-ups are
+  never dropped); `read-capped --private`; `// detached-ok:` on the
+  seven launches and `bar.run`. Found by the docs: a Process with no
+  reader closes the pipe, so a run's output goes to /dev/null (hyprctl
+  prints "ok"); the test's hyprctl stand-in now prints it too. Widget
+  checks: the Runner on its own (order, one at a time, the key, the cap,
+  stale and keep, deadline and exit code, the backstop), a focus
+  replaced behind a slowed Hyprland, clean-ups only for runs that ran,
+  a restore's done, show desktop's record kept after a failed restore,
+  notifications and summons through their runners; static checks
+  (detached-ok, `--private`, `"timeout", String(` now seen by the `-k`
+  check). Five old mutation entries re-pointed, fifteen new.
+- [x] **Found while testing 10: the agent file's watch could be lost.**
+  "...an id that isn't one is none" failed once (8 s wait). A sealed
+  experiment showed rewrites of an existing file are reported, so the
+  likely cause is the folder and file appearing at once: the file shows
+  up while its watch is being pointed afresh and nobody watches it. And
+  the folder's watch was dropped on its first event, even an unrelated
+  save in `~/.config/omarchy`. Fix: the folder's watch stays until a read
+  finds the file; then the file's watch is pointed afresh and read once
+  more. Green 2 of 2 runs since. No mutation: the race can't be made to
+  happen on demand (by reading).
 - [x] **11. List settings edited on the file as read** (#17590, #17314,
   #17188). Tray pins, hidden and order, quick launch's apps: the new list
   is worked out from what the bar shows and written whole, so a hand edit

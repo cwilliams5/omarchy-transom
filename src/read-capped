@@ -1,6 +1,7 @@
 #!/bin/bash
-# read-capped <file> <cap>: prints <file> if it's a regular file of at most
-# <cap> bytes. The shell never opens Transom's files itself: a pipe or a
+# read-capped [--private] <file> <cap>: prints <file> if it's a regular file
+# of at most <cap> bytes; with --private, first makes it private to the
+# user's account (chmod 600: the save's read-back, rule 19). The shell never opens Transom's files itself: a pipe or a
 # huge file read there would stall the whole desktop shell (CLAUDE.md,
 # rule 23). What this prints is the snapshot the shell parses; nothing
 # reopens the file afterwards.
@@ -13,6 +14,8 @@
 # arguments. Anything printed with another exit is not the file.
 export LC_ALL=C
 set -o pipefail
+private=""
+[[ ${1-} == --private ]] && { private=1; shift; }
 file=${1-}
 cap=${2-}
 [[ -n $file && $cap =~ ^[0-9]+$ ]] || exit 2
@@ -20,6 +23,8 @@ cap=${2-}
 # afresh: a save would replace the link itself.
 if [ ! -e "$file" ]; then [ -L "$file" ] && exit 4; exit 3; fi
 [ -f "$file" ] || exit 4
+# A file that can't be made private is still read (it was written).
+[ -n "$private" ] && chmod 600 -- "$file" 2>/dev/null
 # The trailing x keeps trailing newlines through the substitution;
 # LC_ALL=C makes ${#text} count bytes. Bash drops NUL bytes from a
 # substitution, which would shrink the count and change the text: each
