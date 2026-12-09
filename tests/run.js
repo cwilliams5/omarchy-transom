@@ -719,10 +719,35 @@ test("quick launch: pinning matches ids loosely and doesn't duplicate", () => {
 
 test("quick launch: remove and reorder keep skipped elements in place", () => {
   const apps = ["a", 7, "b", "c"]
-  assert.deepStrictEqual(Q.appsAfterRemove(apps, 2), ["a", 7, "c"])
-  assert.deepStrictEqual(Q.appsAfterRemove(apps, 9), apps)
+  assert.deepStrictEqual(Q.appsAfterRemove(apps, 2, "b"), ["a", 7, "c"])
+  assert.deepStrictEqual(Q.appsAfterRemove(apps, 9, "x"), apps)
   // Shown: a(0) b(2) c(3); dragged into c, a, b.
-  assert.deepStrictEqual(Q.appsAfterReorder(apps, [0, 2, 3], [3, 0, 2]), ["c", 7, "a", "b"])
+  assert.deepStrictEqual(Q.appsAfterReorder(apps, [0, 2, 3], [3, 0, 2], apps), ["c", 7, "a", "b"])
+})
+
+test("quick launch: a remove takes the clicked app from the list as the file has it now", () => {
+  // Clicked: "b" at 1 of [a, b, c]; a hand edit put "x" first since.
+  assert.deepStrictEqual(Q.appsAfterRemove(["x", "a", "b", "c"], 1, "b"), ["x", "a", "c"], "the clicked app, not what's at its old index")
+  assert.deepStrictEqual(Q.appsAfterRemove(["a", "c"], 1, "b"), ["a", "c"], "already gone: nothing else is removed")
+  assert.deepStrictEqual(Q.appsAfterRemove(["t", "a", "t"], 2, "t"), ["t", "a"], "of two equal ones, the one nearest where it was")
+  assert.deepStrictEqual(Q.appsAfterRemove([{ app: "foot", name: "F" }, "a"], 0, { app: "foot", name: "F" }), ["a"], "an object element, by its value")
+})
+
+test("quick launch: a drag applies only to the list it was made on", () => {
+  const madeOn = ["a", "b", "c"]
+  assert.deepStrictEqual(Q.appsAfterReorder(["a", "b", "c", "hand"], [0, 1, 2], [2, 0, 1], madeOn), ["a", "b", "c", "hand"],
+    "the file changed since: the hand edit is kept and the drag dropped")
+  assert.strictEqual(Q.appsAfterReorder(undefined, [0, 1], [1, 0], madeOn), undefined, "no list in the file: left as it is")
+  assert.strictEqual(Q.sameApps(["a", { app: "f" }], ["a", { app: "f" }]), true)
+  assert.strictEqual(Q.sameApps(["a"], ["a", "b"]), false)
+})
+
+test("listEdit changes a list as the file has it, parsed as the bar parses it", () => {
+  const add = S.listEdit(T.SETTINGS, "hidden", (hidden) => hidden.concat(["steam"]))
+  assert.deepStrictEqual(add(["discord", "hand-added"]), ["discord", "hand-added", "steam"], "built on the file's list")
+  assert.deepStrictEqual(add(undefined), ["steam"], "no list there: the default (empty)")
+  assert.deepStrictEqual(add("not a list"), ["steam"], "not a list: the default, as the bar reads it")
+  assert.deepStrictEqual(add([" spaced ", 7, ""]), ["spaced", "steam"], "only names, trimmed, as the bar reads them")
 })
 
 test("quick launch: an action's command drops its field codes", () => {

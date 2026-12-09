@@ -140,6 +140,8 @@ import qs.Commons
 import "file://$dir/repo/src" as T
 import "file://$dir/repo/src/widgets" as TW
 import "file://$dir/repo/src/ui" as TU
+import "file://$dir/repo/src/Settings.js" as TS
+import "file://$dir/repo/src/TrayModel.js" as TTM
 ShellRoot {
   // The bar config the plugin host hands a service: Omarchy's bar section.
   QtObject {
@@ -240,6 +242,13 @@ ShellRoot {
     function focus(address: string): string { svc.focusWindow(address); return "ok" }
     function restore(address: string, workspace: int): string { svc.restoreWindow(address, workspace); return "ok" }
     function minimizeCmd(address: string): string { return svc.minimizeCommand([address]) }
+    // List changes as the bar's menus make them: quick launch's pin (the
+    // service's own), and a tray icon hidden as Tray.qml does it.
+    function pinQL(id: string): string { svc.pinToQuickLaunch(id); return "ok" }
+    function hideTray(name: string): string {
+      svc.updateWidget("tray", { hidden: TS.listEdit(TTM.SETTINGS, "hidden", function(hidden) { return hidden.indexOf(name) < 0 ? hidden.concat([name]) : hidden }) })
+      return "ok"
+    }
     function launch(id: string): string { svc.launchEntry({ id: id, runInTerminal: false }); return "ok" }
     function setIcon(on: bool): string { svc.setTopBarIconShown(on); return "ok" }
     function layout(on: bool): string { fakeShell.widgetOnLayout = on; return String(svc.widgetOnBar) }
@@ -782,6 +791,16 @@ check "...and stays shown when the first save ends (it's still to be written)" "
 rm "$dir/delay"; sleep 2.5
 check "...and both are written" "$(file '[.bar.autohide, .bar.locked]')" "[true,true]"
 check "the settings file is private to the user's account after a save (0600)" "$(stat -c %a "$cfgfile")" "600"
+
+# A list change is made on the list as the file has it when it's saved, not
+# as the bar shows it (#17590): a hand edit the bar hasn't read yet (its
+# read takes 1 s here) is kept.
+printf '{ "left": [{ "id": "quicklaunch", "apps": ["foot"] }], "center": [{ "id": "tasks" }], "right": [{ "id": "tray", "hidden": ["one"] }] }\n' > "$cfgfile"; sleep 0.8
+touch "$dir/delay"
+printf '{ "left": [{ "id": "quicklaunch", "apps": ["foot", "hand"] }], "center": [{ "id": "tasks" }], "right": [{ "id": "tray", "hidden": ["one", "hand"] }] }\n' > "$cfgfile"
+wt pinQL zed >/dev/null; wt hideTray two >/dev/null
+rm "$dir/delay"; sleep 3
+check "a list change goes on the list in the file, keeping a hand edit the bar hadn't read yet" "$(file '[.left[0].apps, .right[0].hidden]')" '[["foot","hand","zed"],["one","hand","two"]]'
 
 # A read helper that hangs without even its deadline (as if it never got
 # going) is given up on by CappedRead's backstop and tried again: nothing

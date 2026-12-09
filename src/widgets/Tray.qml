@@ -237,13 +237,19 @@ Item {
     return { id: String(item.id || ""), title: String(item.title || ""), tooltipTitle: String(item.tooltipTitle || "") }
   }
 
+  // Pins, hidden names and order change on the lists as the file has them
+  // when saved, not as the bar shows them (Settings.listEdit, rule 19).
   function togglePin(item) {
-    tray.bar.updateWidget("tray", { pinned: TrayModel.togglePin(tray.iconOf(item), tray.cfg.pinned) })
+    var icon = tray.iconOf(item)
+    tray.bar.updateWidget("tray", { pinned: Settings.listEdit(TrayModel.SETTINGS, "pinned", function(pinned) { return TrayModel.togglePin(icon, pinned) }) })
   }
 
   function hideIcon(item) {
     var name = tray.nameOf(item)
-    if (name && tray.cfg.hidden.indexOf(name) < 0) tray.bar.updateWidget("tray", { hidden: tray.cfg.hidden.concat([name]) })
+    if (!name || tray.cfg.hidden.indexOf(name) >= 0) return
+    tray.bar.updateWidget("tray", { hidden: Settings.listEdit(TrayModel.SETTINGS, "hidden", function(hidden) {
+      return hidden.indexOf(name) < 0 ? hidden.concat([name]) : hidden
+    }) })
   }
 
   // The bar calls this to close our popups when another widget opens one.
@@ -544,7 +550,9 @@ Item {
     if (!tray.bar || from < 0 || to < 0 || from === to) return
     var before = tray.arranged.bar.map(tray.iconOf)
     var after = Reorder.moved(before, from, to)
-    tray.bar.updateWidget("tray", { order: TrayModel.orderAfterDrag(tray.cfg.order, before, after, Reorder.placeWithin) })
+    tray.bar.updateWidget("tray", { order: Settings.listEdit(TrayModel.SETTINGS, "order", function(order) {
+      return TrayModel.orderAfterDrag(order, before, after, Reorder.placeWithin)
+    }) })
   }
 
   component TrayButton: Item {

@@ -51,7 +51,7 @@ the check against the reviewer's newest findings added items 10 and 11.
   other. Tests: order, one at a time, the cap, stale drops, the focus
   replaced, `after` kept, a hung run given up on, show desktop's record
   kept after a failed restore; mutations for each.
-- [ ] **11. List settings edited on the file as read** (#17590, #17314,
+- [x] **11. List settings edited on the file as read** (#17590, #17314,
   #17188). Tray pins, hidden and order, quick launch's apps: the new list
   is worked out from what the bar shows and written whole, so a hand edit
   to the same list the bar hasn't read yet is lost (rule 19's known
@@ -60,7 +60,12 @@ the check against the reviewer's newest findings added items 10 and 11.
   unhide by name; remove an app by its value; a drag applied only to the
   list it was made on (otherwise dropped and said in the log); the
   tray's order merged as now. Tests: each with the file changed behind
-  the bar's back; mutations.
+  the bar's back; mutations. Done 2026-12-08: `Settings.listEdit`,
+  `updateWidget` calls a function value with the key's value as read;
+  `QuickLaunchModel.appsAfterRemove` by value (nearest its old index),
+  `appsAfterReorder` with `madeOn`; node tests, a widget check (a hand
+  edit while the bar's read is slowed, then a pin and a hide); five
+  mutations.
 
 Order: the "predict the reviewer" pass first (done); then 3, 2 (done), 6,
 4, 8, 7, then 1 with 1b and 9, then 5; each fix with a test that fails
@@ -516,7 +521,8 @@ from the taskbar (`minimized: "hidden"`), a click on the active window
 minimizes it out of sight, as that setting asks (S F4); list settings
 (tray pins, hidden and order, quick launch apps) are computed from what the
 bar shows, so an editor's change to the same list is lost only if the
-watcher missed it, a replaced symlink (S F5, F F1; as in 0.2.0).
+watcher missed it, a replaced symlink (S F5, F F1; as in 0.2.0; fixed in
+0.3.0, item 11).
 
 ### R5. Fifth strict review (2026-11-26, at 0b2a08f): fix list
 

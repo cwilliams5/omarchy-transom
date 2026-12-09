@@ -312,7 +312,13 @@ AnchoredPopup {
         indent: 1
         text: "Show hidden: " + modelData
         checkColumn: true
-        onTriggered: menu.change("tray", { hidden: menu.tray.hidden.filter(function(name) { return name !== modelData }) })
+        // On the list as the file has it when saved (rule 19).
+        onTriggered: {
+          var shown = modelData
+          menu.change("tray", { hidden: Settings.listEdit(TrayModel.SETTINGS, "hidden", function(hidden) {
+            return hidden.filter(function(name) { return name !== shown })
+          }) })
+        }
       }
     }
 

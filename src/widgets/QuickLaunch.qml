@@ -160,8 +160,11 @@ Item {
     return Settings.toList(launcher.settings ? launcher.settings.apps : null) || []
   }
 
+  // Both change the list as the file has it when saved (rule 19): a hand
+  // edit the bar hasn't read yet is kept.
   function remove(at) {
-    if (launcher.bar) launcher.bar.updateWidget("quicklaunch", { apps: QuickLaunchModel.appsAfterRemove(launcher.rawApps(), at) })
+    var item = launcher.rawApps()[at]
+    if (launcher.bar && item !== undefined) launcher.bar.updateWidget("quicklaunch", { apps: function(apps) { return QuickLaunchModel.appsAfterRemove(apps, at, item) } })
   }
 
   property int dragFrom: -1
@@ -171,7 +174,11 @@ Item {
     if (!launcher.bar || from < 0 || to < 0 || from === to) return
     var shownAt = launcher.buttons.map(function(button) { return button.item.at })
     var newAt = Reorder.moved(shownAt, from, to)
-    launcher.bar.updateWidget("quicklaunch", { apps: QuickLaunchModel.appsAfterReorder(launcher.rawApps(), shownAt, newAt) })
+    var madeOn = launcher.rawApps()
+    launcher.bar.updateWidget("quicklaunch", { apps: function(apps) {
+      if (!QuickLaunchModel.sameApps(apps, madeOn)) console.log("transom: quick launch: its list changed on disk before the drag was saved; the drag is dropped")
+      return QuickLaunchModel.appsAfterReorder(apps, shownAt, newAt, madeOn)
+    } })
   }
 
   // ---------------------------------------------------------------- row

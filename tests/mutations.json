@@ -1181,5 +1181,40 @@
     "find": "    proc.running = true\n    backstop.restart()\n",
     "replace": "    proc.running = true\n",
     "why": "a read helper that never gets going leaves every later read waiting"
+  },
+  {
+    "name": "list-change-from-bar",
+    "file": "src/Service.qml",
+    "find": "{ apps: function(apps) { return QuickLaunchModel.appsAfterPin(apps, id) }, enabled: undefined }",
+    "replace": "{ apps: QuickLaunchModel.appsAfterPin((root.entryFor(\"quicklaunch\") || {}).apps, id), enabled: undefined }",
+    "why": "a pin is worked out from what the bar shows, losing a hand edit it hasn't read (#17590)"
+  },
+  {
+    "name": "function-change-not-called",
+    "file": "src/Service.qml",
+    "find": "var value = typeof changes[key] === \"function\" ? changes[key](entry[key]) : changes[key]",
+    "replace": "var value = changes[key]",
+    "why": "a list change given as a function is never applied to the file's list"
+  },
+  {
+    "name": "list-edit-ignores-file",
+    "file": "src/Settings.js",
+    "find": "    return change(parse(entry, spec).settings[key])",
+    "replace": "    return change([])",
+    "why": "a list change starts from nothing, dropping the file's names"
+  },
+  {
+    "name": "remove-by-index",
+    "file": "src/QuickLaunchModel.js",
+    "find": "    if (JSON.stringify(list[i]) === key && (found < 0 || Math.abs(i - at) < Math.abs(found - at))) found = i",
+    "replace": "    if (i === at) found = i",
+    "why": "removing an app takes whatever is at its old index in a list edited since"
+  },
+  {
+    "name": "drag-on-changed-list",
+    "file": "src/QuickLaunchModel.js",
+    "find": "  if (!sameApps(apps, madeOn)) return apps\n",
+    "replace": "",
+    "why": "a drag's indexes are applied to a list edited since, scrambling it"
   }
 ]

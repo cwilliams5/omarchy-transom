@@ -165,6 +165,19 @@ function defaults(spec) {
   return out
 }
 
+// A change to a list setting, for updateWidget: change(list) gets the list
+// as the file has it when the change is saved (read afresh, CLAUDE.md rule
+// 19), parsed by the widget's spec as the bar parses it, and returns the
+// new list. Worked out from what the bar showed instead, it would write
+// over a hand edit to the same list that the bar hadn't read yet.
+function listEdit(spec, key, change) {
+  return function(value) {
+    var entry = {}
+    entry[key] = value
+    return change(parse(entry, spec).settings[key])
+  }
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { toList: toList, parse: parse, defaults: defaults, readLayout: readLayout, safeLayout: safeLayout }
+  module.exports = { toList: toList, parse: parse, defaults: defaults, readLayout: readLayout, safeLayout: safeLayout, listEdit: listEdit }
 }

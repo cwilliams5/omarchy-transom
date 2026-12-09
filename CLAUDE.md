@@ -362,10 +362,13 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     that was only too slow counts as saved (the write reported success;
     the read for the bar shows what's there). After each write that lands,
     the file is made private to the user's account (`chmod 600`, as
-    Omarchy's own `shell.json` is): it lists their apps. One known limit:
-    a list setting's new value (tray pins, hidden and order, quick launch
-    apps) is worked out from what the bar shows, so an editor's change to
-    that same list is lost if the watcher missed it. Redesigned this way in
+    Omarchy's own `shell.json` is): it lists their apps. A list setting
+    (tray pins, hidden names and order, quick launch's apps) changes as a
+    function of the list as read (`updateWidget(id, { key: function })`,
+    `Settings.listEdit`): pin, hide, unhide and remove go by name or value,
+    and a quick launch drag applies only to the list it was made on (else
+    it's dropped, and logged), so a hand edit to the same list that the bar
+    hasn't read yet is kept (the reviewer's #17590, 0.3.0). Redesigned this way in
     R4, after three rounds each found a path that left memory out of step
     with the file. The watcher's reads and the save's own read set
     `settingsError`: the bar menu and the dropdown say so, and one

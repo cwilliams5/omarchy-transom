@@ -870,8 +870,9 @@ Item {
   }
 
   // Merges changes into a widget's entry in the file and saves
-  // (saveChange). A change to undefined removes that key. A widget missing
-  // from the file is added to its home section.
+  // (saveChange). A change to undefined removes that key; a function gets
+  // the key's value as the file has it and returns the new one. A widget
+  // missing from the file is added to its home section.
   function updateWidget(id, changes) {
     if (typeof id !== "string" || id === "") return false
     // Keys only: values can be app lists and names (the log is no place for them).
@@ -895,8 +896,12 @@ Item {
         section.splice(last ? section.length - 1 : section.length, 0, entry)
       }
       for (var key in changes) {
-        if (changes[key] === undefined) delete entry[key]
-        else entry[key] = changes[key]
+        // A function is a change to the value as it is here (the file as
+        // read afresh when it's saved): a list's pins, hidden names, order
+        // (Settings.listEdit). Rule 19.
+        var value = typeof changes[key] === "function" ? changes[key](entry[key]) : changes[key]
+        if (value === undefined) delete entry[key]
+        else entry[key] = value
       }
       return next
     }
@@ -929,31 +934,25 @@ Item {
       root.setWidgetEnabled("quicklaunch", false)
       return
     }
-    var entry = root.entryFor("quicklaunch")
-    var changes = { enabled: undefined }
-    if (!entry || !entry.apps) changes.apps = ["browser", "terminal"]
-    root.updateWidget("quicklaunch", changes)
+    // Decided on the file as read when saved: a list there is kept.
+    root.updateWidget("quicklaunch", { enabled: undefined, apps: function(apps) { return apps ? apps : ["browser", "terminal"] } })
   }
 
   // Quick launch, from the taskbar buttons' menu: is the app with this
   // desktop entry id on it, add it (adding quick launch to the bar if it
   // isn't there), take it off.
-  function quickLaunchApps() {
-    var entry = root.entryFor("quicklaunch")
-    return entry ? (Settings.toList(entry.apps) || []) : []
-  }
-
   function isPinnedToQuickLaunch(id) {
     var entry = root.entryFor("quicklaunch")
     return !!entry && entry.enabled !== false && QuickLaunchModel.isPinned(entry.apps, id)
   }
 
+  // On the list as the file has it when saved (rule 19).
   function pinToQuickLaunch(id) {
-    root.updateWidget("quicklaunch", { apps: QuickLaunchModel.appsAfterPin(root.quickLaunchApps(), id), enabled: undefined })
+    root.updateWidget("quicklaunch", { apps: function(apps) { return QuickLaunchModel.appsAfterPin(apps, id) }, enabled: undefined })
   }
 
   function unpinFromQuickLaunch(id) {
-    root.updateWidget("quicklaunch", { apps: QuickLaunchModel.appsAfterUnpin(root.quickLaunchApps(), id) })
+    root.updateWidget("quicklaunch", { apps: function(apps) { return QuickLaunchModel.appsAfterUnpin(apps, id) } })
   }
 
   // Opens the user's settings file in the editor, creating it first.

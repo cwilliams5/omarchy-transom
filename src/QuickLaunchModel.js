@@ -127,18 +127,35 @@ function appsAfterUnpin(apps, id) {
   return (toList(apps) || []).filter(function(value) { return !launches(value, id) })
 }
 
-// The apps setting without the element at index at.
-function appsAfterRemove(apps, at) {
+// The apps setting without the element removed: the one equal to item
+// (what was at index at when it was clicked) nearest at. The list is the
+// file's as read when the change is saved, which a hand edit may have
+// changed since: another element now at that index stays, and an item
+// already gone changes nothing.
+function appsAfterRemove(apps, at, item) {
   var list = (toList(apps) || []).slice()
-  if (at >= 0 && at < list.length) list.splice(at, 1)
+  var key = JSON.stringify(item)
+  var found = -1
+  for (var i = 0; i < list.length; i++) {
+    if (JSON.stringify(list[i]) === key && (found < 0 || Math.abs(i - at) < Math.abs(found - at))) found = i
+  }
+  if (found >= 0) list.splice(found, 1)
   return list
+}
+
+// Whether two apps settings hold the same elements in the same order.
+function sameApps(a, b) {
+  return JSON.stringify(toList(a) || []) === JSON.stringify(toList(b) || [])
 }
 
 // The apps setting after the shown buttons were dragged into a new order.
 // shownAt: the shown buttons' indexes in the setting, in their old order;
 // newAt: the same indexes in the new order. Elements that aren't shown
-// (ones the bar skipped as invalid) keep their places.
-function appsAfterReorder(apps, shownAt, newAt) {
+// (ones the bar skipped as invalid) keep their places. Indexes only mean
+// something in the list the drag was made on (madeOn): the setting
+// unchanged (apps as given) when the file holds another list by now.
+function appsAfterReorder(apps, shownAt, newAt, madeOn) {
+  if (!sameApps(apps, madeOn)) return apps
   var list = toList(apps) || []
   var out = list.slice()
   var slots = shownAt.slice().sort(function(a, b) { return a - b })
@@ -204,7 +221,7 @@ if (typeof module !== "undefined") {
   module.exports = {
     SPECIALS: SPECIALS, SETTINGS: SETTINGS, normalizeItem: normalizeItem, appKey: appKey, launches: launches,
     isPinned: isPinned, appsAfterPin: appsAfterPin, appsAfterUnpin: appsAfterUnpin, appsAfterRemove: appsAfterRemove,
-    appsAfterReorder: appsAfterReorder, commandWith: commandWith, agentName: agentName, helperId: helperId,
+    appsAfterReorder: appsAfterReorder, sameApps: sameApps, commandWith: commandWith, agentName: agentName, helperId: helperId,
     runsCommand: runsCommand, skipped: skipped, themeName: themeName, agentIdFrom: agentIdFrom, icons: icons
   }
 }
