@@ -429,11 +429,19 @@ test("settings accept enabled on any entry", () => {
   assert.deepStrictEqual(problems, [])
 })
 
-test("togglePin pins by short name and unpins every matching name", () => {
+test("withPin pins by short name and unpins every matching name", () => {
   const steam = icon(3, "steam", "Steam")
-  assert.deepStrictEqual(T.togglePin(steam, ["discord"]), ["discord", "steam"])
-  assert.deepStrictEqual(T.togglePin(steam, ["Steam", "discord", "stea"]), ["discord"])
-  assert.deepStrictEqual(T.togglePin(icon(9, "", ""), ["x"]), ["x"])
+  assert.deepStrictEqual(T.withPin(steam, ["discord"], true), ["discord", "steam"])
+  assert.deepStrictEqual(T.withPin(steam, ["Steam", "discord", "stea"], false), ["discord"])
+  assert.deepStrictEqual(T.withPin(icon(9, "", ""), ["x"], true), ["x"])
+})
+
+test("withPin does what the click said, on a list a hand edit changed since", () => {
+  const chrome = icon(0, "chrome", "Google Chrome")
+  // The menu said "Pin to bar"; the file has it pinned by hand already.
+  assert.deepStrictEqual(T.withPin(chrome, ["chrome", "slack"], true), ["chrome", "slack"], "a pin never unpins")
+  // The menu said "Unpin from bar"; a hand edit unpinned it already.
+  assert.deepStrictEqual(T.withPin(chrome, ["slack"], false), ["slack"], "an unpin never pins")
 })
 
 // trayIcons: 0 chrome, 1 superwhisper, 2 notion, 3 steam, 4 discord

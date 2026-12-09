@@ -13,7 +13,8 @@
 // It copies only files git knows about (`git add` new test files first),
 // runs the unmutated suite first and stops if that fails (a red baseline
 // would count every mutant as killed), and names the checks that killed each
-// mutant. The working copy is never touched.
+// mutant. A suite stopped for time is a TIMEOUT, never a kill. The working
+// copy is never touched.
 "use strict"
 const fs = require("fs")
 const os = require("os")
@@ -58,13 +59,16 @@ function parses(file) {
   return spawnSync("bash", ["-n", file]).status === 0
 }
 
-// Runs the suite in dir: { passed, failures: [names of failed checks] }.
+// Runs the suite in dir: { passed, failures: [names of failed checks],
+// timedOut }. A suite stopped for time proves nothing either way.
 function runSuite(dir) {
   const commands = [["node", ["tests/run.js"]], ["bash", ["tests/scripts.test.sh"]]]
   if (all) commands.push(["bash", ["tests/widget.test.sh"]])
   const failures = []
+  let timedOut = false
   for (const [command, commandArgs] of commands) {
     const run = spawnSync(command, commandArgs, { cwd: dir, encoding: "utf8", timeout: 360000 })
+    if (run.error && run.error.code === "ETIMEDOUT") timedOut = true
     const out = (run.stdout || "") + (run.stderr || "")
     for (const line of out.split("\n")) {
       const match = line.match(/^(?:FAIL|not ok -) (.*)/)
@@ -72,7 +76,7 @@ function runSuite(dir) {
     }
     if (run.status !== 0 && failures.length === 0) failures.push(commandArgs.join(" ") + " exited " + run.status + (run.error ? " (" + run.error.message + ")" : ""))
   }
-  return { passed: failures.length === 0, failures }
+  return { passed: failures.length === 0, failures, timedOut }
 }
 
 const baselineDir = copyRepo()
@@ -103,6 +107,11 @@ for (const mutant of mutants) {
       continue
     }
     const result = runSuite(dir)
+    if (result.timedOut) {
+      survivors++
+      console.log("TIMEOUT " + mutant.name + ": a suite ran out of time, which proves nothing; run it again")
+      continue
+    }
     if (result.passed) {
       survivors++
       console.log("SURVIVED " + mutant.name + " (" + mutant.why + ")")

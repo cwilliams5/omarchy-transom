@@ -241,7 +241,8 @@ Item {
   // when saved, not as the bar shows them (Settings.listEdit, rule 19).
   function togglePin(item) {
     var icon = tray.iconOf(item)
-    tray.bar.updateWidget("tray", { pinned: Settings.listEdit(TrayModel.SETTINGS, "pinned", function(pinned) { return TrayModel.togglePin(icon, pinned) }) })
+    var on = !TrayModel.listed(icon, tray.cfg.pinned)
+    tray.bar.updateWidget("tray", { pinned: Settings.listEdit(TrayModel.SETTINGS, "pinned", function(pinned) { return TrayModel.withPin(icon, pinned, on) }) })
   }
 
   function hideIcon(item) {

@@ -49,8 +49,10 @@ Item {
   property var toplevels: Hyprland.toplevels.values
   readonly property string tipText: "Show desktop"
 
-  // What the last click minimized, by workspace id.
+  // What the last click minimized, by workspace id, and how many clicks
+  // have minimized (a restore's late answer must not undo a later one's).
   property var minimizedByUs: ({})
+  property int minimizeClicks: 0
 
   // From a click that minimizes until its windows are down and their tags
   // read back (TasksModel.REFRESH_EVENTS refresh 100 ms after the moves;
@@ -125,15 +127,19 @@ Item {
       // taskbar buttons switched off, this record is their only way back.
       next[root.workspaceId] = root.stillMinimized().concat(open)
       root.minimizedByUs = next
+      root.minimizeClicks++
     } else {
       var back = root.stillMinimized()
       var workspace = root.workspaceId
+      var clicks = root.minimizeClicks
       // The record lets go of these windows only once Hyprland has taken
-      // the restore (#17056): with the taskbar buttons off, it's their only
-      // way back. Nothing to bring back keeps it too: an empty answer may
-      // only mean the tags weren't read back yet.
+      // the restore (#17056), and only if no click has minimized since
+      // (its windows are recorded again): with the taskbar buttons off,
+      // it's their only way back. Nothing to bring back keeps it too (no
+      // answer comes): an empty answer may only mean the tags weren't read
+      // back yet.
       root.bar.restoreWindows(back, workspace, function(ok) {
-        if (!ok) return
+        if (!ok || root.minimizeClicks !== clicks) return
         var after = Object.assign({}, root.minimizedByUs)
         after[workspace] = (after[workspace] || []).filter(function(address) { return back.indexOf(address) < 0 })
         root.minimizedByUs = after

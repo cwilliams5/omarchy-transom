@@ -69,12 +69,12 @@ the check against the reviewer's newest findings added items 10 and 11.
   "...an id that isn't one is none" failed once (8 s wait). A sealed
   experiment showed rewrites of an existing file are reported, so the
   likely cause is the folder and file appearing at once: the file shows
-  up while its watch is being pointed afresh and nobody watches it. And
-  the folder's watch was dropped on its first event, even an unrelated
-  save in `~/.config/omarchy`. Fix: the folder's watch stays until a read
-  finds the file; then the file's watch is pointed afresh and read once
-  more. Green 2 of 2 runs since. No mutation: the race can't be made to
-  happen on demand (by reading).
+  up while its watch is being pointed afresh and stays unwatched. Fix:
+  once a read finds the file, its watch is pointed afresh and it's read
+  once more. No mutation: the race can't be made to happen on demand (by
+  reading). (A first version also kept the folder's watch until the file
+  appeared; R8-M1 showed that read on every save in `~/.config/omarchy`
+  when `defaults/` exists without an agent, so it was taken out.)
 - [x] **11. List settings edited on the file as read** (#17590, #17314,
   #17188). Tray pins, hidden and order, quick launch's apps: the new list
   is worked out from what the bar shows and written whole, so a hand edit
@@ -364,6 +364,44 @@ other) and its timer.
   that isn't a theme name is dropped without a word (F F8; the README
   says it's a theme name); invalid UTF-8 in the file becomes U+FFFD on the
   next save (S nit).
+
+### R8. Strict review of items 10 and 11 (2026-12-08, at `24c71fa`)
+
+One fresh reviewer on the delta (`transom-review8-delta.md`, safety and
+fit together). No critical or high. Checked by the author first.
+
+- [x] **R8-M1 The agent folder's watch read on every save** (verified):
+  the first version of the agent-watch fix kept the folder's watch until
+  the file appeared, and Omarchy makes `defaults/` for dictation too, so
+  with no agent picked every save in `~/.config/omarchy` ran a read.
+  Fix: dropped at its first event again; the re-point once the file is
+  found stays.
+- [x] **R8-L2 Show desktop's record undone by a late answer** (verified
+  with a late stand-in): a restore's answer arriving after a later click
+  minimized the windows again cut that click's record. Fix: the answer
+  lets go only if no click minimized since (`minimizeClicks`).
+- [x] **R8-L3 "Pin to bar" could unpin** (verified in node): the pin was
+  a toggle on the file's list. Fix: `TrayModel.withPin(icon, list, on)`,
+  pin or unpin decided at the click.
+- [x] **R8-L6 A caller that throws stopped the queue**: callbacks run
+  after the queue is settled, each in a try (`Runner.answer`).
+- [x] **Claims**: rule 19's pin wording; rule 24 now names its two limits
+  (R8-L4 a clean-up lost on a reload, R8-L5 a run already started during
+  a stall still lands); the FileView fact (unseen until the folder
+  changes again, not for ever); the defaults folder's makers.
+- [x] **Tests**: show desktop's stand-in answers later, as the real one
+  does, and never for an empty restore; checks for a late answer, the
+  answer's workspace, a failed restore's done, the clean-up timer's
+  second run, the cap with a clean-up in it, a caller that throws, the
+  defaults folder without an agent; the Runner checks' limits widened
+  (they hung on `qs ipc` speed); `mutate.js` reports a suite that ran out
+  of time as TIMEOUT, never a kill (three of the round's "kills" were
+  that). Mutations: eight new, one re-pointed, one dropped
+  (`show-desktop-forgets-on-empty`: only the stand-in's answer to an
+  empty restore, which the real one never gives, killed it).
+- Accepted: R8-L4 and R8-L5 (rule 24's limits); nits (`ran` true for a
+  run that couldn't start; `summon` answering true with no service; a
+  dropped quick launch drag logged twice; `runLater` beside the Runner).
 
 - [ ] Release 0.3.0, then the `[Verify]`.
 

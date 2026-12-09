@@ -370,7 +370,9 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     is; no run of its own): it lists their apps. A list setting
     (tray pins, hidden names and order, quick launch's apps) changes as a
     function of the list as read (`updateWidget(id, { key: function })`,
-    `Settings.listEdit`): pin, hide, unhide and remove go by name or value,
+    `Settings.listEdit`): pin and unpin (which one is decided at the
+    click, from what the menu offered), hide, unhide and remove go by name
+    or value,
     and a quick launch drag applies only to the list it was made on (else
     it's dropped, and logged), so a hand edit to the same list that the bar
     hasn't read yet is kept (the reviewer's #17590, 0.3.0). Redesigned this way in
@@ -460,12 +462,17 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     prints "ok"), at most 8 waiting (the oldest that may be dropped goes),
     a run that waited over 3 s dropped when its turn comes, a newer focus
     replacing one still waiting, an action's clean-up (its window's
-    animation back on, 0.4 s later) never dropped, a backstop tied to its
-    run, and done(ok) for the caller. Three runners (Hyprland actions,
+    animation back on, 0.4 s later, and only for an action that ran) never
+    dropped, a backstop tied to its run, and done(ok, ran) for the caller.
+    Two known limits: a run that already started during a stall can still
+    land late (its request waits in Hyprland's socket after `timeout` ends
+    `hyprctl`), one per deadline instead of one per click; and a clean-up
+    still waiting when the plugin reloads is lost, leaving that window's
+    animations off until it closes. Three runners (Hyprland actions,
     `omarchy-shell`, notifications), so one stalled service never holds up
     another. Show desktop's record lets go of windows only once Hyprland
-    has taken the restore (with the taskbar buttons off it's their only way
-    back); its minimize chain is a Process of its own (rule 20). Only app
+    has answered the restore, and only if no click minimized since (with
+    the taskbar buttons off it's their only way back); its minimize chain is a Process of its own (rule 20). Only app
     launches stay detached (and a hosted widget's own `bar.run`, as
     Omarchy's API runs it): an app outlives what started it, as with
     Omarchy's dock. Each says so in a `// detached-ok:` comment, and
@@ -634,10 +641,11 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     FileView whose path is a folder reports every change in that folder
     and its parent (a folder is never in the watcher's `files()`): watch a
     folder only until it exists. A file that appears while its watch is
-    being pointed afresh can end up watched by nobody, so every later
-    rewrite goes unseen (seen as a flaky check on the agent file,
-    2026-12-08; rewrites of a file that was there when its watch was set
-    are reported): point the watch at it again once a read finds it. A
+    being pointed afresh can end up unwatched: rewrites go unseen until
+    something else is created, deleted or renamed in that folder (seen as a
+    flaky check on the agent file, 2026-12-08; rewrites of a file that was
+    there when its watch was set are reported): point the watch at it again
+    once a read finds it. A
     missing folder isn't watched: watch the folder's own path from its
     parent to see it appear (the agent file's `defaults/`). A watched path
     that was a symlink stays on its old target after the link is replaced,
@@ -710,7 +718,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
 
 - **Tests:** `tests/run` before every commit (about three minutes, nothing on
   screen, nothing written outside temp folders):
-  - `node tests/run.js` (147 tests): every pure `.js` file but `CaptureCache.js`
+  - `node tests/run.js` (148 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
   - `tests/scripts.test.sh` (39 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
@@ -720,7 +728,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     code (every `timeout` has `-k` and wraps its pipeline, every collected
     output is capped, no `FileView` reads), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (163 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (168 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -746,7 +754,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about six hours: about 2 minutes a mutant) plants each of the 189 entries in
+    test, about six hours: about 2 minutes a mutant) plants each of the 196 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
@@ -771,8 +779,9 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `BarMenu.qml`: the model functions are tested in node, and the service
     path with a pin and a hide shaped like Tray's), the agent watch's
     re-point once the file is found (the race it closes can't be made to
-    happen on demand), and that an action's clean-up is queued as one
-    that's never dropped (Runner's `keep` is tested on its own). Hosted widgets' summons are tested through `OmarchyBarApi`. The widget test
+    happen on demand), that an action's clean-up is queued as one that's
+    never dropped (Runner's `keep` is tested on its own), and Runner's
+    `Qt.callLater` before the next run (likely equivalent). Hosted widgets' summons are tested through `OmarchyBarApi`. The widget test
     does run the real dispatch path (`focusWindow`, `restoreWindow`) through
     a stand-in `hyprctl`.
 - **Try a change live:** commit on a branch in the working copy, then

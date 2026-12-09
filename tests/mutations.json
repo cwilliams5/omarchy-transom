@@ -490,13 +490,6 @@
     "why": "a queued click acts on a workspace switched to meanwhile"
   },
   {
-    "name": "show-desktop-forgets-on-empty",
-    "file": "src/widgets/ShowDesktop.qml",
-    "find": "after[workspace] = (after[workspace] || []).filter(function(address) { return back.indexOf(address) < 0 })",
-    "replace": "after[workspace] = []",
-    "why": "a click before the tags are read forgets the windows to bring back"
-  },
-  {
     "name": "r3-active-click-guard-sticks",
     "file": "src/TasksModel.js",
     "find": "  if (activeSince > 0 && activeSince === spentFor) return true\n",
@@ -1290,8 +1283,8 @@
   {
     "name": "sd-record-cleared-early",
     "file": "src/widgets/ShowDesktop.qml",
-    "find": "        if (!ok) return\n",
-    "replace": "",
+    "find": "        if (!ok || root.minimizeClicks !== clicks) return\n",
+    "replace": "        if (root.minimizeClicks !== clicks) return\n",
     "why": "show desktop forgets windows whose restore never landed (#17056)"
   },
   {
@@ -1321,5 +1314,61 @@
     "find": "        if (ran && later !== \"\") root.runLater(later)\n",
     "replace": "        if (later !== \"\") root.runLater(later)\n",
     "why": "each click dropped in a stall queues a clean-up that's never dropped: a pile-up (#17219)"
+  },
+  {
+    "name": "sd-late-answer-undoes-click",
+    "file": "src/widgets/ShowDesktop.qml",
+    "find": "        if (!ok || root.minimizeClicks !== clicks) return\n",
+    "replace": "        if (!ok) return\n",
+    "why": "a restore's late answer deletes the record a later click made (R8-L2)"
+  },
+  {
+    "name": "sd-answer-wrong-workspace",
+    "file": "src/widgets/ShowDesktop.qml",
+    "find": "after[workspace] = (after[workspace] || []).filter(",
+    "replace": "after[root.workspaceId] = (after[root.workspaceId] || []).filter(",
+    "why": "a restore's answer cuts the record of whichever workspace shows by then"
+  },
+  {
+    "name": "pin-twice-or-unpin",
+    "file": "src/TrayModel.js",
+    "find": "  if (listed(icon, list)) return list\n",
+    "replace": "  if (listed(icon, list)) return list.filter(function(name) { return !matches(icon, name) })\n",
+    "why": "Pin to bar unpins an icon a hand edit pinned (R8-L3)"
+  },
+  {
+    "name": "agent-folder-watch-kept",
+    "file": "src/Service.qml",
+    "find": "    onFileChanged: {\n      root.agentFolderSeen = true\n",
+    "replace": "    onFileChanged: {\n",
+    "why": "the defaults folder's watch reads the agent file on every save in ~/.config/omarchy (R8-M1)"
+  },
+  {
+    "name": "dispatch-done-always-true",
+    "file": "src/Service.qml",
+    "find": "        if (o.done) o.done(ok)\n",
+    "replace": "        if (o.done) o.done(true)\n",
+    "why": "a restore Hyprland never took is reported taken, and show desktop forgets its windows"
+  },
+  {
+    "name": "cleanup-timer-no-rearm",
+    "file": "src/Service.qml",
+    "find": "        laterTimer.interval = Math.max(10, waiting[0].due - now)\n        laterTimer.start()\n",
+    "replace": "",
+    "why": "a clean-up due after the timer fired never runs"
+  },
+  {
+    "name": "cap-drops-keep",
+    "file": "src/Runner.qml",
+    "find": "if (!waiting[i].keep) oldest = i",
+    "replace": "oldest = i",
+    "why": "a full queue drops an action's clean-up"
+  },
+  {
+    "name": "runner-caller-throws",
+    "file": "src/Runner.qml",
+    "find": "    try {\n      job.done(ok, ran)\n    } catch (error) {\n      console.warn(\"transom: \" + runner.name + \": a run's caller failed: \" + error)\n    }\n",
+    "replace": "    job.done(ok, ran)\n",
+    "why": "a caller that fails stops every run queued after it"
   }
 ]

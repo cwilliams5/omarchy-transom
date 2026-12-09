@@ -191,12 +191,14 @@ ShellRoot {
     property string chainCommand: "sleep 1"
     property var minimizes: []
     property var restores: []
-    // Whether Hyprland takes a restore (its done(ok)).
-    property bool restoreLands: true
+    // A restore's done(ok) comes later, as the real one's does (after its
+    // run), when the test answers it (sdAnswer); never for an empty
+    // restore, as the real one gives none.
+    property var pendingDone: []
     function minimizeCommand(addresses) { minimizes = minimizes.concat([addresses.join(",")]); return chainCommand }
     function restoreWindows(addresses, workspaceId, done) {
       restores = restores.concat([workspaceId + ":" + addresses.join(",")])
-      if (done) done(restoreLands)
+      if (done && addresses.length > 0) pendingDone = pendingDone.concat([done])
     }
     function dismissPopups() {}
   }
@@ -212,7 +214,7 @@ ShellRoot {
   TU.OmarchyBarApi { id: barApi; service: svc }
   // Runner.qml on its own, with short limits, running trun; what each run's
   // done(ok) said, in order. And done(ok) of the service's real restores.
-  T.Runner { id: tr; name: "test"; cap: 3; staleMs: 1500 }
+  T.Runner { id: tr; name: "test"; cap: 3; staleMs: 2500 }
   QtObject { id: doneLog; property var runner: []; property var service: [] }
   // An app icon and a menu row, for the icon checks.
   Item {
@@ -266,7 +268,10 @@ ShellRoot {
     function minimizeCmd(address: string): string { return svc.minimizeCommand([address]) }
     function trRun(name: string, secs: string, key: string, keep: bool, deadline: int, code: int): string {
       tr.run([name === "hang" ? "trun-hang" : "trun", name, secs, String(code)], { key: key, keep: keep, deadline: deadline,
-        done: function(ok) { doneLog.runner = doneLog.runner.concat([name + ":" + ok]) } })
+        done: function(ok) {
+          doneLog.runner = doneLog.runner.concat([name + ":" + ok])
+          if (name === "boom") throw new Error("a caller that fails")
+        } })
       return "ok"
     }
     function trState(): string { return JSON.stringify({ done: doneLog.runner, waiting: tr.queue.length, running: !!tr.current }) }
@@ -295,9 +300,14 @@ ShellRoot {
       svc.updateWidget("bar", { iconTint: "text" })
       return "ok"
     }
-    function sdLands(on: bool): string { fakeTaskbar.restoreLands = on; return "ok" }
+    function sdAnswer(ok: bool): string {
+      var waiting = fakeTaskbar.pendingDone
+      fakeTaskbar.pendingDone = []
+      waiting.forEach(function(done) { done(ok) })
+      return String(waiting.length)
+    }
     function sdReset(chain: string, deadline: int, settle: int): string {
-      fakeTaskbar.minimizes = []; fakeTaskbar.restores = []; fakeTaskbar.chainCommand = chain; fakeTaskbar.restoreLands = true
+      fakeTaskbar.minimizes = []; fakeTaskbar.restores = []; fakeTaskbar.chainCommand = chain; fakeTaskbar.pendingDone = []
       sd.chainDeadlineMs = deadline; sd.settleMs = settle; sd.workspaceId = 2; sd.minimizedByUs = ({})
       return "ok"
     }
@@ -553,7 +563,8 @@ until_t "$t0" 2.6
 check "show desktop: a click minimizes the workspace's windows, the active one last" "$first" '[["0xa,0xb"],true]'
 check "...a second click while they go down waits: no second minimize" "$second" '[["0xa,0xb"],true]'
 check "...and once they're down and tagged, brings them all back" "$(sdst '[.restores, .busy, .queued]')" '[["2:0xa,0xb"],false,false]'
-check "...and lets go of them once Hyprland took the restore" "$(sdst .record)" '[]'
+wt sdAnswer true >/dev/null
+check "...and lets go of them once Hyprland answered the restore" "$(sdst .record)" '[]'
 
 sdreset "sleep 0.2" 5000 200; wt sdWindows "$open2" >/dev/null
 wt sdClick >/dev/null; sleep 0.8; wt sdWindows "$stale" >/dev/null; wt sdClick >/dev/null
@@ -562,10 +573,23 @@ check "...a click that finds nothing to bring back (tags not read yet) keeps the
 # A restore Hyprland didn't take (a stall past its deadline): the record
 # keeps the windows, so the next click brings them back (#17056; with the
 # taskbar buttons off, it's their only way back).
-sdreset "sleep 0.2" 5000 200; wt sdLands false >/dev/null; wt sdWindows "$open2" >/dev/null
+sdreset "sleep 0.2" 5000 200; wt sdWindows "$open2" >/dev/null
 wt sdClick >/dev/null; sleep 0.8; wt sdWindows "$down" >/dev/null
-wt sdClick >/dev/null; wt sdClick >/dev/null; sleep 0.2
+wt sdClick >/dev/null; wt sdAnswer false >/dev/null; wt sdClick >/dev/null; sleep 0.2
 check "...a restore Hyprland didn't take keeps the record: the next click tries again" "$(sdst '[.restores, .record]')" '[["2:0xa,0xb","2:0xa,0xb"],["0xa","0xb"]]'
+# A restore's answer that comes after a later click minimized the windows
+# again leaves that click's record alone (it's their way back now).
+sdreset "sleep 0.2" 5000 200; wt sdWindows "$open2" >/dev/null
+wt sdClick >/dev/null; sleep 0.8; wt sdWindows "$down" >/dev/null
+wt sdClick >/dev/null; wt sdWindows "$open2" >/dev/null; wt sdClick >/dev/null; sleep 0.8
+wt sdAnswer true >/dev/null
+check "...a restore's late answer doesn't undo a later click's record" "$(sdst '[.minimizes, .record]')" '[["0xa,0xb","0xa,0xb"],["0xa","0xb"]]'
+# The answer lets go of the workspace the restore was for, even when the
+# screen shows another one by then.
+sdreset "sleep 0.2" 5000 200; wt sdWindows "$open2" >/dev/null
+wt sdClick >/dev/null; sleep 0.8; wt sdWindows "$down" >/dev/null
+wt sdClick >/dev/null; wt sdWorkspace 3 >/dev/null; wt sdAnswer true >/dev/null; wt sdWorkspace 2 >/dev/null
+check "...and lets go of the restore's own workspace, whichever shows by then" "$(sdst .record)" '[]'
 # Something opened between two clicks: the second minimizes it and keeps the
 # first click's windows, so the next brings all of them back (with the
 # taskbar buttons off, show desktop is their only way back).
@@ -677,23 +701,25 @@ check "no icon came out as Quickshell's 'missing' picture" "$(grep -c 'Could not
 
 # Runner.qml (rule 24): short runs one at a time, in order, never
 # detached; at most 3 waiting here, the oldest dropped first; a run that
-# waited over 1.5 s dropped when its turn comes; a newer run with the same
-# key replacing one waiting; a clean-up never dropped; a deadline; and a
-# backstop for a run that never reports back.
+# waited over 2.5 s dropped when its turn comes; a newer run with the same
+# key replacing one waiting; a clean-up never dropped; a deadline; a caller
+# that fails doesn't stop the line; and a backstop for a run that never
+# reports back.
 trst() { wt trState | jq -c "$1"; }
 runs() { paste -sd, "$dir/runner.txt"; }
 : > "$dir/runner.txt"; wt trReset >/dev/null
-for r in a b c; do wt trRun $r 0.3 "" false 2 0 >/dev/null; done; sleep 1.5
-check "Runner: one run at a time, in the order asked" "$(runs)" "start a,end a,start b,end b,start c,end c"
-check "...each done once it exits 0" "$(trst .done)" '["a:true","b:true","c:true"]'
+for r in a boom b c; do wt trRun $r 0.3 "" false 2 0 >/dev/null; done; sleep 2
+check "Runner: one run at a time, in the order asked" "$(runs)" "start a,end a,start boom,end boom,start b,end b,start c,end c"
+check "...each done once it exits 0, a caller that fails stopping nothing" "$(trst .done)" '["a:true","boom:true","b:true","c:true"]'
 : > "$dir/runner.txt"; wt trReset >/dev/null
-wt trRun x 0.6 "" false 2 0 >/dev/null; wt trRun f1 0.05 focus false 2 0 >/dev/null; wt trRun f2 0.05 focus false 2 0 >/dev/null; sleep 1.2
+wt trRun x 1.2 "" false 2 0 >/dev/null; wt trRun f1 0.05 focus false 2 0 >/dev/null; wt trRun f2 0.05 focus false 2 0 >/dev/null; sleep 1.8
 check "...a newer run with the same key replaces one waiting" "$(runs),$(trst .done)" 'start x,end x,start f2,end f2,["f1:false","x:true","f2:true"]'
 : > "$dir/runner.txt"; wt trReset >/dev/null
-wt trRun h 0.8 "" false 2 0 >/dev/null; for q in q1 q2 q3 q4 q5; do wt trRun $q 0.05 "" false 2 0 >/dev/null; done; sleep 1.6
-check "...at most 3 wait, the oldest dropped first" "$(grep -c '^start' "$dir/runner.txt"),$(trst .done)" '4,["q1:false","q2:false","h:true","q3:true","q4:true","q5:true"]'
+wt trRun h 1.5 "" false 3 0 >/dev/null; wt trRun k 0.05 "" true 2 0 >/dev/null
+for q in q1 q2 q3 q4 q5; do wt trRun $q 0.05 "" false 2 0 >/dev/null; done; sleep 2.4
+check "...at most 3 wait, the oldest that may be dropped going first, never a clean-up" "$(grep -c '^start' "$dir/runner.txt"),$(trst .done)" '4,["q1:false","q2:false","q3:false","h:true","k:true","q4:true","q5:true"]'
 : > "$dir/runner.txt"; wt trReset >/dev/null
-wt trRun s 2 "" false 3 0 >/dev/null; wt trRun k 0.05 "" true 2 0 >/dev/null; wt trRun n 0.05 "" false 2 0 >/dev/null; sleep 2.8
+wt trRun s 3.2 "" false 4 0 >/dev/null; wt trRun k 0.05 "" true 2 0 >/dev/null; wt trRun n 0.05 "" false 2 0 >/dev/null; sleep 4
 check "...a run that waited past its moment is dropped; a clean-up never is" "$(runs),$(trst .done)" 'start s,end s,start k,end k,["s:true","k:true","n:false"]'
 : > "$dir/runner.txt"; wt trReset >/dev/null
 wt trRun late 5 "" false 1 0 >/dev/null; wt trRun then 0.05 "" false 2 0 >/dev/null; wt trRun bad 0.05 "" false 2 3 >/dev/null; sleep 2.2
@@ -722,8 +748,8 @@ check "every action reaches Hyprland through the runner, under a 2 s deadline, k
 # Hyprland is replaced by a newer one (scrolling through windows lands on
 # the last one, once; no pile-up, #17219), and a restore says when
 # Hyprland answered (show desktop's record waits for that).
-: > "$dir/calls.txt"; echo 0.5 > "$dir/hyprslow"
-wt focus 0x11 >/dev/null; wt focus 0x12 >/dev/null; wt focus 0x13 >/dev/null; sleep 1.6; rm "$dir/hyprslow"
+: > "$dir/calls.txt"; echo 1 > "$dir/hyprslow"
+wt focus 0x11 >/dev/null; wt focus 0x12 >/dev/null; wt focus 0x13 >/dev/null; sleep 1.6; rm "$dir/hyprslow"; sleep 0.6
 check "a focus waiting behind a busy Hyprland is replaced by a newer one" \
   "$(grep -c '^hyprctl repl .*address:0x11' "$dir/calls.txt"),$(grep -c 'address:0x12' "$dir/calls.txt"),$(grep -c '^hyprctl repl .*address:0x13' "$dir/calls.txt")" "1,0,1"
 # Clicks dropped during a stall (too many waiting, or waiting too long)
@@ -735,6 +761,12 @@ ran=$(grep -c '^hyprctl repl .*workspace = "2", window = "address:0xc' "$dir/cal
 check "during a stall, only the clicks that ran get a clean-up; the rest are dropped, not piled up" "$((ran >= 2 && ran <= 6)),$cleanups" "1,$ran"
 wt restoreMany "0xa1 0xa2" 2 >/dev/null; sleep 0.8
 check "a restore's done says Hyprland answered (its \"ok\" printed into a run that keeps no output)" "$(wt serviceDone)" '[true]'
+echo 3 > "$dir/hyprslow"; wt restoreMany "0xe1" 2 >/dev/null; sleep 3.6; rm "$dir/hyprslow"
+check "...and when it didn't (past its deadline), says so" "$(wt serviceDone | jq -c '.[-1]')" "false"
+# Two clean-ups due at different moments: the timer runs both.
+sleep 1; : > "$dir/calls.txt"; wt restore 0xd1 2 >/dev/null; sleep 0.2; wt restore 0xd2 2 >/dev/null; sleep 1.2
+check "every action's clean-up runs, however close together they're due" \
+  "$(grep -c '^hyprctl repl .*value = "unset", window = "address:0xd1' "$dir/calls.txt"),$(grep -c '^hyprctl repl .*value = "unset", window = "address:0xd2' "$dir/calls.txt")" "1,1"
 
 check "the bar's minimizes keep the pointer too" "$(wt minimizeCmd 0xabc | grep -c -- '--keep-pointer')" "1"
 # The code is in src/, minimize at the plugin's top level (users' Super+M
@@ -909,8 +941,15 @@ start=$(date +%s%N); warn=$(st .warn); took=$(( ($(date +%s%N) - start) / 100000
 check "shell.json a pipe: no plugins list (no warning), and the shell still answers" "$warned,$warn,$((took < 1000))" "true,false,1"
 rm "$home/.config/omarchy/shell.json"; mv "$dir/shell.json.kept" "$home/.config/omarchy/shell.json"
 # Omarchy's default agent: its folder appears only once an agent is picked.
-mkdir -p "$home/.config/omarchy/defaults"; printf 'claude\n' > "$home/.config/omarchy/defaults/agent"; waitst .agent claude
-check "the agent file, in a folder made after start-up, is read" "$(st .agent)" "claude"
+# Omarchy makes its defaults folder for other things too (dictation): with
+# no agent file in it, files saved elsewhere in ~/.config/omarchy read
+# nothing.
+mkdir -p "$home/.config/omarchy/defaults"; printf 'x' > "$home/.config/omarchy/defaults/dictation"; sleep 0.8
+: > "$dir/calls.txt"
+for n in 1 2 3; do printf '{}' > "$home/.config/omarchy/other.tmp"; mv "$home/.config/omarchy/other.tmp" "$home/.config/omarchy/other.json"; sleep 0.2; done; sleep 0.4
+check "a defaults folder with no agent file: files saved elsewhere in ~/.config/omarchy don't read it" "$(grep -c 'read-capped .*/defaults/agent' "$dir/calls.txt")" "0"
+printf 'claude\n' > "$home/.config/omarchy/defaults/agent"; waitst .agent claude
+check "the agent file, made in that folder after start-up, is read" "$(st .agent)" "claude"
 printf '../../x\n' > "$home/.config/omarchy/defaults/agent"; waitst .agent ""
 check "...and an id that isn't one is none" "$(st .agent)" ""
 

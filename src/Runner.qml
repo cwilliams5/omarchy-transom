@@ -33,12 +33,15 @@ Item {
   // old run, never to the one running now.
   property int staleExits: 0
 
+  // The queue is settled before any caller's done() runs, so one that
+  // throws, or asks for another run, finds it consistent.
   function run(argv, options) {
     var o = options || {}
     var job = { argv: argv, deadline: o.deadline || 2, key: o.key || "", keep: o.keep === true, done: o.done || null, at: Date.now() }
+    var gone = []
     var waiting = runner.queue.filter(function(other) {
       if (job.key === "" || other.key !== job.key) return true
-      runner.dropped(other, "a newer one replaced it")
+      gone.push({ job: other, why: "a newer one replaced it" })
       return false
     })
     waiting.push(job)
@@ -46,9 +49,10 @@ Item {
       var oldest = -1
       for (var i = 0; i < waiting.length && oldest < 0; i++) if (!waiting[i].keep) oldest = i
       if (oldest < 0) break
-      runner.dropped(waiting.splice(oldest, 1)[0], "too many waiting")
+      gone.push({ job: waiting.splice(oldest, 1)[0], why: "too many waiting" })
     }
     runner.queue = waiting
+    runner.dropAll(gone)
     runner.next()
   }
 
@@ -56,15 +60,20 @@ Item {
     if (runner.current) return
     var waiting = runner.queue.slice()
     var job = null
+    var gone = []
     while (waiting.length > 0 && !job) {
       job = waiting.shift()
       if (!job.keep && Date.now() - job.at > runner.staleMs) {
-        runner.dropped(job, "it waited too long")
+        gone.push({ job: job, why: "it waited too long" })
         job = null
       }
     }
     runner.queue = waiting
-    if (!job) return
+    if (job) runner.start(job)
+    runner.dropAll(gone)
+  }
+
+  function start(job) {
     runner.current = job
     // Its output to /dev/null: a Process with no reader closes the pipe,
     // and a helper that prints (hyprctl's "ok") would die writing to it.
@@ -74,10 +83,21 @@ Item {
     backstop.restart()
   }
 
-  function dropped(job, why) {
-    // Never the command: it can hold window addresses and payloads.
-    console.warn("transom: " + runner.name + ": a run was dropped (" + why + ")")
-    if (job.done) job.done(false, false)
+  function dropAll(gone) {
+    gone.forEach(function(drop) {
+      // Never the command: it can hold window addresses and payloads.
+      console.warn("transom: " + runner.name + ": a run was dropped (" + drop.why + ")")
+      runner.answer(drop.job, false, false)
+    })
+  }
+
+  function answer(job, ok, ran) {
+    if (!job.done) return
+    try {
+      job.done(ok, ran)
+    } catch (error) {
+      console.warn("transom: " + runner.name + ": a run's caller failed: " + error)
+    }
   }
 
   // A Process that can't start sends no exit: give up on it after its
@@ -108,7 +128,7 @@ Item {
     var job = runner.current
     if (!job) return
     runner.current = null
-    if (job.done) job.done(ok, true)
+    runner.answer(job, ok, true)
     runner.next()
   }
 }

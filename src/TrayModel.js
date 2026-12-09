@@ -139,10 +139,14 @@ function arrange(icons, settings, layouts) {
   return { bar: bar, overflow: overflow, left_out: leftOut }
 }
 
-// The pinned list after the user pins or unpins an icon from its menu.
-function togglePin(icon, pinned) {
+// The pinned list after the user pins (on) or unpins an icon from its
+// menu. Which one is decided at the click, from what the menu offered: the
+// list may be the file's as read since (Settings.listEdit), and a toggle
+// there could undo the click and drop a name added by hand.
+function withPin(icon, pinned, on) {
   var list = pinned || []
-  if (listed(icon, list)) return list.filter(function(name) { return !matches(icon, name) })
+  if (!on) return list.filter(function(name) { return !matches(icon, name) })
+  if (listed(icon, list)) return list
   var name = nameFor(icon)
   return name ? list.concat([name]) : list
 }
@@ -322,7 +326,7 @@ if (typeof module !== "undefined") {
     matches: matches,
     listed: listed,
     sorted: sorted,
-    togglePin: togglePin,
+    withPin: withPin,
     orderAfterDrag: orderAfterDrag,
     clickIsNative: clickIsNative,
     afterClick: afterClick,

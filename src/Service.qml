@@ -417,12 +417,13 @@ Item {
   readonly property bool lightBar: 0.2126 * themeBackground.r + 0.7152 * themeBackground.g + 0.0722 * themeBackground.b > 0.5
 
   // Watched, never read in the shell (rule 23): CappedRead reads it.
-  // Omarchy creates its defaults folder only when an agent is first picked,
-  // and a watch on a missing folder never fires, so until the folder is
-  // known to be there it's watched itself (from ~/.config/omarchy, which a
-  // watch on it includes): once it appears, the file's watch is set up
-  // again and the file read. Once a read finds the file, that watch is
-  // dropped, since it would fire for every file saved in ~/.config/omarchy.
+  // Omarchy creates its defaults folder when something first needs it (an
+  // agent picked, dictation set up), and a watch on a missing folder never
+  // fires, so until the folder is known to be there it's watched itself
+  // (from ~/.config/omarchy, which a watch on it includes): at its first
+  // event, the file's watch is set up again and the file read, and that
+  // watch is dropped, since it would fire for every file saved in
+  // ~/.config/omarchy.
   property bool agentFolderSeen: false
   readonly property string agentFolder: Quickshell.env("HOME") + "/.config/omarchy/defaults"
   FileView {
@@ -438,9 +439,8 @@ Item {
     preload: false
     watchChanges: true
     printErrors: false
-    // Kept until a read finds the file (agentRead), not dropped when the
-    // folder appears: a file made just after this read would be missed.
     onFileChanged: {
+      root.agentFolderSeen = true
       agentWatch.path = ""
       agentWatch.path = root.agentFolder + "/agent"
       agentRead.read()
