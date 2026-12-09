@@ -4,7 +4,8 @@
 // A mutant the suite survives is behaviour no test really covers.
 //
 //   node tests/mutate.js            node and script tests (about a second each)
-//   node tests/mutate.js --all      also the widget test (tests/widget.test.sh, ~60 s each)
+//   node tests/mutate.js --all      also the widget test (tests/widget.test.sh, ~2.5 min each;
+//                                   a suite command is given up on after 6 min)
 //   node tests/mutate.js --confirm  run each kill's suite again: a check that
 //                                   doesn't fail twice is FLAKY, not a kill
 //   node tests/mutate.js <name>...  only these mutants
@@ -63,7 +64,7 @@ function runSuite(dir) {
   if (all) commands.push(["bash", ["tests/widget.test.sh"]])
   const failures = []
   for (const [command, commandArgs] of commands) {
-    const run = spawnSync(command, commandArgs, { cwd: dir, encoding: "utf8", timeout: 180000 })
+    const run = spawnSync(command, commandArgs, { cwd: dir, encoding: "utf8", timeout: 360000 })
     const out = (run.stdout || "") + (run.stderr || "")
     for (const line of out.split("\n")) {
       const match = line.match(/^(?:FAIL|not ok -) (.*)/)
