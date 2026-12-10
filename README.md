@@ -734,6 +734,7 @@ which sit at the top of the repo.
 | `ui/CrossbarIcon.qml` | The Transom mark, drawn for the top-bar widget. |
 | `Defaults.js` | The layout used until `~/.config/omarchy/transom.json` exists: which widgets, in which section. Settings left out of a file take each widget's own defaults. |
 | `CappedRead.qml`, `read-capped` | How Transom reads its files (`transom.json`, `shell.json`, Omarchy's default agent): a small helper prints a regular file under a size cap, under a deadline, so a pipe or a huge file there can't stall the desktop shell. |
+| `Runner.qml` | Runs Transom's short commands (Hyprland actions, notifications, opening a hosted widget's panel) one at a time, each under a deadline, so a busy Hyprland can't pile them up; only app launches start on their own. |
 | `widgets/Tasks.qml` | The taskbar buttons (`tasks`) and their right-click menu. |
 | `widgets/QuickLaunch.qml`, `QuickLaunchModel.js` | Quick launch: buttons, launching, its menu; the model parses `apps` and does pinning. |
 | `ui/AppIcon.qml` | An app icon that falls back through candidate images, in the bar's icon style. |
@@ -830,7 +831,7 @@ their id in a section (see "Omarchy's own widgets").
 `CLAUDE.md` has the maintainer's notes: the rules and why they exist, the
 platform facts Transom depends on, and how to test it live.
 
-- **Tests:** `tests/run` (about two and a half minutes; nothing appears on screen and nothing
+- **Tests:** `tests/run` (about three minutes; nothing appears on screen and nothing
   outside temp folders is touched). `node tests/mutate.js` checks that every
   regression in `tests/mutations.json` fails a test. CLAUDE.md says what each
   suite covers and what none does.

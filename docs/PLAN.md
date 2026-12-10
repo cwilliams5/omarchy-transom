@@ -3,7 +3,7 @@
 What's left to build and fix. Read `CLAUDE.md` first; update this list in
 the same commit as the work.
 
-## 0.3.0: the reviewer's December rules, then the verification request (branch v0.3.0)
+## 0.3.0 (released 2026-12-10): the reviewer's December rules, then the verification request
 
 0.2.1 went out without a `[Verify]` (Cody, 2026-12-05): checked against the
 patterns the marketplace's reviewer added in December 2026 (the
@@ -410,7 +410,11 @@ fit together). No critical or high. Checked by the author first.
   run that couldn't start; `summon` answering true with no service; a
   dropped quick launch drag logged twice; `runLater` beside the Runner).
 
-- [ ] Release 0.3.0, then the `[Verify]`.
+- [x] Live check with the maintainer (2026-12-10): bars, tray, quick
+  launch, taskbar clicks and scrolling, minimize and restore, show
+  desktop twice, a pin and unpin, the top-bar dropdown, one real save
+  (byte-for-byte, now 0600); no errors, drops or crashes in the log.
+- [x] Released 2026-12-10 (tag `v0.3.0`); the `[Verify]` filed with it.
 
 ## 0.2.1 (released 2026-12-05, no verification request: see 0.3.0)
 

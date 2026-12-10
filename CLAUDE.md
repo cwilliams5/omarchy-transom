@@ -8,30 +8,30 @@ palette). The reasons below matter as much as the rules.
 This file is public with the repo: no personal details, nothing about the
 maintainer's work setup.
 
-## Status (2026-12-07)
+## Status (2026-12-10)
 
-Released and listed. 0.2.1 (2026-12-05, tag `v0.2.1`) is the latest
-release. The verified listing is still 0.2.0 (`0c6072e`,
-omacom/omarchy-plugin-marketplace#15885, approved-and-verified 2026-12-03;
-the first listing was #15342 at `eb20a13`), so the listing shows "Update
-unverified" until a newer commit is verified.
+Released and listed. 0.3.0 (2026-12-10, tag `v0.3.0`) is the latest
+release, and its commit is the one sent for verification (`[Verify]:
+Transom`, filed with the release). Until that's approved the listing
+stays on 0.2.0 (`0c6072e`, omacom/omarchy-plugin-marketplace#15885,
+approved-and-verified 2026-12-03; the first listing was #15342 at
+`eb20a13`) and shows "Update unverified". While it's open, push only
+fixes for it: any later commit on main shows "Update unverified" again.
 
-0.2.1 was released without a verification request, on purpose (decided
-2026-12-05): the marketplace's reviewer now blocks patterns added in
-December 2026, re-checks every new commit against them, and Transom has
-several (`docs/PLAN.md`, 0.3.0). Users get 0.2.1 anyway (`omarchy plugin
-update` pulls main), so the crash fix ships now, and 0.3.0 (branch
-`v0.3.0`) is built to those rules and gets the one verification request.
+0.2.1 (2026-12-05) went out without a verification request, on purpose:
+the marketplace's reviewer blocks patterns added in December 2026 and
+re-checks every new commit against them, so 0.3.0 was built to those rules
+first and gets the one request.
 
-0.3.0 on `v0.3.0` (not released): every planned item built (no file read
-in the shell, rule 23; quick launch runs apps only; tray icons by theme
-name; helper deadlines and caps; privacy in argv and the log; a budget for
-live previews; each save read back), then a strict review (R6, PLAN) and
-its fixes, then a second (R7, no critical or high) and its fixes; the
-full mutation check killed 169 of 169. Then (2026-12-08) a check against
-the reviewer's newest findings added short runs one at a time (rule 24)
-and list settings changed on the file as read (rule 19). Next: a live
-check with the maintainer, the version bump, the release, the `[Verify]`.
+What 0.3.0 changes (`docs/PLAN.md`, 0.3.0): no file read in the shell
+(rule 23); quick launch runs apps only; tray icons by theme name; helper
+deadlines and caps; privacy in argv and the log; a budget for live
+previews; each save read back; short runs one at a time, never detached
+(rule 24); list settings changed on the file as read (rule 19). Three
+strict reviews (R6-R8, the last with no critical or high); the full
+mutation check killed 169 of 169 before items 10 and 11, and every mutant
+added or moved since was killed. A live check with the maintainer passed
+(2026-12-10).
 
 What 0.2.1 changes (`docs/PLAN.md`, 0.2.1): the settings save rebuilt
 (every save is the file read afresh plus the one change, rule 19); the
@@ -133,7 +133,7 @@ user's call, and the README tells them how.
     `skip-taskbar` (leave a window off the taskbar)
   - widget ids in the layout: `tasks`, `quicklaunch`, `tray`, `showdesktop`,
     plus any Omarchy bar widget id (`omarchy.network`, `omarchy.menu`...)
-- Version: 0.2.1 in `manifest.json`; tag `v0.2.1`.
+- Version: 0.3.0 in `manifest.json`; tag `v0.3.0`.
 - Branding: `branding/` (`python3 branding/build.py` regenerates it); the
   mark is "Crossbar", `icon.svg` at the root is the app icon.
 
