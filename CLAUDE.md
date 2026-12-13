@@ -8,11 +8,16 @@ palette). The reasons below matter as much as the rules.
 This file is public with the repo: no personal details, nothing about the
 maintainer's work setup.
 
-## Status (2026-12-10)
+## Status (2026-12-12)
 
-Released and listed. 0.3.0 (2026-12-10, tag `v0.3.0`) is the latest
-release, and its commit is the one sent for verification (`[Verify]:
-Transom`, filed with the release). Until that's approved the listing
+Released and listed. 0.3.1 (2026-12-12, tag `v0.3.1`) is the latest
+release, for Omarchy 4.6 (tested with 4.6.1 and Hyprland 0.57.2): 0.3.0
+(2026-12-10) plus the fix for the one finding of its verification request,
+omacom/omarchy-plugin-marketplace#17761 (a save could write past the read
+cap), whose target commit now is 0.3.1's; a clear bar that reads the
+wallpaper as Omarchy's does (its text color, or the mist); `barHidden` and
+`sessionLocked` for hosted widgets; and no more false "no widget called"
+warnings. Until that's approved the listing
 stays on 0.2.0 (`0c6072e`, omacom/omarchy-plugin-marketplace#15885,
 approved-and-verified 2026-12-03; the first listing was #15342 at
 `eb20a13`) and shows "Update unverified". While it's open, push only
@@ -68,7 +73,7 @@ start button (Omarchy's own menu widget) and quick launch, the taskbar
 buttons, then the system tray, any of Omarchy's own bar widgets, and show
 desktop. The taskbar is workspace-aware: it shows the windows on this
 screen's workspace plus the ones minimized *from* it, so minimizing works on
-every workspace, not only floating ones. It replaces Omarchy's dock.
+every workspace, with or without Omarchy's dock. It replaces that dock.
 
 It's for people who came from Windows and want its taskbar habits: one
 button per window, click to focus, middle-click to close, right-click menus
@@ -133,7 +138,7 @@ user's call, and the README tells them how.
     `skip-taskbar` (leave a window off the taskbar)
   - widget ids in the layout: `tasks`, `quicklaunch`, `tray`, `showdesktop`,
     plus any Omarchy bar widget id (`omarchy.network`, `omarchy.menu`...)
-- Version: 0.3.0 in `manifest.json`; tag `v0.3.0`.
+- Version: 0.3.1 in `manifest.json`; tag `v0.3.1`.
 - Branding: `branding/` (`python3 branding/build.py` regenerates it); the
   mark is "Crossbar", `icon.svg` at the root is the app icon.
 
@@ -159,6 +164,9 @@ src/                  the code (QML and JS; the paths below and elsewhere
   Hosting.js            which of Omarchy's widgets the bottom bar hosts
   Defaults.js           the release layout (widgets and sections only)
   CappedRead.qml        reads a small file through read-capped (rule 23)
+  WallpaperSample.qml   asks Omarchy which text color reads on the wallpaper
+                        under the bar (a clear bar), or for the mist
+  Look.js               that answer, checked; a theme color as #rrggbb
   Runner.qml            runs short helpers one at a time, under a deadline,
                         never detached (rule 24)
   read-capped           prints a regular file under a cap, or says why not
@@ -179,7 +187,7 @@ src/                  the code (QML and JS; the paths below and elsewhere
                         widgets expect)
   shaders/tint.frag     icon tint for mono/themed; .qsb is the compiled form
                         (rebuild with qsb from qt6-shadertools)
-minimize              minimize a window (Omarchy's, minus its floating check);
+minimize              minimize a window (Omarchy's, minus its dock check);
                       stays at the top: users' Super+M lines point at it
 tests/run             every test (`tests/run quick` skips the widget test)
 tests/run.js          node tests for the .js files
@@ -375,7 +383,12 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     or value,
     and a quick launch drag applies only to the list it was made on (else
     it's dropped, and logged), so a hand edit to the same list that the bar
-    hasn't read yet is kept (the reviewer's #17590, 0.3.0). Redesigned this way in
+    hasn't read yet is kept (the reviewer's #17590, 0.3.0). A save whose
+    text would be over the cap writes nothing and says so (`saveError`,
+    `Settings.overCap`, counted in UTF-8 bytes): pretty-printed, a compact
+    file under the cap can grow past it, and the next read would refuse the
+    file Transom wrote, pausing saving for good (the reviewer's finding on
+    0.3.0, #17761). Redesigned this way in
     R4, after three rounds each found a path that left memory out of step
     with the file. The watcher's reads and the save's own read set
     `settingsError`: the bar menu and the dropdown say so, and one
@@ -491,6 +504,18 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
   (`shell.bar.barHidden`, Omarchy's toggle flag) unless the bar option
   `hideWithTopBar` is off (Transom as the only bar), and under a real
   fullscreen window (`fullscreen` bit 2), not under a maximized one.
+- **A clear bar** (Omarchy's background `none`) reads the wallpaper as
+  Omarchy's clear top bar does: `WallpaperSample.qml` asks Omarchy's
+  `omarchy-bar-text-color bottom <size> <bar text> <background>` which of
+  the two theme colors reads on the strip under the bottom bar, and the bar's
+  `foreground` (every widget's, hosted ones' too) takes it; when neither
+  reads, the answer is `mist`: the text keeps the theme's color and a band
+  of the bar's color goes behind the bar (`BarWindow.qml`'s mist window,
+  Omarchy's own `EdgeMist`). Asked on start and when the look, the theme's
+  colors, the bar's size or the wallpaper change (a watch on
+  `current/theme`), never on a window event. Opaque or glassy, it never
+  asks. Unlike Omarchy's, it doesn't check the stretches under widgets
+  apart (`--spans`): the taskbar's change with every window.
 - **Layout and settings:** `transom.json` holds `left`, `center`, `right`
   (lists of `{ id, enabled?, ...settings }`) and a `bar` object (bar-wide
   options, `barSettingsSpec`). `Settings.readLayout` reads the file and
@@ -546,8 +571,39 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 
 ## Platform facts this depends on (re-check after updates)
 
-Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
-2x-scaled laptop screen and a virtual second monitor.
+Tested with Omarchy 4.6.1, Hyprland 0.57.2, Quickshell 0.3.2 (r7), on a
+2x-scaled laptop screen (before that Omarchy 4.5.0-3 and Hyprland 0.56.2,
+there and on a virtual second monitor).
+
+- **Omarchy 4.6** (checked 2026-12-12 against its v4.5.0 and v4.6.1 tags):
+  - its own minimize (Super+M) works on every workspace unless the dock's
+    visibility is `off` (`omarchy dock visibility`); 4.5's worked on
+    floating workspaces only. Disabling the dock plugin
+    (`omarchy plugin disable omarchy.dock`) leaves the visibility as it was.
+    The tag protocol and the dock's dispatch forms are unchanged;
+  - `PluginBarApi` gained `barHidden` and `sessionLocked` (and dropped the
+    center-reveal properties). `OmarchyBarApi` has both: Transom's own
+    hidden state, and the scoped shell's `sessionLocked` (4.6 gives it to
+    every plugin; false on 4.5). Only the Media widget reads them, and it
+    can't run on Transom's bar anyway (`firstPartyServiceFor`, below);
+  - a clear top bar gets a "mist" when no theme color reads on the
+    wallpaper behind it: a band of the bar's color 1.5 times its height
+    (`omarchy-bar-mist`, on the bottom layer, under windows, no input).
+    The answer comes from `omarchy-bar-text-color` (since 4.5 it picked the
+    text color; 4.6 added `mist`), which bounds its own ImageMagick work and
+    prints one line. Transom asks it the same for its strip ("How it
+    works", a clear bar);
+  - `~/.local/state/omarchy/current/theme` is a folder: a watch on it
+    reports changes in `current/` too, where a wallpaper switch re-points
+    the `background` link (`ln -nsf`, `omarchy-theme-set`). Omarchy's bar
+    watches the same path;
+  - the widget catalogue a service is handed can arrive in pieces after a
+    reload: an id missing at first may come a moment later;
+  - Omarchy's Style reads its Hyprland options in one batched call
+    (`hyprctl -j --batch getoption ...`);
+  - every Lua call Transom's actions use still exists in Hyprland 0.57.2
+    (checked with a read-only `hyprctl repl`). The 0.56.2 stacking bug
+    (below) is not re-tested on 0.57.2.
 
 - **A third-party service gets a narrow `shell` API:** `barConfig` (the
   `bar` section of shell.json) and `bar` (the top bar's size and hidden
@@ -718,7 +774,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
 
 - **Tests:** `tests/run` before every commit (about three minutes, nothing on
   screen, nothing written outside temp folders):
-  - `node tests/run.js` (148 tests): every pure `.js` file but `CaptureCache.js`
+  - `node tests/run.js` (151 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
   - `tests/scripts.test.sh` (39 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
@@ -728,7 +784,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     code (every `timeout` has `-k` and wraps its pipeline, every collected
     output is capped, no `FileView` reads), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (168 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (182 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -754,7 +810,7 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about six hours: about 2 minutes a mutant) plants each of the 195 entries in
+    test, about eleven hours: about three minutes a mutant) plants each of the 206 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
@@ -781,7 +837,10 @@ Tested with Omarchy 4.5.0-3, Hyprland 0.56.2, Quickshell 0.3.2, on a
     re-point once the file is found (the race it closes can't be made to
     happen on demand), that an action's clean-up is queued as one that's
     never dropped (Runner's `keep` is tested on its own), and Runner's
-    `Qt.callLater` before the next run (likely equivalent). Hosted widgets' summons are tested through `OmarchyBarApi`. The widget test
+    `Qt.callLater` before the next run (likely equivalent). The clear
+    bar's mist window (`BarWindow.qml`: checked live) and
+    `WallpaperSample`'s backstop and its asking again when a question came
+    during a run (by reading). Hosted widgets' summons are tested through `OmarchyBarApi`. The widget test
     does run the real dispatch path (`focusWindow`, `restoreWindow`) through
     a stand-in `hyprctl`.
 - **Try a change live:** commit on a branch in the working copy, then
@@ -837,7 +896,7 @@ The README's "Built on" section should be made from this list.
 
 - Omarchy: the platform, and pieces borrowed from it: the minimize protocol
   and script (`minimize` is `omarchy-hyprland-window-minimize` minus its
-  floating-only check), the dock's dispatch forms and drag-reorder math,
+  check that there's a dock to bring the window back from), the dock's dispatch forms and drag-reorder math,
   the tray's icon-name matching and its list of icons a widget stands in
   for, the popup outside-click grab (PopupCard), and the bar API its widgets
   expect (PluginBarApi) (https://omarchy.org, https://github.com/omacom/omarchy)

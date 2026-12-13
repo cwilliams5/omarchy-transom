@@ -416,6 +416,58 @@ fit together). No critical or high. Checked by the author first.
   (byte-for-byte, now 0600); no errors, drops or crashes in the log.
 - [x] Released 2026-12-10 (tag `v0.3.0`); the `[Verify]` filed with it.
 
+## 0.3.1 (2026-12-12): the verification request's finding, and Omarchy 4.6
+
+`[Verify]: Transom`, #17761, filed 2026-12-10 at `f477417` (0.3.0). The
+bot's checks passed; the reviewer found one Medium.
+
+- [x] **Medium: a save could write past the 256 KB read cap**
+  (`Service.qml` 566-567, 813-831, 839-853; `read-capped` 33-35): saves
+  pretty-print, so a compact file under the cap can grow past it; the
+  read-back then failed after the usable file was replaced, and every
+  later read refused it. Fix: `Settings.overCap` (UTF-8 bytes, counted
+  only when the length alone can't settle it) before the write; over it,
+  nothing is written and `saveError` says so. Widget check (a 120 KB
+  compact file that pretty-prints to about 420 KB): on `f477417` the file
+  was replaced and nothing said. Node tests for the count; mutations
+  `save-past-cap` and `utf8-pair-miscounted`, killed.
+- [x] **Omarchy 4.6.1, Hyprland 0.57.2** (2026-12-12): the suite passes once
+  the "nothing else ran" check allows 4.6 Style's batched `getoption`;
+  every Lua call the actions use exists in 0.57.2; the shell runs Transom
+  with no errors or crashes. 4.6's minimize works on every workspace
+  unless the dock's visibility is `off`: README, `minimize`, NOTICE and
+  CLAUDE.md say so (platform facts, "Omarchy 4.6").
+Cody (2026-12-12): one 4.6 version and one review cycle, so 0.3.1 takes
+everything that was "later" too, then one fresh review of the whole delta,
+a live check, the full mutation check on the final commit, and one push.
+
+- [x] **The clear bar reads the wallpaper**, as Omarchy's clear top bar:
+  `WallpaperSample.qml` asks Omarchy's `omarchy-bar-text-color bottom` which
+  theme color reads on the strip under the bar; the bar's `foreground` takes
+  it, or on `mist` keeps the theme's and a mist window goes behind the bar
+  (`BarWindow.qml`, Omarchy's `EdgeMist`, bottom layer, no input). Asked on
+  start and on look, theme, size and wallpaper changes (a watch on
+  `current/theme`, a folder); never while opaque or glassy; no `--spans`
+  (Cody chose the full match, 2026-12-12). Transom never adapted its text
+  color before, even on 4.5. Widget checks with a stand-in helper; node
+  tests for `Look.js`; five mutations.
+- [x] **`barHidden` and `sessionLocked` on `OmarchyBarApi`** (4.6's
+  `PluginBarApi`): Transom's hidden state, the scoped shell's lock flag.
+  Widget checks; two mutations.
+- [x] **The stacking workaround re-tested on Hyprland 0.57.2** (2026-12-12,
+  the sealed `repro-clean.sh 9` from Cody's dotfiles): still broken, so
+  `maximizedRaiseWorkaround` stays. omarchy#16241 and PR #16404 still open.
+- [x] **"no widget called omarchy.…" warnings**: the catalogue can arrive in
+  pieces (35 in one 4.6 session, none in the next). An unknown id is said
+  once, and only 2 s after the catalogue first arrives. Widget checks; two
+  mutations.
+- [ ] One fresh review of the whole 0.3.1 delta (`f477417..`), its fixes.
+- [ ] Live check with the maintainer: the clear bar on a light and a busy
+  wallpaper (the color, the mist), auto-hide with the mist, the rest as
+  for 0.3.0.
+- [ ] The full mutation check on the final commit (206 entries, about 11 h).
+- [ ] Release 0.3.1, the target commit of #17761 updated, the reply.
+
 ## 0.2.1 (released 2026-12-05, no verification request: see 0.3.0)
 
 R5 met the strict-review stopping rule (no critical or high; the full
