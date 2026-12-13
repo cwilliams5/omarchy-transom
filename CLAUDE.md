@@ -10,14 +10,15 @@ maintainer's work setup.
 
 ## Status (2026-12-12)
 
-Released and listed. 0.3.1 (2026-12-12, tag `v0.3.1`) is the latest
-release, for Omarchy 4.6 (tested with 4.6.1 and Hyprland 0.57.2): 0.3.0
-(2026-12-10) plus the fix for the one finding of its verification request,
-omacom/omarchy-plugin-marketplace#17761 (a save could write past the read
-cap), whose target commit now is 0.3.1's; a clear bar that reads the
-wallpaper as Omarchy's does (its text color, or the mist); `barHidden` and
-`sessionLocked` for hosted widgets; and no more false "no widget called"
-warnings. Until that's approved the listing
+Released and listed. 0.3.0 (2026-12-10, tag `v0.3.0`) is the latest
+release and the target of the open verification request,
+omacom/omarchy-plugin-marketplace#17761, which found one Medium (a save
+could write past the read cap). 0.3.1, on branch `v0.3.1` (not released),
+is for Omarchy 4.6 (tested with 4.6.1 and Hyprland 0.57.2): that fix; a
+clear bar that reads the wallpaper as Omarchy's does (its text color, or
+the mist); `barHidden` and `sessionLocked` for hosted widgets; no more
+false "no widget called" warnings. At its release the request's target
+commit moves to it (`docs/PLAN.md`, 0.3.1). Until that's approved the listing
 stays on 0.2.0 (`0c6072e`, omacom/omarchy-plugin-marketplace#15885,
 approved-and-verified 2026-12-03; the first listing was #15342 at
 `eb20a13`) and shows "Update unverified". While it's open, push only
@@ -507,15 +508,23 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 - **A clear bar** (Omarchy's background `none`) reads the wallpaper as
   Omarchy's clear top bar does: `WallpaperSample.qml` asks Omarchy's
   `omarchy-bar-text-color bottom <size> <bar text> <background>` which of
-  the two theme colors reads on the strip under the bottom bar, and the bar's
-  `foreground` (every widget's, hosted ones' too) takes it; when neither
-  reads, the answer is `mist`: the text keeps the theme's color and a band
-  of the bar's color goes behind the bar (`BarWindow.qml`'s mist window,
-  Omarchy's own `EdgeMist`). Asked on start and when the look, the theme's
-  colors, the bar's size or the wallpaper change (a watch on
-  `current/theme`), never on a window event. Opaque or glassy, it never
-  asks. Unlike Omarchy's, it doesn't check the stretches under widgets
-  apart (`--spans`): the taskbar's change with every window.
+  the two theme colors reads on the strip under the bottom bar. As on
+  Omarchy's bar there are two text colors: `barForeground`, for what's
+  drawn on the bar itself (labels, icons, the flyout's "^"; hosted
+  widgets' `bar.barForeground`), takes the answer; `foreground`, for cards,
+  menus, the tray's flyout and hosted widgets' panels (on the theme's
+  background), stays the theme's. When neither reads, the answer is
+  `mist`: the text keeps the theme's color and a band of the bar's color
+  goes behind the bar (`BarWindow.qml`'s mist window, Omarchy's own
+  `EdgeMist`). An answer counts only for the question it answers (the
+  colors, the size and the wallpaper it was asked about). Asked on start and
+  when the look, the theme's colors, the bar's size or the wallpaper change
+  (a watch on `current/theme`), never on a window event. Opaque or glassy,
+  it never asks. Known limits, as Omarchy's: one answer for every screen,
+  sized for the first monitor; a run that fails or times out leaves the
+  theme's color until the next change. Unlike Omarchy's, it doesn't check
+  the stretches under widgets apart (`--spans`): the taskbar's change with
+  every window.
 - **Layout and settings:** `transom.json` holds `left`, `center`, `right`
   (lists of `{ id, enabled?, ...settings }`) and a `bar` object (bar-wide
   options, `barSettingsSpec`). `Settings.readLayout` reads the file and
@@ -583,9 +592,12 @@ there and on a virtual second monitor).
     The tag protocol and the dock's dispatch forms are unchanged;
   - `PluginBarApi` gained `barHidden` and `sessionLocked` (and dropped the
     center-reveal properties). `OmarchyBarApi` has both: Transom's own
-    hidden state, and the scoped shell's `sessionLocked` (4.6 gives it to
-    every plugin; false on 4.5). Only the Media widget reads them, and it
-    can't run on Transom's bar anyway (`firstPartyServiceFor`, below);
+    hidden state, and the scoped shell's `sessionLocked`, which 4.6.1 sets
+    for "bar" plugins only (`shell.qml`, `barCapabilities`), so for Transom
+    it stays false. Only the Media widget reads them, and it can't run on
+    Transom's bar anyway (`firstPartyServiceFor`, below); a clear bar's
+    `foreground` stays the theme's (panels) and `barForeground` takes the
+    wallpaper's answer (`Bar.qml`);
   - a clear top bar gets a "mist" when no theme color reads on the
     wallpaper behind it: a band of the bar's color 1.5 times its height
     (`omarchy-bar-mist`, on the bottom layer, under windows, no input).
@@ -593,7 +605,7 @@ there and on a virtual second monitor).
     text color; 4.6 added `mist`), which bounds its own ImageMagick work and
     prints one line. Transom asks it the same for its strip ("How it
     works", a clear bar);
-  - `~/.local/state/omarchy/current/theme` is a folder: a watch on it
+  - `$HOME/.local/state/omarchy/current/theme` is a folder: a watch on it
     reports changes in `current/` too, where a wallpaper switch re-points
     the `background` link (`ln -nsf`, `omarchy-theme-set`). Omarchy's bar
     watches the same path;
@@ -602,8 +614,9 @@ there and on a virtual second monitor).
   - Omarchy's Style reads its Hyprland options in one batched call
     (`hyprctl -j --batch getoption ...`);
   - every Lua call Transom's actions use still exists in Hyprland 0.57.2
-    (checked with a read-only `hyprctl repl`). The 0.56.2 stacking bug
-    (below) is not re-tested on 0.57.2.
+    (checked with a read-only `hyprctl repl`). The stacking bug (below)
+    is still there on 0.57.2 (re-tested 2026-12-12 with the clean nested
+    repro from the maintainer's dotfiles), so the workaround stays.
 
 - **A third-party service gets a narrow `shell` API:** `barConfig` (the
   `bar` section of shell.json) and `bar` (the top bar's size and hidden
@@ -784,7 +797,7 @@ there and on a virtual second monitor).
     code (every `timeout` has `-k` and wraps its pipeline, every collected
     output is capped, no `FileView` reads), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (182 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (189 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -810,7 +823,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about eleven hours: about three minutes a mutant) plants each of the 206 entries in
+    test, about eleven hours: about three minutes a mutant) plants each of the 213 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
@@ -838,7 +851,7 @@ there and on a virtual second monitor).
     happen on demand), that an action's clean-up is queued as one that's
     never dropped (Runner's `keep` is tested on its own), and Runner's
     `Qt.callLater` before the next run (likely equivalent). The clear
-    bar's mist window (`BarWindow.qml`: checked live) and
+    bar's mist window (`BarWindow.qml`: by reading, then the live check) and
     `WallpaperSample`'s backstop and its asking again when a question came
     during a run (by reading). Hosted widgets' summons are tested through `OmarchyBarApi`. The widget test
     does run the real dispatch path (`focusWindow`, `restoreWindow`) through

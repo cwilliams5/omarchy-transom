@@ -497,14 +497,14 @@ Item {
           width: Math.max(height, countText.implicitWidth + Style.space(4))
           height: Style.space(11)
           radius: height / 2
-          color: taskbar.bar ? taskbar.bar.foreground : Commons.Color.foreground
+          color: taskbar.bar ? taskbar.bar.barForeground : Commons.Color.foreground
 
           Text {
             id: countText
             anchors.centerIn: parent
             textFormat: Text.PlainText
             text: String(button.entries.length)
-            color: Commons.Color.bar.background
+            color: taskbar.bar ? taskbar.bar.barForegroundInverse : Commons.Color.bar.background
             font.family: taskbar.bar ? taskbar.bar.fontFamily : Style.font.family
             font.pixelSize: Style.space(8)
             font.bold: true
@@ -522,7 +522,7 @@ Item {
           text: button.title
           elide: Text.ElideRight
           maximumLineCount: 1
-          color: taskbar.bar ? taskbar.bar.foreground : Commons.Color.foreground
+          color: taskbar.bar ? taskbar.bar.barForeground : Commons.Color.foreground
           font.family: taskbar.bar ? taskbar.bar.fontFamily : Style.font.family
           font.pixelSize: Style.font.body
         }

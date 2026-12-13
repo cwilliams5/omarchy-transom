@@ -12,8 +12,10 @@ import "Look.js" as Look
 // output is cut at the source (CLAUDE.md rule 20); the helper bounds its own
 // image work (ImageMagick's time and memory limits).
 //
-// ask() asks; answered(answer) gives Look.clearAnswer's result ("" when the
-// run failed, timed out, or said anything else).
+// ask(question) asks (question: what the caller asks about, handed back);
+// answered(answer, question) gives Look.clearAnswer's result ("" when the
+// run failed, timed out, or said anything else) and the question it
+// answers, so the caller can ignore one it has moved on from.
 Item {
   id: sampler
   visible: false
@@ -21,20 +23,25 @@ Item {
   property int barSize: 26
   property color text: "white"
   property color contrast: "black"
-  signal answered(string answer)
+  signal answered(string answer, string question)
 
   property bool waiting: false
   property bool again: false
+  // The newest question, and the one the run now going answers.
+  property string latest: ""
+  property string asked: ""
   // Exits still owed by runs the backstop gave up on: each belongs to an
   // old run, never to the one waiting now.
   property int staleExits: 0
 
-  function ask() {
+  function ask(question) {
+    sampler.latest = String(question)
     if (sampler.waiting) {
       sampler.again = true
       return
     }
     sampler.waiting = true
+    sampler.asked = sampler.latest
     proc.command = ["timeout", "-k", "1", "8", "bash", "-c", "\"$@\" | head -c 64", "sample",
       "omarchy-bar-text-color", "bottom", String(sampler.barSize), Look.hex(sampler.text), Look.hex(sampler.contrast)]
     proc.running = true
@@ -72,9 +79,9 @@ Item {
     sampler.waiting = false
     if (sampler.again) {
       sampler.again = false
-      sampler.ask()
+      sampler.ask(sampler.latest)
       return
     }
-    sampler.answered(Look.clearAnswer(text))
+    sampler.answered(Look.clearAnswer(text), sampler.asked)
   }
 }

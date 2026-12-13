@@ -461,7 +461,42 @@ a live check, the full mutation check on the final commit, and one push.
   pieces (35 in one 4.6 session, none in the next). An unknown id is said
   once, and only 2 s after the catalogue first arrives. Widget checks; two
   mutations.
-- [ ] One fresh review of the whole 0.3.1 delta (`f477417..`), its fixes.
+- [x] **R9, one fresh review of the 0.3.1 delta** (`f477417..e27b8dd`,
+  `transom-review9-delta.md`, 2026-12-12). The #17761 fix holds. One high,
+  checked by the author against Omarchy's `Bar.qml` and `PluginBarApi.qml`:
+  - **R9-H1 Panels and the flyout took the wallpaper's color.** Omarchy's
+    clear bar keeps `foreground` (the theme's, for panels on the theme's
+    background) apart from `barForeground` (the answer, for the bar
+    itself); Transom gave hosted widgets the answer for both, and its
+    tray's flyout tinted icons with it: on a light wallpaper with a dark
+    theme, panel text and flyout icons vanish. Fix: the same two colors
+    (`Service.foreground`, `barForeground`), `iconTintFor(style, onCard)`,
+    and `barForegroundInverse` for a count bubble's number (it vanished in
+    its own bubble the same way).
+  - R9-L3 an answer to an older question could still be applied: each
+    answer now carries its question (`WallpaperSample`), a late one is
+    dropped (`takeClearAnswer`) and a stored one counts only while its
+    question is current (`clearNow`).
+  - R9-L4b the watch now uses `$HOME/.local/state`, as Omarchy's bar does.
+  - R9-L2 `sessionLocked`: Omarchy 4.6.1 sets it for "bar" plugins only, so
+    it stays false for Transom; kept (passed on if Omarchy ever gives it),
+    the claims corrected.
+  - Claims: CLAUDE.md's status (0.3.1 not released yet), the stacking bug
+    (re-tested, still there), the mist window "checked live" (not yet), the
+    README's dock advice (`omarchy dock visibility off` also brings every
+    minimized window back and turns Omarchy's minimize off), its file table.
+  - Tests: the helper's exact arguments, worked out from Omarchy's own
+    values; the watch's reach (a file elsewhere in Omarchy's state folder);
+    a late answer; a change while the helper runs (asks again); back to
+    clear after a change; the save cap with multi-byte text (bytes and
+    units disagree); polling waits instead of fixed sleeps; the "nothing
+    else ran" check takes only batched `getoption`s. Nine mutations; two
+    dropped as equivalent (the "is clear" guards: `clearQuestion` is empty
+    unless clear).
+  - Accepted (as Omarchy's own): one answer for every screen, sized for the
+    first monitor; a failed run leaves the theme's color until the next
+    change.
+- [ ] R10, a fresh review of R9's fixes (R9 had a high).
 - [ ] Live check with the maintainer: the clear bar on a light and a busy
   wallpaper (the color, the mist), auto-hide with the mist, the rest as
   for 0.3.0.

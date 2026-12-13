@@ -106,8 +106,9 @@ done
 printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.txt"\ncase "$1" in repl|dispatch) [ -e "%s/hyprslow" ] && sleep "$(cat "%s/hyprslow")"; echo ok ;; esac\nexit 0\n' "$dir" "$dir" "$dir" > "$dir/bin/hyprctl"
 chmod +x "$dir/bin/hyprctl"
 # omarchy-bar-text-color: logs its arguments to btc.log and answers what
-# $dir/btc holds (a color by default), as the clear bar's checks set it.
-printf '#!/bin/sh\necho "$*" >> "%s/btc.log"\ncat "%s/btc" 2>/dev/null || echo "#123456"\n' "$dir" "$dir" > "$dir/bin/omarchy-bar-text-color"
+# $dir/btc holds (a color by default), as the clear bar's checks set it;
+# while $dir/btcdelay holds a number, it takes that many seconds.
+printf '#!/bin/sh\necho "$*" >> "%s/btc.log"\n[ -e "%s/btcdelay" ] && sleep "$(cat "%s/btcdelay")"\ncat "%s/btc" 2>/dev/null || echo "#123456"\n' "$dir" "$dir" "$dir" "$dir" > "$dir/bin/omarchy-bar-text-color"
 chmod +x "$dir/bin/omarchy-bar-text-color"
 # trun <name> <seconds> [code]: a run for the Runner checks, logged to
 # runner.txt as it starts and ends.
@@ -163,6 +164,8 @@ import "file://$dir/repo/src/widgets" as TW
 import "file://$dir/repo/src/ui" as TU
 import "file://$dir/repo/src/Settings.js" as TS
 import "file://$dir/repo/src/TrayModel.js" as TTM
+import "file://$dir/repo/src/Look.js" as TLK
+import qs.Commons as TC
 ShellRoot {
   // The bar config the plugin host hands a service: Omarchy's bar section.
   QtObject {
@@ -255,8 +258,13 @@ ShellRoot {
         warn: svc.iconKeepsTransomOn, width: w ? w.implicitWidth : -1,
         keys: w ? w.navKeys : [], cursor: w ? w.cursorKey : "", hidden: svc.hidden,
         autohide: svc.settings.autohide === true, locked: svc.locked, agent: svc.agentId, bars: svc.barCount,
-        fg: String(svc.foreground), themeText: String(svc.themeText), mist: svc.mist,
-        apiHidden: barApi.barHidden, apiLocked: barApi.sessionLocked
+        fg: String(svc.foreground), barFg: String(svc.barForeground), inverse: String(svc.barForegroundInverse),
+        themeText: String(svc.themeText), mist: svc.mist,
+        apiFg: String(barApi.foreground), apiBarFg: String(barApi.barForeground),
+        apiHidden: barApi.barHidden, apiLocked: barApi.sessionLocked,
+        // What omarchy-bar-text-color must be asked, worked out here from Omarchy's own values.
+        contrastHex: TLK.hex(TC.Color.background),
+        helperArgs: "bottom " + TC.Style.bar.sizeHorizontal + " " + TLK.hex(TC.Color.bar.text) + " " + TLK.hex(TC.Color.background)
       })
     }
     function move(dx: int, dy: int): string { w.moveCursor(dx, dy); return w.cursorKey }
@@ -282,6 +290,7 @@ ShellRoot {
     function minimizeCmd(address: string): string { return svc.minimizeCommand([address]) }
     function look(background: string): string { fakeShell.background = background; return svc.look }
     function lock(on: bool): string { fakeShell.sessionLocked = on; return "ok" }
+    function clearAnswer(answer: string, question: string): string { svc.takeClearAnswer(answer, question); return "ok" }
     // Omarchy's widget catalogue, as the host hands it over (ids, comma separated).
     function catalogue(ids: string): string {
       var widgets = {}
@@ -726,24 +735,48 @@ check "no icon came out as Quickshell's 'missing' picture" "$(grep -c 'Could not
 # The clear bar (Look.js): with Omarchy's background "none", Transom asks
 # omarchy-bar-text-color which theme color reads on the wallpaper strip under
 # the bottom bar, as Omarchy's clear top bar asks about its own; opaque, it
-# never asks.
+# never asks. As on Omarchy's bar, what's drawn on the bar takes the answer
+# (barForeground) while cards and hosted widgets' panels keep the theme's
+# text color (foreground).
 btcs() { wc -l < "$dir/btc.log" 2>/dev/null || echo 0; }
-check "an opaque bar never asks about the wallpaper" "$(btcs),$(st .mist),$(st '.fg == .themeText')" "0,false,true"
-printf '#123456' > "$dir/btc"; wt look none >/dev/null; sleep 0.9
-check "a clear bar's text takes the color the helper says reads best on the strip under it" \
-  "$(st .fg),$(st .mist),$(grep -c -E '^bottom [0-9]+ #[0-9a-f]{6} #[0-9a-f]{6}$' "$dir/btc.log")" "#123456,false,1"
-printf 'mist' > "$dir/btc"; wt look "" >/dev/null; sleep 0.2; wt look none >/dev/null; sleep 0.9
-check "...or keeps the theme's text color, with the mist behind it" "$(st .mist),$(st '.fg == .themeText')" "true,true"
+wallpaper() { ln -nsf "$home/.local/state/omarchy/current/theme/backgrounds/$1.png" "$home/.local/state/omarchy/current/background"; }
+check "an opaque bar never asks about the wallpaper" "$(btcs),$(st .mist),$(st '.barFg == .themeText')" "0,false,true"
+printf '#123456' > "$dir/btc"; wt look none >/dev/null; waitst .barFg "#123456"
+check "a clear bar's own text takes the color the helper says reads best on the strip under it" "$(st .barFg),$(st .mist)" "#123456,false"
+check "...asked about the strip under the bottom bar, with the theme's bar text and background colors" "$(tail -n 1 "$dir/btc.log")" "$(st .helperArgs)"
+check "...while cards and hosted widgets' panels keep the theme's text color" \
+  "$(st '[.fg == .themeText, .apiFg == .themeText, .apiBarFg]' | tr -d ' \n')" '[true,true,"#123456"]'
+printf '%s' "$(st .contrastHex)" > "$dir/btc"; wt look "" >/dev/null; sleep 0.2; wt look none >/dev/null; waitst .barFg "$(st .contrastHex)"
+check "...and on a patch of the bar's text color (a count bubble), the other theme color" "$(st '.inverse == .themeText')" "true"
+printf 'mist' > "$dir/btc"; wt look "" >/dev/null; sleep 0.2; wt look none >/dev/null; waitst .mist true
+check "...or keeps the theme's text color, with the mist behind it" "$(st .mist),$(st '.barFg == .themeText')" "true,true"
 wt look glassy >/dev/null; sleep 0.3
 check "...and no mist on a bar that isn't clear" "$(st .mist)" "false"
-head -c 5000 /dev/zero | tr '\0' x > "$dir/btc"; wt look "" >/dev/null; sleep 0.2; wt look none >/dev/null; sleep 0.9
-check "...and an answer that isn't one (too long, or anything else) is none" "$(st .mist),$(st '.fg == .themeText')" "false,true"
-# A wallpaper switch changes Omarchy's current/ folder: asked again.
-printf '#654321' > "$dir/btc"; asked=$(btcs)
-ln -nsf "$home/.local/state/omarchy/current/theme/backgrounds/2.png" "$home/.local/state/omarchy/current/background"; sleep 1
-check "a wallpaper switch asks again" "$(( $(btcs) - asked )),$(st .fg)" "1,#654321"
+head -c 5000 /dev/zero | tr '\0' x > "$dir/btc"; asked=$(btcs); wt look none >/dev/null
+for _ in $(seq 40); do [ "$(btcs)" -gt "$asked" ] && break; sleep 0.2; done; sleep 0.4
+check "...and an answer that isn't one (too long, or anything else) is none" "$(st .mist),$(st '.barFg == .themeText')" "false,true"
+# A wallpaper switch changes Omarchy's current/ folder: asked again. A file
+# saved elsewhere in Omarchy's state folder (any plugin's) asks nothing.
+printf '#654321' > "$dir/btc"; asked=$(btcs); wallpaper 2; waitst .barFg "#654321"
+check "a wallpaper switch asks again" "$(( $(btcs) - asked )),$(st .barFg)" "1,#654321"
+asked=$(btcs); printf '{}' > "$home/.local/state/omarchy/other-plugin.json"; sleep 1
+check "...and a file saved elsewhere in Omarchy's state folder doesn't" "$(( $(btcs) - asked ))" "0"
+# An answer to a question the bar has moved on from is dropped.
+wt clearAnswer "#999999" "an older question" >/dev/null; sleep 0.2
+check "an answer to an older question (another wallpaper, theme or size) is never used" "$(st .barFg)" "#654321"
+# A change while the helper runs (1.5 s here) asks again once that run
+# ends: the newer wallpaper's answer is the one that shows.
+printf 1.5 > "$dir/btcdelay"; printf '#111111' > "$dir/btc"; asked=$(btcs); wallpaper 1; sleep 0.9
+printf '#222222' > "$dir/btc"; wallpaper 2; waitst .barFg "#222222"
+check "a change while the helper runs asks again when it ends, and the newer answer shows" "$(( $(btcs) - asked )),$(st .barFg)" "2,#222222"
+# Back to a clear bar after the wallpaper changed: the old answer isn't
+# shown while the new one is asked.
+wt look glassy >/dev/null; sleep 0.3; printf '#333333' > "$dir/btc"; wallpaper 1; sleep 0.4
+wt look none >/dev/null; sleep 0.2
+check "back to a clear bar after a change, the old wallpaper's answer isn't shown meanwhile" "$(st '.barFg == .themeText')" "true"
+waitst .barFg "#333333"; rm -f "$dir/btcdelay"
 asked=$(btcs); wt look glassy >/dev/null; sleep 0.9
-check "...and a bar that isn't clear goes back to the theme's text color, no mist, nothing asked" "$(st .mist),$(st '.fg == .themeText'),$(( $(btcs) - asked ))" "false,true,0"
+check "...and a bar that isn't clear goes back to the theme's text color, no mist, nothing asked" "$(st .mist),$(st '.barFg == .themeText'),$(( $(btcs) - asked ))" "false,true,0"
 wt look "" >/dev/null
 
 # What a hosted Omarchy widget reads off the bar since Omarchy 4.6: the
@@ -795,7 +828,7 @@ check "no QML errors" "$errors" ""
 # Omarchy's own Style reads a few Hyprland options (hyprctl -j getoption;
 # Omarchy 4.6 batches them, hyprctl -j --batch getoption ...):
 # read-only, and not Transom's. Anything else is a failure.
-check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j (--batch )?getoption ' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|trun|trun-hang|[^ ]*/read-capped)( |$)' "$dir/calls.txt" 2>/dev/null)" ""
+check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j getoption ' -e '^hyprctl -j --batch getoption [^;]*( ; getoption [^;]*)*$' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|trun|trun-hang|[^ ]*/read-capped)( |$)' "$dir/calls.txt" 2>/dev/null)" ""
 # The real dispatch path (Service.qml), through the stand-in hyprctl, with
 # a good settings file again (the checks above leave it broken).
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$home/.config/omarchy/transom.json"; sleep 0.6
@@ -927,7 +960,9 @@ check "...fixed: the problem clears" "$(st .problem)" ""
 # under it can grow past it pretty-printed (a long list gets a line per
 # item), and Transom's own next read would refuse what it wrote, pausing
 # saving for good (the marketplace reviewer's finding on 0.3.0).
-node -e 'process.stdout.write(JSON.stringify({ center: [{ id: "tasks" }], right: [{ id: "tray" }], _pad: Array(60000).fill(1) }) + "\n")' > "$cfgfile"; sleep 0.8
+# Multi-byte text, so bytes and UTF-16 units disagree: about 225 KB compact,
+# 300 KB pretty-printed, but only 180 K units.
+node -e 'process.stdout.write(JSON.stringify({ center: [{ id: "tasks" }], right: [{ id: "tray" }], _pad: Array(15000).fill("€€€€") }) + "\n")' > "$cfgfile"; sleep 0.8
 cp "$cfgfile" "$dir/compact.json"
 ipc transom set bar '{"locked": true}' >/dev/null; sleep 1.2
 check "a save that would grow the file past 256 KB writes nothing, and says so" "$(cmp -s "$dir/compact.json" "$cfgfile" && echo same),$(st '.problem | test("would be over 256 KB")')" "same,true"

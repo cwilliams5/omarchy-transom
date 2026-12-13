@@ -76,7 +76,7 @@ Item {
   readonly property bool hasOverflow: arranged.overflow.length > 0
   readonly property int slot: Style.bar.iconSlot
   readonly property int iconSize: Style.space(cfg.iconSize)
-  readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color foreground: bar ? bar.barForeground : Commons.Color.foreground
 
   implicitWidth: (hasOverflow ? slot : 0) + arranged.bar.length * slot
   implicitHeight: bar ? bar.barSize : 26
@@ -602,7 +602,7 @@ Item {
       sources: [own, launcher, "application-x-executable"].filter(function(s) { return s !== "" })
       iconStyle: tray.bar && button.trayItem
         ? tray.bar.iconStyleFor([button.trayItem.id, button.trayItem.title, tray.nameOf(button.trayItem)], "tray") : "color"
-      tint: tray.bar ? tray.bar.iconTintFor(iconStyle) : tray.foreground
+      tint: tray.bar ? tray.bar.iconTintFor(iconStyle, button.inFlyout) : tray.foreground
     }
 
     MouseArea {

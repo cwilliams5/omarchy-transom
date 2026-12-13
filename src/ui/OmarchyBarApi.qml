@@ -24,7 +24,10 @@ QtObject {
 
   // Look: the bottom bar's.
   readonly property color foreground: service ? service.foreground : Commons.Color.foreground
-  readonly property color barForeground: foreground
+  // On a clear bar what's drawn on it takes the wallpaper's answer, while a
+  // widget's panel (on the theme's background) keeps the theme's, as with
+  // Omarchy's bar.
+  readonly property color barForeground: service ? service.barForeground : foreground
   readonly property color background: service ? service.background : "transparent"
   readonly property color urgent: service ? service.urgent : Commons.Color.urgent
   readonly property string fontFamily: service ? service.fontFamily : Style.font.family
@@ -34,8 +37,9 @@ QtObject {
   readonly property bool transparent: !!service && service.look === "none"
   property bool foregroundAnimationEnabled: true
   // Omarchy 4.6's PluginBarApi adds these: the bar the widget sits on is
-  // hidden (Transom's, with the top bar), and the session is locked (the
-  // shell's own flag, which 4.6 gives every plugin; false on 4.5).
+  // hidden (Transom's, with the top bar), and the session is locked. The
+  // lock flag is passed on from the scoped shell, where Omarchy 4.6.1 sets
+  // it for "bar" plugins only: for Transom (a service) it stays false.
   readonly property bool barHidden: !!service && service.hidden === true
   readonly property bool sessionLocked: !!service && !!service.shell && service.shell.sessionLocked === true
   readonly property int iconSlot: Style.bar.iconSlot

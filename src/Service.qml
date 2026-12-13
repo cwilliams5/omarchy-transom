@@ -60,13 +60,26 @@ Item {
     : themeBackground
   readonly property color themeText: Commons.Color.bar.text
   // On a clear bar the wallpaper decides, as on Omarchy's clear top bar
-  // (Look.js): the text takes the theme color that reads best on the strip
-  // under the bar, or keeps the theme's when neither does and the mist goes
-  // behind the bar (BarWindow.qml).
+  // (Look.js): what's drawn on the bar takes the theme color that reads
+  // best on the strip under it, or keeps the theme's when neither does and
+  // the mist goes behind the bar (BarWindow.qml). An answer counts only for
+  // the question it answers (clearQuestion, below): never one about an
+  // older wallpaper, theme or size.
   readonly property bool clear: look === "none"
   property string clearAnswer: ""
-  readonly property bool mist: clear && clearAnswer === "mist"
-  readonly property color foreground: clear && clearAnswer.charAt(0) === "#" ? clearAnswer : themeText
+  property string clearAnswerFor: ""
+  // (clearQuestion is "" unless the bar is clear, so no answer counts then.)
+  readonly property string clearNow: clearAnswerFor === clearQuestion ? clearAnswer : ""
+  readonly property bool mist: clearNow === "mist"
+  // Two text colors, as on Omarchy's bar: foreground, the theme's, for
+  // cards, menus and hosted widgets' panels (drawn on the theme's
+  // background); barForeground for what's drawn on the bar itself.
+  // barForegroundInverse is the other of the theme's two, for text on a
+  // patch of barForeground (the taskbar's count bubbles).
+  readonly property color foreground: themeText
+  readonly property bool clearColored: clearNow.charAt(0) === "#"
+  readonly property color barForeground: clearColored ? clearNow : themeText
+  readonly property color barForegroundInverse: clearColored && clearNow !== Look.hex(themeText) ? themeText : Commons.Color.bar.background
   readonly property color urgent: Commons.Color.bar.active
   readonly property string fontFamily: Style.font.family
   readonly property int barSize: Style.bar.sizeHorizontal
@@ -80,20 +93,28 @@ Item {
   Timer {
     id: clearAsk
     interval: 300
-    onTriggered: wallpaperSample.ask()
+    onTriggered: wallpaperSample.ask(root.clearQuestion)
   }
   WallpaperSample {
     id: wallpaperSample
     barSize: root.barSize
     text: root.themeText
     contrast: Commons.Color.background
-    onAnswered: function(answer) { root.clearAnswer = answer }
+    onAnswered: function(answer, question) { root.takeClearAnswer(answer, question) }
   }
-  // Omarchy points current/background at the wallpaper; a watch on a file
-  // inside current/ sees that folder change (Omarchy's bar watches the same
-  // file). Watch-only (rule 23).
+  // An answer to a question the bar has moved on from (the wallpaper, the
+  // theme or the size changed while it ran) is dropped: the newer one is
+  // being asked.
+  function takeClearAnswer(answer, question) {
+    if (question !== root.clearQuestion) return
+    root.clearAnswer = answer
+    root.clearAnswerFor = question
+  }
+  // Omarchy points current/background at the wallpaper; current/theme is a
+  // folder, and a watch on it sees current/ change too (Omarchy's bar
+  // watches the same path, in the same place). Watch-only (rule 23).
   FileView {
-    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/current/theme"
+    path: Quickshell.env("HOME") + "/.local/state/omarchy/current/theme"
     preload: false
     watchChanges: true
     printErrors: false
@@ -302,11 +323,12 @@ Item {
   }
 
   // The color an icon of this style is drawn in: for themed, the theme's
-  // accent or bar text color (iconTint); otherwise the bar text color, which
-  // symbolic icons are always filled with.
-  function iconTintFor(style) {
+  // accent or text color (iconTint); otherwise the text color, which
+  // symbolic icons are always filled with: the bar's own on the bar, the
+  // theme's on a card (the tray's flyout).
+  function iconTintFor(style, onCard) {
     if (style === "themed" && root.settings.iconTint === "accent") return Commons.Color.accent
-    return root.foreground
+    return onCard ? root.foreground : root.barForeground
   }
 
   // ------------------------------------------------------ top-bar widget

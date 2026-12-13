@@ -204,7 +204,7 @@ Item {
     anchors.verticalCenter: parent.verticalCenter
     width: 1
     height: parent.height * 0.5
-    color: root.bar ? root.bar.foreground : Commons.Color.foreground
+    color: root.bar ? root.bar.barForeground : Commons.Color.foreground
     opacity: 0.3
   }
 

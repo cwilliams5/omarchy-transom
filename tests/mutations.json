@@ -1393,20 +1393,6 @@
     "why": "a wallpaper switch keeps the old wallpaper's text color or mist"
   },
   {
-    "name": "mist-when-not-clear",
-    "file": "src/Service.qml",
-    "find": "  readonly property bool mist: clear && clearAnswer === \"mist\"",
-    "replace": "  readonly property bool mist: clearAnswer === \"mist\"",
-    "why": "an opaque or glassy bar keeps a mist behind it"
-  },
-  {
-    "name": "sampled-color-when-not-clear",
-    "file": "src/Service.qml",
-    "find": "  readonly property color foreground: clear && clearAnswer.charAt(0) === \"#\" ? clearAnswer : themeText",
-    "replace": "  readonly property color foreground: clearAnswer.charAt(0) === \"#\" ? clearAnswer : themeText",
-    "why": "an opaque or glassy bar keeps a color picked for the bare wallpaper"
-  },
-  {
     "name": "opaque-bar-asks",
     "file": "src/Service.qml",
     "find": "  readonly property string clearQuestion: clear\n",
@@ -1440,5 +1426,68 @@
     "find": "      root.unknownWidgetsSaid[key] = true\n",
     "replace": "",
     "why": "an unknown widget is logged on every evaluation"
+  },
+  {
+    "name": "api-panel-fg-sampled",
+    "file": "src/ui/OmarchyBarApi.qml",
+    "find": "readonly property color foreground: service ? service.foreground : Commons.Color.foreground",
+    "replace": "readonly property color foreground: service ? service.barForeground : Commons.Color.foreground",
+    "why": "hosted widgets' panels draw their text in the wallpaper's answer, on the theme's background (R9-H1)"
+  },
+  {
+    "name": "service-fg-sampled",
+    "file": "src/Service.qml",
+    "find": "  readonly property color foreground: themeText\n",
+    "replace": "  readonly property color foreground: barForeground\n",
+    "why": "cards, menus and the tray's flyout take the wallpaper's answer (R9-H1)"
+  },
+  {
+    "name": "inverse-same-color",
+    "file": "src/Service.qml",
+    "find": "readonly property color barForegroundInverse: clearColored && clearNow !== Look.hex(themeText) ? themeText : Commons.Color.bar.background",
+    "replace": "readonly property color barForegroundInverse: Commons.Color.bar.background",
+    "why": "a count bubble's number matches its bubble on a light wallpaper"
+  },
+  {
+    "name": "late-answer-taken",
+    "file": "src/Service.qml",
+    "find": "    if (question !== root.clearQuestion) return\n",
+    "replace": "",
+    "why": "an answer about an older wallpaper replaces the current one"
+  },
+  {
+    "name": "old-answer-shown",
+    "file": "src/Service.qml",
+    "find": "readonly property string clearNow: clearAnswerFor === clearQuestion ? clearAnswer : \"\"",
+    "replace": "readonly property string clearNow: clearAnswer",
+    "why": "back to a clear bar, the old wallpaper's answer shows; opaque keeps the sampled color"
+  },
+  {
+    "name": "helper-colors-swapped",
+    "file": "src/WallpaperSample.qml",
+    "find": "Look.hex(sampler.text), Look.hex(sampler.contrast)]",
+    "replace": "Look.hex(sampler.contrast), Look.hex(sampler.text)]",
+    "why": "the helper's fallback paints the bar's text in the background color"
+  },
+  {
+    "name": "watch-too-wide",
+    "file": "src/Service.qml",
+    "find": "\"/.local/state/omarchy/current/theme\"",
+    "replace": "\"/.local/state/omarchy/current\"",
+    "why": "every file any plugin saves in Omarchy's state folder runs ImageMagick on the wallpaper"
+  },
+  {
+    "name": "sample-again-ignored",
+    "file": "src/WallpaperSample.qml",
+    "find": "    if (sampler.again) {\n",
+    "replace": "    if (false) {\n",
+    "why": "a change while the helper runs is never asked about"
+  },
+  {
+    "name": "save-cap-units",
+    "file": "src/Service.qml",
+    "find": "    if (Settings.overCap(text, root.configCap)) {",
+    "replace": "    if (text.length > root.configCap) {",
+    "why": "multi-byte text is counted in UTF-16 units, so a file over the cap in bytes is written"
   }
 ]
