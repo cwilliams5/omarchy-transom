@@ -178,6 +178,33 @@ function listEdit(spec, key, change) {
   }
 }
 
+// How many bytes text takes as UTF-8, as it's written to disk and as
+// read-capped counts it. A lone surrogate counts as U+FFFD (3 bytes).
+function utf8Length(text) {
+  var s = String(text)
+  var bytes = 0
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i)
+    if (c < 0x80) bytes += 1
+    else if (c < 0x800) bytes += 2
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length && s.charCodeAt(i + 1) >= 0xdc00 && s.charCodeAt(i + 1) <= 0xdfff) {
+      bytes += 4
+      i++
+    } else bytes += 3
+  }
+  return bytes
+}
+
+// Whether text, written out, would be over cap bytes. Every UTF-16 unit is
+// one to three bytes, so most texts are settled without counting.
+function overCap(text, cap) {
+  var s = String(text)
+  if (s.length > cap) return true
+  if (s.length * 3 <= cap) return false
+  return utf8Length(s) > cap
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { toList: toList, parse: parse, defaults: defaults, readLayout: readLayout, safeLayout: safeLayout, listEdit: listEdit }
+  module.exports = { toList: toList, parse: parse, defaults: defaults, readLayout: readLayout, safeLayout: safeLayout, listEdit: listEdit,
+    utf8Length: utf8Length, overCap: overCap }
 }

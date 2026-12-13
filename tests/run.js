@@ -12,6 +12,7 @@ const W = require(path.join(__dirname, "..", "src", "TopBarWidget.js"))
 const IS = require(path.join(__dirname, "..", "src", "IconStyle.js"))
 const H = require(path.join(__dirname, "..", "src", "Hosting.js"))
 const D = require(path.join(__dirname, "..", "src", "Defaults.js"))
+const L = require(path.join(__dirname, "..", "src", "Look.js"))
 
 let failures = 0
 function test(name, fn) {
@@ -748,6 +749,32 @@ test("quick launch: a drag applies only to the list it was made on", () => {
   assert.strictEqual(Q.appsAfterReorder(undefined, [0, 1], [1, 0], madeOn), undefined, "no list in the file: left as it is")
   assert.strictEqual(Q.sameApps(["a", { app: "f" }], ["a", { app: "f" }]), true)
   assert.strictEqual(Q.sameApps(["a"], ["a", "b"]), false)
+})
+
+test("Look: the wallpaper helper's answer is a color, mist, or none", () => {
+  assert.strictEqual(L.clearAnswer(" #ABCdef\n"), "#abcdef")
+  assert.strictEqual(L.clearAnswer("mist\n"), "mist")
+  for (const bad of ["", "#123", "#1234567", "MIST", "#12345g", "#123456\nmore", "x".repeat(64), null]) {
+    assert.strictEqual(L.clearAnswer(bad), "", JSON.stringify(bad))
+  }
+  assert.strictEqual(L.hex({ r: 1, g: 0.5, b: 0 }), "#ff8000")
+  assert.strictEqual(L.hex({ r: 0, g: 0.02, b: 1.2 }), "#0005ff", "rounded, clamped, two digits each")
+})
+
+test("utf8Length counts bytes as the file holds them", () => {
+  for (const text of ["", "abc", "é", "€", "日本", "😀", "a😀é€", "{\n  \"x\": 1\n}\n"]) {
+    assert.strictEqual(S.utf8Length(text), Buffer.byteLength(text, "utf8"), JSON.stringify(text))
+  }
+  assert.strictEqual(S.utf8Length("\ud800"), 3, "a lone surrogate is written as U+FFFD")
+})
+
+test("overCap: a text over the cap in bytes, decided without counting when it can be", () => {
+  assert.strictEqual(S.overCap("a".repeat(10), 10), false, "exactly the cap fits")
+  assert.strictEqual(S.overCap("a".repeat(11), 10), true)
+  assert.strictEqual(S.overCap("é".repeat(5), 10), false, "5 two-byte characters fit 10")
+  assert.strictEqual(S.overCap("é".repeat(6), 10), true, "6 don't, though they're 6 units")
+  assert.strictEqual(S.overCap("😀".repeat(3), 10), true, "12 bytes in 6 units")
+  assert.strictEqual(S.overCap("a".repeat(3), 10), false)
 })
 
 test("listEdit changes a list as the file has it, parsed as the bar parses it", () => {

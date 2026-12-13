@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons
+import qs.Ui
 import "Reorder.js" as Reorder
 
 // One screen's bottom bar: a strip as tall as the top bar along the bottom
@@ -50,6 +51,43 @@ PanelWindow {
   exclusiveZone: autohide ? 0 : implicitHeight
   color: "transparent"
   surfaceFormat.opaque: false
+
+  // ---------------------------------------------------------------- mist
+
+  // On a clear bar whose wallpaper strip no theme color reads on, a soft
+  // band of the bar's color behind it (Service.mist), as Omarchy 4.6 draws
+  // behind its clear top bar: 1.5 times the bar's height, on the bottom
+  // layer, so it only ever softens the wallpaper, never a window, and it
+  // takes no input. Mapped while the bar is clear, since a remap would lose
+  // the fade's first frames; the band fades with the bar's showing.
+  PanelWindow {
+    screen: window.screen
+    visible: window.visible && !!window.bar && window.bar.clear
+    anchors {
+      bottom: true
+      left: true
+      right: true
+    }
+    implicitHeight: Math.round((window.bar ? window.bar.barSize : 26) * 1.5)
+    exclusionMode: ExclusionMode.Ignore
+    color: "transparent"
+    surfaceFormat.opaque: false
+    mask: Region {}
+    WlrLayershell.namespace: "omarchy-bar-mist"
+    WlrLayershell.layer: WlrLayer.Bottom
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    EdgeMist {
+      anchors.fill: parent
+      tint: window.bar ? window.bar.themeBackground : "black"
+      edge: "bottom"
+      opacity: !!window.bar && window.bar.mist && window.shown ? 1 : 0
+      visible: opacity > 0
+      Behavior on opacity {
+        NumberAnimation { duration: Style.duration(200); easing.type: Easing.OutCubic }
+      }
+    }
+  }
 
   // ----------------------------------------------------------- auto-hide
 

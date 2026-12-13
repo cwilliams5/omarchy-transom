@@ -15,6 +15,7 @@ import "TopBarWidget.js" as TopBarWidget
 import "Registry.js" as Registry
 import "IconStyle.js" as IconStyle
 import "Hosting.js" as Hosting
+import "Look.js" as Look
 
 // Transom: a Windows-style taskbar along the bottom edge of every screen. It
 // takes its look from Omarchy's top bar (theme colors, font, height, and the
@@ -57,10 +58,48 @@ Item {
   readonly property color background: look === "none" ? "transparent"
     : look === "glassy" ? Qt.rgba(themeBackground.r, themeBackground.g, themeBackground.b, Math.min(themeBackground.a, 0.35))
     : themeBackground
-  readonly property color foreground: Commons.Color.bar.text
+  readonly property color themeText: Commons.Color.bar.text
+  // On a clear bar the wallpaper decides, as on Omarchy's clear top bar
+  // (Look.js): the text takes the theme color that reads best on the strip
+  // under the bar, or keeps the theme's when neither does and the mist goes
+  // behind the bar (BarWindow.qml).
+  readonly property bool clear: look === "none"
+  property string clearAnswer: ""
+  readonly property bool mist: clear && clearAnswer === "mist"
+  readonly property color foreground: clear && clearAnswer.charAt(0) === "#" ? clearAnswer : themeText
   readonly property color urgent: Commons.Color.bar.active
   readonly property string fontFamily: Style.font.family
   readonly property int barSize: Style.bar.sizeHorizontal
+  // Asked on start and whenever the look, the theme's colors, the bar's
+  // size or the wallpaper change, never on a window event; a burst (a theme
+  // switch) asks once. Omarchy's bar asks about the same two colors.
+  property int wallpaperChanges: 0
+  readonly property string clearQuestion: clear
+    ? [Look.hex(themeText), Look.hex(Commons.Color.background), barSize, wallpaperChanges].join(" ") : ""
+  onClearQuestionChanged: if (root.clearQuestion !== "") clearAsk.restart()
+  Timer {
+    id: clearAsk
+    interval: 300
+    onTriggered: wallpaperSample.ask()
+  }
+  WallpaperSample {
+    id: wallpaperSample
+    barSize: root.barSize
+    text: root.themeText
+    contrast: Commons.Color.background
+    onAnswered: function(answer) { root.clearAnswer = answer }
+  }
+  // Omarchy points current/background at the wallpaper; a watch on a file
+  // inside current/ sees that folder change (Omarchy's bar watches the same
+  // file). Watch-only (rule 23).
+  FileView {
+    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/current/theme"
+    preload: false
+    watchChanges: true
+    printErrors: false
+    onFileChanged: root.wallpaperChanges++
+  }
+
   // Omarchy's top bar is toggled off (omarchy-toggle-bar).
   readonly property bool topBarHidden: !!(shell && shell.bar && shell.bar.barHidden)
   // The taskbar hides with it, unless the bar option hideWithTopBar is off
@@ -117,15 +156,28 @@ Item {
   }
 
   // Omarchy hands over its widget catalogue a moment after the plugin
-  // (re)loads. Its widgets load then; until then they aren't unknown.
+  // (re)loads, sometimes in pieces, and its widgets load as their ids
+  // arrive. An id still missing once it has settled (2 s after it first
+  // arrives) is said once: a typo in transom.json, or a widget that's gone.
   readonly property bool catalogueReady: !!(root.barWidgetRegistry && root.barWidgetRegistry.widgets
     && Object.keys(root.barWidgetRegistry.widgets).length > 0)
+  property bool catalogueSettled: false
+  onCatalogueReadyChanged: if (root.catalogueReady && !root.catalogueSettled) catalogueSettle.restart()
+  Timer {
+    id: catalogueSettle
+    interval: 2000
+    onTriggered: root.catalogueSettled = true
+  }
+  property var unknownWidgetsSaid: Object.create(null)
 
   function widgetUrl(id) {
     var key = String(id || "")
     if (Object.prototype.hasOwnProperty.call(root.widgets, key)) return Qt.resolvedUrl(root.widgets[key])
     if (root.isOmarchyWidget(key)) return Qt.resolvedUrl("widgets/OmarchyWidget.qml")
-    if (root.catalogueReady) console.warn("transom: no widget called \"" + key + "\" (known: " + Object.keys(root.widgets).join(", ") + ", and Omarchy's)")
+    if (root.catalogueSettled && !(key in root.unknownWidgetsSaid)) {
+      root.unknownWidgetsSaid[key] = true
+      console.warn("transom: no widget called \"" + key + "\" (known: " + Object.keys(root.widgets).join(", ") + ", and Omarchy's)")
+    }
     return ""
   }
 
@@ -810,7 +862,18 @@ Item {
       root.saveDone(true, base)
       return
     }
-    root.inFlight = { text: JSON.stringify(next, null, 2) + "\n", layout: next, base: base }
+    var text = JSON.stringify(next, null, 2) + "\n"
+    // Never write what read-capped couldn't read back (rule 23's cap):
+    // pretty-printed, a compact file under the cap can grow past it, and the
+    // next read would then refuse the file Transom wrote, pausing saving for
+    // good. The file stays as it was, and the change is said lost.
+    if (Settings.overCap(text, root.configCap)) {
+      root.saveError = "it wasn't saved: the settings would be over " + (root.configCap / 1024) + " KB"
+      console.warn("transom: not saved: " + root.configPath + ": " + root.saveError)
+      root.saveDone(false, base)
+      return
+    }
+    root.inFlight = { text: text, layout: next, base: base }
     // Quickshell skips a write of the text it last wrote, even after the
     // file changed or that write failed: point it at the path afresh.
     writer.path = ""
@@ -1236,6 +1299,7 @@ Item {
 
   Component.onCompleted: {
     Registry.service = root
+    if (root.clearQuestion !== "") clearAsk.restart()
     Hyprland.refreshToplevels()
     watchRead.read()
     shellRead.read()

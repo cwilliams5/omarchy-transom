@@ -1363,5 +1363,82 @@
     "find": "    try {\n      job.done(ok, ran)\n    } catch (error) {\n      console.warn(\"transom: \" + runner.name + \": a run's caller failed: \" + error)\n    }\n",
     "replace": "    job.done(ok, ran)\n",
     "why": "a caller that fails stops every run queued after it"
+  },
+  {
+    "name": "save-past-cap",
+    "file": "src/Service.qml",
+    "find": "    if (Settings.overCap(text, root.configCap)) {",
+    "replace": "    if (false) {",
+    "why": "a save writes more than read-capped can read back, and saving stops for good (the reviewer's finding on 0.3.0)"
+  },
+  {
+    "name": "utf8-pair-miscounted",
+    "file": "src/Settings.js",
+    "find": "      bytes += 4\n",
+    "replace": "      bytes += 2\n",
+    "why": "emoji and other four-byte characters count short, so a file just over the cap is written"
+  },
+  {
+    "name": "clear-answer-unchecked",
+    "file": "src/Look.js",
+    "find": "  return /^#[0-9A-Fa-f]{6}$/.test(s) ? s.toLowerCase() : \"\"\n",
+    "replace": "  return s\n",
+    "why": "whatever the helper prints becomes the bar's text color"
+  },
+  {
+    "name": "wallpaper-never-reasks",
+    "file": "src/Service.qml",
+    "find": "    onFileChanged: root.wallpaperChanges++\n",
+    "replace": "    onFileChanged: {}\n",
+    "why": "a wallpaper switch keeps the old wallpaper's text color or mist"
+  },
+  {
+    "name": "mist-when-not-clear",
+    "file": "src/Service.qml",
+    "find": "  readonly property bool mist: clear && clearAnswer === \"mist\"",
+    "replace": "  readonly property bool mist: clearAnswer === \"mist\"",
+    "why": "an opaque or glassy bar keeps a mist behind it"
+  },
+  {
+    "name": "sampled-color-when-not-clear",
+    "file": "src/Service.qml",
+    "find": "  readonly property color foreground: clear && clearAnswer.charAt(0) === \"#\" ? clearAnswer : themeText",
+    "replace": "  readonly property color foreground: clearAnswer.charAt(0) === \"#\" ? clearAnswer : themeText",
+    "why": "an opaque or glassy bar keeps a color picked for the bare wallpaper"
+  },
+  {
+    "name": "opaque-bar-asks",
+    "file": "src/Service.qml",
+    "find": "  readonly property string clearQuestion: clear\n",
+    "replace": "  readonly property string clearQuestion: true\n",
+    "why": "the helper runs (ImageMagick on the wallpaper) for a bar that isn't clear"
+  },
+  {
+    "name": "api-never-locked",
+    "file": "src/ui/OmarchyBarApi.qml",
+    "find": "service.shell.sessionLocked === true",
+    "replace": "false",
+    "why": "hosted widgets never see the session locked"
+  },
+  {
+    "name": "api-never-hidden",
+    "file": "src/ui/OmarchyBarApi.qml",
+    "find": "readonly property bool barHidden: !!service && service.hidden === true",
+    "replace": "readonly property bool barHidden: false",
+    "why": "hosted widgets never see the bar hidden"
+  },
+  {
+    "name": "unknown-said-unsettled",
+    "file": "src/Service.qml",
+    "find": "    if (root.catalogueSettled && !(key in root.unknownWidgetsSaid)) {",
+    "replace": "    if (root.catalogueReady && !(key in root.unknownWidgetsSaid)) {",
+    "why": "widgets still arriving in Omarchy's catalogue are logged as unknown (the old log noise)"
+  },
+  {
+    "name": "unknown-said-every-time",
+    "file": "src/Service.qml",
+    "find": "      root.unknownWidgetsSaid[key] = true\n",
+    "replace": "",
+    "why": "an unknown widget is logged on every evaluation"
   }
 ]

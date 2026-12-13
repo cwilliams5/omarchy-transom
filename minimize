@@ -3,9 +3,10 @@
 # Minimize a window to Transom's taskbar.
 # Usage: minimize [--keep-pointer] [window-address]   (the active window when given none)
 #
-# A copy of Omarchy's omarchy-hyprland-window-minimize without its
-# "floating workspaces only" check: Omarchy's dock appears only on floating
-# workspaces, but the taskbar is on every workspace. Like Omarchy's, it parks
+# A copy of Omarchy's omarchy-hyprland-window-minimize without its check
+# that there's a dock to bring the window back from (Omarchy 4.6: the dock
+# not set to off; 4.5: a floating workspace): the taskbar is that place,
+# dock or not, on every workspace. Like Omarchy's, it parks
 # the window on special:minimized and tags it omarchy-minimized-from-<id>, so
 # the taskbar of the workspace it came from can show it and bring it back.
 # Super+M runs this, through the binding in the README (any key works).

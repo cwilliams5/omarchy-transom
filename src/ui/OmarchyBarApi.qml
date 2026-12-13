@@ -33,6 +33,11 @@ QtObject {
   readonly property int barSize: service ? service.barSize : Style.bar.sizeHorizontal
   readonly property bool transparent: !!service && service.look === "none"
   property bool foregroundAnimationEnabled: true
+  // Omarchy 4.6's PluginBarApi adds these: the bar the widget sits on is
+  // hidden (Transom's, with the top bar), and the session is locked (the
+  // shell's own flag, which 4.6 gives every plugin; false on 4.5).
+  readonly property bool barHidden: !!service && service.hidden === true
+  readonly property bool sessionLocked: !!service && !!service.shell && service.shell.sessionLocked === true
   readonly property int iconSlot: Style.bar.iconSlot
   readonly property int iconSize: Style.bar.iconSize
   readonly property int iconFont: Style.bar.iconFont

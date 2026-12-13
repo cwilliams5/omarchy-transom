@@ -105,6 +105,10 @@ done
 # holds a number, each answer takes that many seconds (a busy Hyprland).
 printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.txt"\ncase "$1" in repl|dispatch) [ -e "%s/hyprslow" ] && sleep "$(cat "%s/hyprslow")"; echo ok ;; esac\nexit 0\n' "$dir" "$dir" "$dir" > "$dir/bin/hyprctl"
 chmod +x "$dir/bin/hyprctl"
+# omarchy-bar-text-color: logs its arguments to btc.log and answers what
+# $dir/btc holds (a color by default), as the clear bar's checks set it.
+printf '#!/bin/sh\necho "$*" >> "%s/btc.log"\ncat "%s/btc" 2>/dev/null || echo "#123456"\n' "$dir" "$dir" > "$dir/bin/omarchy-bar-text-color"
+chmod +x "$dir/bin/omarchy-bar-text-color"
 # trun <name> <seconds> [code]: a run for the Runner checks, logged to
 # runner.txt as it starts and ends.
 printf '#!/bin/sh\necho "start $1" >> "%s/runner.txt"\nsleep "$2"\necho "end $1" >> "%s/runner.txt"\nexit "${3:-0}"\n' "$dir" "$dir" > "$dir/bin/trun"
@@ -119,6 +123,12 @@ chmod +x "$dir/bin/trun"
 # A Runner's run of trun-hang does the same: only Runner's backstop ends it.
 printf '#!/bin/sh\ncase "$4" in *read-capped) echo "timeout $*" ;; *) echo "timeout $1 $2 $3 $4" ;; esac >> "%s/calls.txt"\ncase "$4" in *read-capped) [ -e "%s/hang" ] && exec sleep 12 ;; trun-hang) exec sleep 20 ;; esac\nexec /usr/bin/timeout "$@"\n' "$dir" "$dir" > "$dir/bin/timeout"
 chmod +x "$dir/bin/timeout"
+
+# Omarchy's state folder as it is: current/theme is the theme's folder, and
+# current/background a link a wallpaper switch re-points (ln -nsf).
+mkdir -p "$home/.local/state/omarchy/current/theme/backgrounds"
+printf x > "$home/.local/state/omarchy/current/theme/backgrounds/1.png"; printf y > "$home/.local/state/omarchy/current/theme/backgrounds/2.png"
+ln -s "$home/.local/state/omarchy/current/theme/backgrounds/1.png" "$home/.local/state/omarchy/current/background"
 
 # Omarchy's bar layout with the widget on it, and Transom not in plugins
 # (an `omarchy plugin add --enable` install).
@@ -157,8 +167,11 @@ ShellRoot {
   // The bar config the plugin host hands a service: Omarchy's bar section.
   QtObject {
     id: fakeShell
-    property var barConfig: ({ layout: widgetOnLayout ? { right: [{ id: "io.github.cwilliams5.transom" }] } : {} })
+    property var barConfig: ({ layout: widgetOnLayout ? { right: [{ id: "io.github.cwilliams5.transom" }] } : {}, background: background })
     property bool widgetOnLayout: true
+    // Omarchy's bar background: "" (opaque), "glassy" or "none" (clear).
+    property string background: ""
+    property bool sessionLocked: false
     property var bar: ({ barHidden: false })
     property string pluginId: "io.github.cwilliams5.transom"
   }
@@ -241,7 +254,9 @@ ShellRoot {
         onBar: svc.widgetOnBar, shown: svc.taskbarShown, iconShown: svc.topBarIconShown,
         warn: svc.iconKeepsTransomOn, width: w ? w.implicitWidth : -1,
         keys: w ? w.navKeys : [], cursor: w ? w.cursorKey : "", hidden: svc.hidden,
-        autohide: svc.settings.autohide === true, locked: svc.locked, agent: svc.agentId, bars: svc.barCount
+        autohide: svc.settings.autohide === true, locked: svc.locked, agent: svc.agentId, bars: svc.barCount,
+        fg: String(svc.foreground), themeText: String(svc.themeText), mist: svc.mist,
+        apiHidden: barApi.barHidden, apiLocked: barApi.sessionLocked
       })
     }
     function move(dx: int, dy: int): string { w.moveCursor(dx, dy); return w.cursorKey }
@@ -265,6 +280,16 @@ ShellRoot {
     function focus(address: string): string { svc.focusWindow(address); return "ok" }
     function restore(address: string, workspace: int): string { svc.restoreWindow(address, workspace); return "ok" }
     function minimizeCmd(address: string): string { return svc.minimizeCommand([address]) }
+    function look(background: string): string { fakeShell.background = background; return svc.look }
+    function lock(on: bool): string { fakeShell.sessionLocked = on; return "ok" }
+    // Omarchy's widget catalogue, as the host hands it over (ids, comma separated).
+    function catalogue(ids: string): string {
+      var widgets = {}
+      ids.split(",").forEach(function(id) { widgets[id] = { metadata: { firstParty: true } } })
+      svc.barWidgetRegistry = { widgets: widgets }
+      return "ok"
+    }
+    function url(id: string): string { return String(svc.widgetUrl(id)) }
     function trRun(name: string, secs: string, key: string, keep: bool, deadline: int, code: int): string {
       tr.run([name === "hang" ? "trun-hang" : "trun", name, secs, String(code)], { key: key, keep: keep, deadline: deadline,
         done: function(ok) {
@@ -698,6 +723,44 @@ check "a menu row's theme icon loads at once, on the main thread" "$(wt rowIcon 
 check "...its icon file in the background" "$(wt rowIcon "file://$dir/icons/file2.png" | jq -c '.[0] | [.status, .async]')" '[2,true]'
 check "no icon came out as Quickshell's 'missing' picture" "$(grep -c 'Could not load icon' "$dir/log.txt")" "0"
 
+# The clear bar (Look.js): with Omarchy's background "none", Transom asks
+# omarchy-bar-text-color which theme color reads on the wallpaper strip under
+# the bottom bar, as Omarchy's clear top bar asks about its own; opaque, it
+# never asks.
+btcs() { wc -l < "$dir/btc.log" 2>/dev/null || echo 0; }
+check "an opaque bar never asks about the wallpaper" "$(btcs),$(st .mist),$(st '.fg == .themeText')" "0,false,true"
+printf '#123456' > "$dir/btc"; wt look none >/dev/null; sleep 0.9
+check "a clear bar's text takes the color the helper says reads best on the strip under it" \
+  "$(st .fg),$(st .mist),$(grep -c -E '^bottom [0-9]+ #[0-9a-f]{6} #[0-9a-f]{6}$' "$dir/btc.log")" "#123456,false,1"
+printf 'mist' > "$dir/btc"; wt look "" >/dev/null; sleep 0.2; wt look none >/dev/null; sleep 0.9
+check "...or keeps the theme's text color, with the mist behind it" "$(st .mist),$(st '.fg == .themeText')" "true,true"
+wt look glassy >/dev/null; sleep 0.3
+check "...and no mist on a bar that isn't clear" "$(st .mist)" "false"
+head -c 5000 /dev/zero | tr '\0' x > "$dir/btc"; wt look "" >/dev/null; sleep 0.2; wt look none >/dev/null; sleep 0.9
+check "...and an answer that isn't one (too long, or anything else) is none" "$(st .mist),$(st '.fg == .themeText')" "false,true"
+# A wallpaper switch changes Omarchy's current/ folder: asked again.
+printf '#654321' > "$dir/btc"; asked=$(btcs)
+ln -nsf "$home/.local/state/omarchy/current/theme/backgrounds/2.png" "$home/.local/state/omarchy/current/background"; sleep 1
+check "a wallpaper switch asks again" "$(( $(btcs) - asked )),$(st .fg)" "1,#654321"
+asked=$(btcs); wt look glassy >/dev/null; sleep 0.9
+check "...and a bar that isn't clear goes back to the theme's text color, no mist, nothing asked" "$(st .mist),$(st '.fg == .themeText'),$(( $(btcs) - asked ))" "false,true,0"
+wt look "" >/dev/null
+
+# What a hosted Omarchy widget reads off the bar since Omarchy 4.6: the
+# session locked (the shell's flag) and the bar hidden (with the top bar).
+wt lock true >/dev/null; wt topBar true >/dev/null; sleep 0.2
+check "a hosted widget sees the session locked and the bar hidden" "$(st '[.apiLocked, .apiHidden]' | tr -d ' \n')" "[true,true]"
+wt lock false >/dev/null; wt topBar false >/dev/null; sleep 0.2
+check "...and neither, after" "$(st '[.apiLocked, .apiHidden]' | tr -d ' \n')" "[false,false]"
+
+# Omarchy's widget catalogue can arrive in pieces: an id missing from it
+# isn't said while it settles, then is said once.
+wt catalogue "omarchy.clock,omarchy.menu" >/dev/null; wt url omarchy.nope >/dev/null; sleep 0.3
+check "a widget id missing while Omarchy's catalogue is still arriving isn't said" "$(grep -c 'no widget called "omarchy.nope"' "$dir/log.txt")" "0"
+sleep 2.4; wt url omarchy.nope >/dev/null; wt url omarchy.nope >/dev/null; sleep 0.3
+check "...once it has settled, an unknown id is said once" "$(grep -c 'no widget called "omarchy.nope"' "$dir/log.txt")" "1"
+check "...and an id in it hosts Omarchy's widget" "$(wt url omarchy.clock | grep -c 'widgets/OmarchyWidget.qml$')" "1"
+
 # Runner.qml (rule 24): short runs one at a time, in order, never
 # detached; at most 3 waiting here, the oldest dropped first; a run that
 # waited over 2.5 s dropped when its turn comes; a newer run with the same
@@ -729,9 +792,10 @@ check "...one that never reports back is given up on by the backstop, and the ne
 
 errors=$(grep -aE 'ReferenceError|TypeError|is not defined|Cannot assign|unavailable|Failed to load|Unable to assign' "$dir/log.txt" | grep -v qmlscanner || true)
 check "no QML errors" "$errors" ""
-# Omarchy's own Style reads a few Hyprland options (hyprctl -j getoption):
+# Omarchy's own Style reads a few Hyprland options (hyprctl -j getoption;
+# Omarchy 4.6 batches them, hyprctl -j --batch getoption ...):
 # read-only, and not Transom's. Anything else is a failure.
-check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j getoption ' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|trun|trun-hang|[^ ]*/read-capped)( |$)' "$dir/calls.txt" 2>/dev/null)" ""
+check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j (--batch )?getoption ' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|trun|trun-hang|[^ ]*/read-capped)( |$)' "$dir/calls.txt" 2>/dev/null)" ""
 # The real dispatch path (Service.qml), through the stand-in hyprctl, with
 # a good settings file again (the checks above leave it broken).
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$home/.config/omarchy/transom.json"; sleep 0.6
@@ -859,6 +923,17 @@ ipc transom set bar '{"locked": true}' >/dev/null; sleep 0.6
 check "over 256 KB: a problem, and nothing saved over it" "$(st '.problem | test("over 256 KB")'),$(ipc transom set bar '{"locked": true}' | cut -c1-9),$(wc -c < "$cfgfile")" "true,not saved,270015"
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$cfgfile"; sleep 0.8
 check "...fixed: the problem clears" "$(st .problem)" ""
+# A save that would write more than the cap writes nothing: a compact file
+# under it can grow past it pretty-printed (a long list gets a line per
+# item), and Transom's own next read would refuse what it wrote, pausing
+# saving for good (the marketplace reviewer's finding on 0.3.0).
+node -e 'process.stdout.write(JSON.stringify({ center: [{ id: "tasks" }], right: [{ id: "tray" }], _pad: Array(60000).fill(1) }) + "\n")' > "$cfgfile"; sleep 0.8
+cp "$cfgfile" "$dir/compact.json"
+ipc transom set bar '{"locked": true}' >/dev/null; sleep 1.2
+check "a save that would grow the file past 256 KB writes nothing, and says so" "$(cmp -s "$dir/compact.json" "$cfgfile" && echo same),$(st '.problem | test("would be over 256 KB")')" "same,true"
+printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$cfgfile"; sleep 0.8
+ipc transom set bar '{"locked": false}' >/dev/null; sleep 0.8
+check "...and the next save that fits clears that" "$(st .problem),$(file .bar.locked)" ",false"
 # A write read back as other than written (a full disk's write reports
 # success): said, never reported saved; once a write lands, it clears.
 touch "$dir/tamper"; ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.8

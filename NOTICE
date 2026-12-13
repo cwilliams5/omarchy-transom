@@ -3,8 +3,8 @@ Copyright (c) 2026 Cody Williams, under the MIT License (see LICENSE).
 
 Portions of Transom are adapted from Omarchy
 (https://github.com/omacom/omarchy): the minimize script (`minimize`, a copy
-of Omarchy's omarchy-hyprland-window-minimize without its floating-only
-check), the dock's entry-id matching (`src/TasksModel.js`, `claimingEntryId`)
+of Omarchy's omarchy-hyprland-window-minimize without its check that there's
+a dock to bring the window back from), the dock's entry-id matching (`src/TasksModel.js`, `claimingEntryId`)
 and drag-reorder math (`src/Reorder.js`), the bar API Omarchy's widgets expect
 (`src/ui/OmarchyBarApi.qml`, after PluginBarApi), the popup outside-click grab
 (`src/ui/AnchoredPopup.qml`, after PopupCard), and the list of tray icons
