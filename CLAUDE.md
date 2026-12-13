@@ -617,6 +617,11 @@ there and on a virtual second monitor).
     watches the same path;
   - the widget catalogue a service is handed can arrive in pieces after a
     reload: an id missing at first may come a moment later;
+  - the host creates a service with `createObject` and only then sets its
+    `omarchyPath`, `shell`, `manifest`, `barWidgetRegistry` and
+    `pluginRegistry` (`shell.qml`, the service loader): in
+    `Component.onCompleted` they're still unset, so anything keyed on them
+    (a clear look) happens on their change, not at completion;
   - Omarchy's Style reads its Hyprland options in one batched call
     (`hyprctl -j --batch getoption ...`);
   - every Lua call Transom's actions use still exists in Hyprland 0.57.2
@@ -829,7 +834,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about eleven hours: about three minutes a mutant) plants each of the 221 entries in
+    test, about eleven hours: about three minutes a mutant) plants each of the 220 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

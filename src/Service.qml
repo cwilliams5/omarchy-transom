@@ -90,9 +90,11 @@ Item {
   readonly property color urgent: Commons.Color.bar.active
   readonly property string fontFamily: Style.font.family
   readonly property int barSize: Style.bar.sizeHorizontal
-  // Asked on start and whenever the look, the theme's colors, the bar's
-  // size or the wallpaper change, never on a window event; a burst (a theme
-  // switch) asks once. Omarchy's bar asks about the same two colors.
+  // Asked whenever the look, the theme's colors, the bar's size or the
+  // wallpaper change, never on a window event; a burst (a theme switch) asks
+  // once. At start too: Omarchy's host hands the service its shell after
+  // creating it, so the look turns clear then. Omarchy's bar asks about the
+  // same two colors.
   property int wallpaperChanges: 0
   readonly property string clearQuestion: clear
     ? [Look.hex(themeText), Look.hex(Commons.Color.background), barSize, wallpaperChanges].join(" ") : ""
@@ -1331,7 +1333,6 @@ Item {
 
   Component.onCompleted: {
     Registry.service = root
-    if (root.clearQuestion !== "") clearAsk.restart()
     Hyprland.refreshToplevels()
     watchRead.read()
     shellRead.read()

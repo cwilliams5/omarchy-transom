@@ -911,8 +911,12 @@ home2="$dir/home2"
 mkdir -p "$home2/.config/omarchy" "$home2/.local/state" "$home2/.xdg-state" "$home2/.cache" "$home2/.local/share"
 cp "$home/.config/omarchy/shell.json" "$home2/.config/omarchy/"
 cp -r "$dir/cfg" "$dir/cfg2"
-# This one starts on a clear bar: it must ask about the wallpaper at once.
+# This one starts on a clear bar, and is handed its shell after it's
+# created, as Omarchy's host does (shell.qml: createObject, then
+# inst.shell = ...): it must ask about the wallpaper at start.
 sed -i 's/property string background: ""/property string background: "none"/' "$dir/cfg2/shell.qml"
+sed -i 's|^  T.Service { id: svc; shell: fakeShell; startupGraceMs: 1500 }$|  Loader { id: svcLoader; onLoaded: item.shell = fakeShell; sourceComponent: Component { T.Service { startupGraceMs: 1500 } } }\n  readonly property var svc: svcLoader.item|' "$dir/cfg2/shell.qml"
+grep -q 'onLoaded: item.shell = fakeShell' "$dir/cfg2/shell.qml" || { echo "not ok - the second harness wasn't set up"; fail=1; }
 printf '#abcdef' > "$dir/btc"; rm -f "$dir/btcdelay"
 env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u QT_QPA_PLATFORMTHEME \
   DBUS_SESSION_BUS_ADDRESS="$bus" \
@@ -925,7 +929,7 @@ st2() { qs ipc -p "$dir/cfg2" --any-display call transom.widgettest state 2>/dev
 for _ in $(seq 40); do [ "$(st2 '.bars > 0')" = "true" ] && break; sleep 0.25; done
 check "a fresh install (no settings file): the bars come up after the first read" "$(st2 '[.bars > 0, .problem] | @json')" '[true,""]'
 for _ in $(seq 40); do [ "$(st2 .barFg)" = "#abcdef" ] && break; sleep 0.2; done
-check "...and one that starts on a clear bar asks about the wallpaper at once" "$(st2 .barFg)" "#abcdef"
+check "...and one that starts on a clear bar, its shell handed over after it's made, asks about the wallpaper at start" "$(st2 .barFg)" "#abcdef"
 check "...and its Quickshell is sealed too" "$(sealed_problems "$qs2_pid" "$home2" "$bus")" ""
 kill "$qs2_pid" 2>/dev/null; qs2_pid=""
 

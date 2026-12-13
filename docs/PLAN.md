@@ -527,6 +527,11 @@ a live check, the full mutation check on the final commit, and one push.
   - Not covered: `Tasks.qml` and `Tray.qml` aren't loaded by any test, so
     their call sites of the two colors and the backdrop are checked by
     reading.
+  - Found by the mutation run: the start-up ask in `Component.onCompleted`
+    never ran under Omarchy (its host sets `shell` after creating the
+    service, so the look turns clear afterwards and the change asks): taken
+    out, and the second test Quickshell now hands its service the shell
+    after creating it, as the host does.
 - [ ] Live check with the maintainer: the clear bar on a light and a busy
   wallpaper (the color, the mist), auto-hide with the mist, the rest as
   for 0.3.0.

@@ -1533,13 +1533,6 @@
     "why": "the tray flyout's icons take the wallpaper's answer on the theme's background (R9-H1)"
   },
   {
-    "name": "no-ask-at-start",
-    "file": "src/Service.qml",
-    "find": "    if (root.clearQuestion !== \"\") clearAsk.restart()\n",
-    "replace": "",
-    "why": "a shell that starts on a clear bar keeps the theme's color until something changes"
-  },
-  {
     "name": "state-from-xdg",
     "file": "src/Service.qml",
     "find": "path: Quickshell.env(\"HOME\") + \"/.local/state/omarchy/current/theme\"",
