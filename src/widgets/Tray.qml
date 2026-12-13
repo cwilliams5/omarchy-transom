@@ -603,6 +603,7 @@ Item {
       iconStyle: tray.bar && button.trayItem
         ? tray.bar.iconStyleFor([button.trayItem.id, button.trayItem.title, tray.nameOf(button.trayItem)], "tray") : "color"
       tint: tray.bar ? tray.bar.iconTintFor(iconStyle, button.inFlyout) : tray.foreground
+      backdrop: tray.bar && !button.inFlyout ? tray.bar.barForegroundInverse : Commons.Color.bar.background
     }
 
     MouseArea {

@@ -64,7 +64,7 @@ WRAP
 chmod +x "$dir/repo/src/read-capped"
 
 home="$dir/home"
-mkdir -p "$dir/cfg/Ui" "$home/.config/omarchy" "$home/.local/state" "$home/.cache" "$home/.local/share" "$dir/bin"
+mkdir -p "$dir/cfg/Ui" "$home/.config/omarchy" "$home/.local/state" "$home/.xdg-state" "$home/.cache" "$home/.local/share" "$dir/bin"
 # Omarchy's colors follow the theme in use; read it where it is.
 [ -e "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/current" ] && ln -s "$(readlink -f "${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/current")" "$home/.config/omarchy/current"
 ln -s /usr/share/omarchy/shell/Commons "$dir/cfg/Commons"
@@ -202,6 +202,7 @@ ShellRoot {
     id: fakeTaskbar
     property int barSize: 26
     property color foreground: "white"
+    property color barForeground: "white"
     property string fontFamily: "sans"
     property string chainCommand: "sleep 1"
     property var minimizes: []
@@ -260,7 +261,8 @@ ShellRoot {
         autohide: svc.settings.autohide === true, locked: svc.locked, agent: svc.agentId, bars: svc.barCount,
         fg: String(svc.foreground), barFg: String(svc.barForeground), inverse: String(svc.barForegroundInverse),
         themeText: String(svc.themeText), mist: svc.mist,
-        apiFg: String(barApi.foreground), apiBarFg: String(barApi.barForeground),
+        apiFg: String(barApi.foreground), apiBarFg: String(barApi.barForeground), apiBg: String(barApi.background),
+        themeBg: String(TC.Color.bar.background),
         apiHidden: barApi.barHidden, apiLocked: barApi.sessionLocked,
         // What omarchy-bar-text-color must be asked, worked out here from Omarchy's own values.
         contrastHex: TLK.hex(TC.Color.background),
@@ -291,6 +293,9 @@ ShellRoot {
     function look(background: string): string { fakeShell.background = background; return svc.look }
     function lock(on: bool): string { fakeShell.sessionLocked = on; return "ok" }
     function clearAnswer(answer: string, question: string): string { svc.takeClearAnswer(answer, question); return "ok" }
+    function tint(style: string, onCard: bool): string { return String(svc.iconTintFor(style, onCard)) }
+    // An app icon's shading direction on a backdrop: dark backdrop, light shades.
+    function iconDark(backdrop: string): string { appIcon.backdrop = backdrop; return String(appIcon.darkBar) }
     // Omarchy's widget catalogue, as the host hands it over (ids, comma separated).
     function catalogue(ids: string): string {
       var widgets = {}
@@ -391,7 +396,7 @@ node -e 'console.log(JSON.stringify(require(process.argv[1]).layout()))' "$dir/r
 export PATH="$dir/bin:$PATH"
 env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u QT_QPA_PLATFORMTHEME \
   DBUS_SESSION_BUS_ADDRESS="$bus" \
-  HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_STATE_HOME="$home/.local/state" \
+  HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_STATE_HOME="$home/.xdg-state" \
   XDG_CACHE_HOME="$home/.cache" XDG_DATA_HOME="$home/.local/share" \
   XDG_DATA_DIRS="$dir/xdgdata:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" \
   QT_QPA_PLATFORM=offscreen qs -p "$dir/cfg" > "$dir/log.txt" 2>&1 &
@@ -730,6 +735,7 @@ wt iconSwap "$(b64 '["image://transom-none/y","transom-test"]')" "$(b64 '["trans
 check "...but not past a new list's first icon, if the list changed meanwhile" "$(wt iconState | jq -r .current)" "image://icon/transom-test2"
 check "a menu row's theme icon loads at once, on the main thread" "$(wt rowIcon image://icon/transom-test | jq -c '.[0] | [.status, .async]')" '[1,false]'
 check "...its icon file in the background" "$(wt rowIcon "file://$dir/icons/file2.png" | jq -c '.[0] | [.status, .async]')" '[2,true]'
+check "an app icon's shades follow what's behind it: light on a dark backdrop, dark on a light one" "$(wt iconDark black),$(wt iconDark white)" "true,false"
 check "no icon came out as Quickshell's 'missing' picture" "$(grep -c 'Could not load icon' "$dir/log.txt")" "0"
 
 # The clear bar (Look.js): with Omarchy's background "none", Transom asks
@@ -740,18 +746,24 @@ check "no icon came out as Quickshell's 'missing' picture" "$(grep -c 'Could not
 # text color (foreground).
 btcs() { wc -l < "$dir/btc.log" 2>/dev/null || echo 0; }
 wallpaper() { ln -nsf "$home/.local/state/omarchy/current/theme/backgrounds/$1.png" "$home/.local/state/omarchy/current/background"; }
-check "an opaque bar never asks about the wallpaper" "$(btcs),$(st .mist),$(st '.barFg == .themeText')" "0,false,true"
+check "an opaque bar never asks about the wallpaper" "$(btcs),$(st .mist),$(st '.barFg == .themeText'),$(st '.inverse == .themeBg')" "0,false,true,true"
 printf '#123456' > "$dir/btc"; wt look none >/dev/null; waitst .barFg "#123456"
 check "a clear bar's own text takes the color the helper says reads best on the strip under it" "$(st .barFg),$(st .mist)" "#123456,false"
 check "...asked about the strip under the bottom bar, with the theme's bar text and background colors" "$(tail -n 1 "$dir/btc.log")" "$(st .helperArgs)"
 check "...while cards and hosted widgets' panels keep the theme's text color" \
   "$(st '[.fg == .themeText, .apiFg == .themeText, .apiBarFg]' | tr -d ' \n')" '[true,true,"#123456"]'
+check "...as do icons on a card (the tray's flyout), while the bar's own take the answer" "$(wt tint mono true),$(wt tint mono false)" "$(st .themeText),#123456"
+check "...and hosted widgets get the theme's bar color as the bar's background, as Omarchy gives them" "$(st '.apiBg == .themeBg')" "true"
 printf '%s' "$(st .contrastHex)" > "$dir/btc"; wt look "" >/dev/null; sleep 0.2; wt look none >/dev/null; waitst .barFg "$(st .contrastHex)"
 check "...and on a patch of the bar's text color (a count bubble), the other theme color" "$(st '.inverse == .themeText')" "true"
 printf 'mist' > "$dir/btc"; wt look "" >/dev/null; sleep 0.2; wt look none >/dev/null; waitst .mist true
 check "...or keeps the theme's text color, with the mist behind it" "$(st .mist),$(st '.barFg == .themeText')" "true,true"
 wt look glassy >/dev/null; sleep 0.3
 check "...and no mist on a bar that isn't clear" "$(st .mist)" "false"
+# Leaving a clear bar within the ask's 300 ms: nothing is asked, and no
+# answer reaches a bar that isn't clear.
+asked=$(btcs); wt look none >/dev/null; sleep 0.1; wt look glassy >/dev/null; sleep 1.5
+check "a quick trip through a clear bar asks nothing, and the bar keeps the theme's text color" "$(( $(btcs) - asked )),$(st .mist),$(st '.barFg == .themeText')" "0,false,true"
 head -c 5000 /dev/zero | tr '\0' x > "$dir/btc"; asked=$(btcs); wt look none >/dev/null
 for _ in $(seq 40); do [ "$(btcs)" -gt "$asked" ] && break; sleep 0.2; done; sleep 0.4
 check "...and an answer that isn't one (too long, or anything else) is none" "$(st .mist),$(st '.barFg == .themeText')" "false,true"
@@ -759,7 +771,7 @@ check "...and an answer that isn't one (too long, or anything else) is none" "$(
 # saved elsewhere in Omarchy's state folder (any plugin's) asks nothing.
 printf '#654321' > "$dir/btc"; asked=$(btcs); wallpaper 2; waitst .barFg "#654321"
 check "a wallpaper switch asks again" "$(( $(btcs) - asked )),$(st .barFg)" "1,#654321"
-asked=$(btcs); printf '{}' > "$home/.local/state/omarchy/other-plugin.json"; sleep 1
+asked=$(btcs); printf '{}' > "$home/.local/state/omarchy/other-plugin.json"; sleep 1.5
 check "...and a file saved elsewhere in Omarchy's state folder doesn't" "$(( $(btcs) - asked ))" "0"
 # An answer to a question the bar has moved on from is dropped.
 wt clearAnswer "#999999" "an older question" >/dev/null; sleep 0.2
@@ -767,6 +779,7 @@ check "an answer to an older question (another wallpaper, theme or size) is neve
 # A change while the helper runs (1.5 s here) asks again once that run
 # ends: the newer wallpaper's answer is the one that shows.
 printf 1.5 > "$dir/btcdelay"; printf '#111111' > "$dir/btc"; asked=$(btcs); wallpaper 1; sleep 0.9
+check "while a newer wallpaper is asked about, the bar keeps the last answer (no flash)" "$(st .barFg)" "#654321"
 printf '#222222' > "$dir/btc"; wallpaper 2; waitst .barFg "#222222"
 check "a change while the helper runs asks again when it ends, and the newer answer shows" "$(( $(btcs) - asked )),$(st .barFg)" "2,#222222"
 # Back to a clear bar after the wallpaper changed: the old answer isn't
@@ -775,7 +788,7 @@ wt look glassy >/dev/null; sleep 0.3; printf '#333333' > "$dir/btc"; wallpaper 1
 wt look none >/dev/null; sleep 0.2
 check "back to a clear bar after a change, the old wallpaper's answer isn't shown meanwhile" "$(st '.barFg == .themeText')" "true"
 waitst .barFg "#333333"; rm -f "$dir/btcdelay"
-asked=$(btcs); wt look glassy >/dev/null; sleep 0.9
+asked=$(btcs); wt look glassy >/dev/null; sleep 1.5
 check "...and a bar that isn't clear goes back to the theme's text color, no mist, nothing asked" "$(st .mist),$(st '.barFg == .themeText'),$(( $(btcs) - asked ))" "false,true,0"
 wt look "" >/dev/null
 
@@ -895,12 +908,15 @@ check "...and not while it's on a bar" "$(grep -c 'putBarWidget' "$dir/calls.txt
 # taskbar at all). A second Quickshell on the same private bus, its own
 # scratch home.
 home2="$dir/home2"
-mkdir -p "$home2/.config/omarchy" "$home2/.local/state" "$home2/.cache" "$home2/.local/share"
+mkdir -p "$home2/.config/omarchy" "$home2/.local/state" "$home2/.xdg-state" "$home2/.cache" "$home2/.local/share"
 cp "$home/.config/omarchy/shell.json" "$home2/.config/omarchy/"
 cp -r "$dir/cfg" "$dir/cfg2"
+# This one starts on a clear bar: it must ask about the wallpaper at once.
+sed -i 's/property string background: ""/property string background: "none"/' "$dir/cfg2/shell.qml"
+printf '#abcdef' > "$dir/btc"; rm -f "$dir/btcdelay"
 env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u QT_QPA_PLATFORMTHEME \
   DBUS_SESSION_BUS_ADDRESS="$bus" \
-  HOME="$home2" XDG_CONFIG_HOME="$home2/.config" XDG_STATE_HOME="$home2/.local/state" \
+  HOME="$home2" XDG_CONFIG_HOME="$home2/.config" XDG_STATE_HOME="$home2/.xdg-state" \
   XDG_CACHE_HOME="$home2/.cache" XDG_DATA_HOME="$home2/.local/share" \
   XDG_DATA_DIRS="$dir/xdgdata:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" \
   QT_QPA_PLATFORM=offscreen qs -p "$dir/cfg2" > "$dir/log2.txt" 2>&1 &
@@ -908,6 +924,8 @@ qs2_pid=$!
 st2() { qs ipc -p "$dir/cfg2" --any-display call transom.widgettest state 2>/dev/null | jq -r "$1" 2>/dev/null; }
 for _ in $(seq 40); do [ "$(st2 '.bars > 0')" = "true" ] && break; sleep 0.25; done
 check "a fresh install (no settings file): the bars come up after the first read" "$(st2 '[.bars > 0, .problem] | @json')" '[true,""]'
+for _ in $(seq 40); do [ "$(st2 .barFg)" = "#abcdef" ] && break; sleep 0.2; done
+check "...and one that starts on a clear bar asks about the wallpaper at once" "$(st2 .barFg)" "#abcdef"
 check "...and its Quickshell is sealed too" "$(sealed_problems "$qs2_pid" "$home2" "$bus")" ""
 kill "$qs2_pid" 2>/dev/null; qs2_pid=""
 

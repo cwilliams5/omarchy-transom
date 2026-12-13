@@ -516,11 +516,17 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
   background), stays the theme's. When neither reads, the answer is
   `mist`: the text keeps the theme's color and a band of the bar's color
   goes behind the bar (`BarWindow.qml`'s mist window, Omarchy's own
-  `EdgeMist`). An answer counts only for the question it answers (the
-  colors, the size and the wallpaper it was asked about). Asked on start and
-  when the look, the theme's colors, the bar's size or the wallpaper change
-  (a watch on `current/theme`), never on a window event. Opaque or glassy,
-  it never asks. Known limits, as Omarchy's: one answer for every screen,
+  `EdgeMist`). An answer is taken only for the question it answers (the
+  colors, the size and the wallpaper it was asked about); while a newer one
+  is asked on a bar that stayed clear, the last answer stays (as Omarchy's
+  does: no flash at a wallpaper switch), and coming back to a clear bar
+  only an answer to the current question shows. Asked on start and when the
+  look, the theme's colors, the bar's size or the wallpaper change (a watch
+  on `current/theme`), never on a window event; never while opaque or
+  glassy, even by an ask still waiting on its 300 ms timer. Hosted widgets
+  get the theme's bar color as `bar.background` (their panels draw with
+  it), and an app icon's shades follow what's behind it
+  (`AppIcon.backdrop`: `barForegroundInverse` on the bar). Known limits, as Omarchy's: one answer for every screen,
   sized for the first monitor; a run that fails or times out leaves the
   theme's color until the next change. Unlike Omarchy's, it doesn't check
   the stretches under widgets apart (`--spans`): the taskbar's change with
@@ -797,7 +803,7 @@ there and on a virtual second monitor).
     code (every `timeout` has `-k` and wraps its pipeline, every collected
     output is capped, no `FileView` reads), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (189 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (195 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -823,7 +829,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about eleven hours: about three minutes a mutant) plants each of the 213 entries in
+    test, about eleven hours: about three minutes a mutant) plants each of the 221 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

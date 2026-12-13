@@ -484,6 +484,7 @@ Item {
           iconStyle: taskbar.bar
             ? taskbar.bar.iconStyleFor([button.appId, taskbar.appName(button.appId)], button.active ? "activeWindow" : "inactiveWindows") : "color"
           tint: taskbar.bar ? taskbar.bar.iconTintFor(iconStyle) : Commons.Color.foreground
+          backdrop: taskbar.bar ? taskbar.bar.barForegroundInverse : Commons.Color.bar.background
         }
 
         // How many windows a combined button holds: a small number on the

@@ -68,18 +68,25 @@ Item {
   readonly property bool clear: look === "none"
   property string clearAnswer: ""
   property string clearAnswerFor: ""
-  // (clearQuestion is "" unless the bar is clear, so no answer counts then.)
-  readonly property string clearNow: clearAnswerFor === clearQuestion ? clearAnswer : ""
-  readonly property bool mist: clearNow === "mist"
+  // What the bar shows. While it stays clear and a newer question is being
+  // asked (a wallpaper or theme switch), the last answer, as Omarchy's bar
+  // keeps its color until the new one lands; coming back to a clear bar,
+  // only an answer to the current question.
+  property string clearShown: ""
+  onClearChanged: root.clearShown = root.clear && root.clearAnswerFor === root.clearQuestion ? root.clearAnswer : ""
+  readonly property bool mist: clear && clearShown === "mist"
   // Two text colors, as on Omarchy's bar: foreground, the theme's, for
   // cards, menus and hosted widgets' panels (drawn on the theme's
   // background); barForeground for what's drawn on the bar itself.
   // barForegroundInverse is the other of the theme's two, for text on a
   // patch of barForeground (the taskbar's count bubbles).
   readonly property color foreground: themeText
-  readonly property bool clearColored: clearNow.charAt(0) === "#"
-  readonly property color barForeground: clearColored ? clearNow : themeText
-  readonly property color barForegroundInverse: clearColored && clearNow !== Look.hex(themeText) ? themeText : Commons.Color.bar.background
+  // barForegroundInverse is also what's behind the bar as far as an icon's
+  // shading goes (AppIcon's backdrop): the theme's bar color, or on a clear
+  // bar whose text took the theme's background, the theme's text color.
+  readonly property bool clearColored: clear && clearShown.charAt(0) === "#"
+  readonly property color barForeground: clearColored ? clearShown : themeText
+  readonly property color barForegroundInverse: clearColored && clearShown !== Look.hex(themeText) ? themeText : Commons.Color.bar.background
   readonly property color urgent: Commons.Color.bar.active
   readonly property string fontFamily: Style.font.family
   readonly property int barSize: Style.bar.sizeHorizontal
@@ -89,11 +96,13 @@ Item {
   property int wallpaperChanges: 0
   readonly property string clearQuestion: clear
     ? [Look.hex(themeText), Look.hex(Commons.Color.background), barSize, wallpaperChanges].join(" ") : ""
+  // Not clear (the question is ""), nothing is asked, even by an ask
+  // still waiting on its timer when the bar stopped being clear.
   onClearQuestionChanged: if (root.clearQuestion !== "") clearAsk.restart()
   Timer {
     id: clearAsk
     interval: 300
-    onTriggered: wallpaperSample.ask(root.clearQuestion)
+    onTriggered: if (root.clearQuestion !== "") wallpaperSample.ask(root.clearQuestion)
   }
   WallpaperSample {
     id: wallpaperSample
@@ -109,6 +118,7 @@ Item {
     if (question !== root.clearQuestion) return
     root.clearAnswer = answer
     root.clearAnswerFor = question
+    root.clearShown = answer
   }
   // Omarchy points current/background at the wallpaper; current/theme is a
   // folder, and a watch on it sees current/ change too (Omarchy's bar

@@ -55,8 +55,11 @@ Item {
   readonly property bool symbolic: String(current).split("?")[0].slice(-9) === "-symbolic"
   readonly property bool restyled: !symbolic && (iconStyle === "mono" || iconStyle === "themed")
 
-  // Shades go toward light on a dark bar, toward dark on a light one.
-  readonly property color barColor: Commons.Color.bar.background
+  // Shades go toward light on a dark bar, toward dark on a light one. The
+  // backdrop is the theme's bar color, unless the icon sits on a clear bar
+  // whose text took the theme's background (Service.barForegroundInverse).
+  property color backdrop: Commons.Color.bar.background
+  readonly property color barColor: backdrop
   readonly property bool darkBar: 0.2126 * barColor.r + 0.7152 * barColor.g + 0.0722 * barColor.b < 0.5
 
   // Past a candidate that failed to load, if it's still the one showing (the

@@ -496,7 +496,37 @@ a live check, the full mutation check on the final commit, and one push.
   - Accepted (as Omarchy's own): one answer for every screen, sized for the
     first monitor; a failed run leaves the theme's color until the next
     change.
-- [ ] R10, a fresh review of R9's fixes (R9 had a high).
+- [x] **R10, a fresh review of R9's fixes** (`e27b8dd..603bb19`,
+  `transom-review10-delta.md`). The two-color split is right on every
+  surface. No high; one medium, checked by the author:
+  - **R10-M1 After a quick trip through clear, a glassy or opaque bar drew
+    in the wallpaper's color** (the reviewer reproduced it): R9 dropped the
+    "is clear" guard as equivalent, but the 300 ms ask timer still fired
+    with an empty question, and its answer matched the empty question of a
+    bar that isn't clear. Fix: the timer never asks without a question;
+    the guard is back where the colors are decided.
+  - R10-L1 every wallpaper switch flashed the theme's color and dropped the
+    mist until the new answer: the shown answer (`clearShown`) now stays
+    while a bar that stayed clear asks again, as Omarchy's does.
+  - R10-L2 icon shades went by the theme's bar color, not what's behind a
+    clear bar: `AppIcon.backdrop`.
+  - R10-L3 hosted widgets got a transparent `bar.background` on a clear bar
+    (Omarchy gives the theme's): their panels' slider notches vanished.
+  - R10-L4 the README said "as the top bar does": "much as".
+  - Hover and selected fills follow the theme, as on Omarchy's bar: not
+    changed.
+  - Tests: the quick trip through clear; no flash at a switch; the flyout
+    tint and the opaque branch of the inverse color (through the service);
+    hosted widgets' background; icon shading; a shell that starts clear
+    asks at once (the second Quickshell); `XDG_STATE_HOME` set apart from
+    `~/.local/state` so the watch's path is tested; longer waits for
+    "nothing asked". Eight mutations, two re-pointed. Redundant guards
+    dropped rather than kept untested; `clear &&` where the colors are
+    decided stays (its mutant is equivalent: leaving clear resets the
+    shown answer).
+  - Not covered: `Tasks.qml` and `Tray.qml` aren't loaded by any test, so
+    their call sites of the two colors and the backdrop are checked by
+    reading.
 - [ ] Live check with the maintainer: the clear bar on a light and a busy
   wallpaper (the color, the mist), auto-hide with the mist, the rest as
   for 0.3.0.

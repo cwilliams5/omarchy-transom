@@ -237,6 +237,7 @@ Item {
       iconStyle: launcher.bar && slotItem.button
         ? launcher.bar.iconStyleFor([slotItem.button.item.app, slotItem.button.item.special, slotItem.button.name], "quickLaunch") : "color"
       tint: launcher.bar ? launcher.bar.iconTintFor(iconStyle) : "white"
+      backdrop: launcher.bar ? launcher.bar.barForegroundInverse : Commons.Color.bar.background
     }
 
     MouseArea {

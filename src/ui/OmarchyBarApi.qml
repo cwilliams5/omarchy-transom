@@ -28,7 +28,9 @@ QtObject {
   // widget's panel (on the theme's background) keeps the theme's, as with
   // Omarchy's bar.
   readonly property color barForeground: service ? service.barForeground : foreground
-  readonly property color background: service ? service.background : "transparent"
+  // The theme's bar color even on a clear bar, as Omarchy's bar gives its
+  // widgets: their panels draw slider notches and knob rings with it.
+  readonly property color background: service ? service.themeBackground : Commons.Color.bar.background
   readonly property color urgent: service ? service.urgent : Commons.Color.urgent
   readonly property string fontFamily: service ? service.fontFamily : Style.font.family
   readonly property string position: "bottom"

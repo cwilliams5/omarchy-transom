@@ -1444,7 +1444,7 @@
   {
     "name": "inverse-same-color",
     "file": "src/Service.qml",
-    "find": "readonly property color barForegroundInverse: clearColored && clearNow !== Look.hex(themeText) ? themeText : Commons.Color.bar.background",
+    "find": "readonly property color barForegroundInverse: clearColored && clearShown !== Look.hex(themeText) ? themeText : Commons.Color.bar.background",
     "replace": "readonly property color barForegroundInverse: Commons.Color.bar.background",
     "why": "a count bubble's number matches its bubble on a light wallpaper"
   },
@@ -1458,9 +1458,9 @@
   {
     "name": "old-answer-shown",
     "file": "src/Service.qml",
-    "find": "readonly property string clearNow: clearAnswerFor === clearQuestion ? clearAnswer : \"\"",
-    "replace": "readonly property string clearNow: clearAnswer",
-    "why": "back to a clear bar, the old wallpaper's answer shows; opaque keeps the sampled color"
+    "find": "root.clear && root.clearAnswerFor === root.clearQuestion ? root.clearAnswer : \"\"",
+    "replace": "root.clear ? root.clearAnswer : \"\"",
+    "why": "back on a clear bar after a change, the old wallpaper's answer shows while the new one is asked"
   },
   {
     "name": "helper-colors-swapped",
@@ -1489,5 +1489,61 @@
     "find": "    if (Settings.overCap(text, root.configCap)) {",
     "replace": "    if (text.length > root.configCap) {",
     "why": "multi-byte text is counted in UTF-16 units, so a file over the cap in bytes is written"
+  },
+  {
+    "name": "asks-when-not-clear",
+    "file": "src/Service.qml",
+    "find": "    onTriggered: if (root.clearQuestion !== \"\") wallpaperSample.ask(root.clearQuestion)\n",
+    "replace": "    onTriggered: wallpaperSample.ask(root.clearQuestion)\n",
+    "why": "leaving a clear bar within 300 ms asks anyway, and its answer colors a glassy or opaque bar (R10-M1)"
+  },
+  {
+    "name": "answer-dropped-on-change",
+    "file": "src/Service.qml",
+    "find": "  onClearQuestionChanged: if (root.clearQuestion !== \"\") clearAsk.restart()\n",
+    "replace": "  onClearQuestionChanged: { root.clearShown = \"\"; if (root.clearQuestion !== \"\") clearAsk.restart() }\n",
+    "why": "every wallpaper switch flashes the theme's color and drops the mist until the new answer (R10-L1)"
+  },
+  {
+    "name": "inverse-opaque-wrong",
+    "file": "src/Service.qml",
+    "find": "? themeText : Commons.Color.bar.background",
+    "replace": "? themeText : themeText",
+    "why": "on an opaque bar a count bubble's number matches its bubble"
+  },
+  {
+    "name": "api-bg-transparent",
+    "file": "src/ui/OmarchyBarApi.qml",
+    "find": "readonly property color background: service ? service.themeBackground : Commons.Color.bar.background",
+    "replace": "readonly property color background: service ? service.background : Commons.Color.bar.background",
+    "why": "hosted widgets' panels lose their slider notches and knob rings on a clear bar (R10-L3)"
+  },
+  {
+    "name": "icon-backdrop-ignored",
+    "file": "src/ui/AppIcon.qml",
+    "find": "  readonly property color barColor: backdrop\n",
+    "replace": "  readonly property color barColor: Commons.Color.bar.background\n",
+    "why": "icon shades go the wrong way on a clear bar over a light wallpaper (R10-L2)"
+  },
+  {
+    "name": "flyout-tint-from-bar",
+    "file": "src/Service.qml",
+    "find": "    return onCard ? root.foreground : root.barForeground\n",
+    "replace": "    return root.barForeground\n",
+    "why": "the tray flyout's icons take the wallpaper's answer on the theme's background (R9-H1)"
+  },
+  {
+    "name": "no-ask-at-start",
+    "file": "src/Service.qml",
+    "find": "    if (root.clearQuestion !== \"\") clearAsk.restart()\n",
+    "replace": "",
+    "why": "a shell that starts on a clear bar keeps the theme's color until something changes"
+  },
+  {
+    "name": "state-from-xdg",
+    "file": "src/Service.qml",
+    "find": "path: Quickshell.env(\"HOME\") + \"/.local/state/omarchy/current/theme\"",
+    "replace": "path: (Quickshell.env(\"XDG_STATE_HOME\") || Quickshell.env(\"HOME\") + \"/.local/state\") + \"/omarchy/current/theme\"",
+    "why": "with XDG_STATE_HOME set elsewhere, wallpaper switches go unseen (Omarchy uses ~/.local/state)"
   }
 ]
