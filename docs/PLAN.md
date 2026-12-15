@@ -669,7 +669,17 @@ a live check, the full mutation check on the final commit, and one push.
   - Accepted: a kill (not the polite stop) mid-check; `CappedWrite`'s
     backstop and stale exits untested, as `CappedRead`'s; WebP and a
     FIFO wallpaper checked by reading.
-- [ ] The full mutation check on the final commit (272 entries, about 18 h).
+- [x] Live check of `b23716f` with the maintainer (2026-12-15): saves
+  through the exchange (the lock flipped twice; the leftover
+  `drawerWidgets` key removed by a real save, nothing else changed), a
+  hand edit (a key added as an editor saves) kept through two saves, Weather
+  ticked into the drawer and marked, unticked and taken out by its mark, an
+  unmarked drawer entry (Tailscale, the user's) left in place, Agents gone
+  from the page; 0600 kept, no temporary or conflict file left, no errors,
+  no crash.
+- [ ] The full mutation check on the final commit (272 entries, about 20 h;
+  the first 86 all killed on 2026-12-15 before the charger came off, the
+  other 186 resumed the same day).
 - [ ] Release 0.3.1, the target commit of #17761 updated, the reply (a
   holding reply went out 2026-12-14: requests close after 7 days' silence).
 
