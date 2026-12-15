@@ -100,6 +100,22 @@ for c in omarchy omarchy-shell omarchy-launch-tui uwsm-app gtk-launch xdg-termin
   printf '#!/bin/sh\necho "%s $*" >> "%s/calls.txt"\n' "$c" "$dir" > "$dir/bin/$c"
   chmod +x "$dir/bin/$c"
 done
+# omarchy-shell only logs, unless $dir/omarchy says how Omarchy answers a
+# change to its top bar: "acts" (does it, then answers, as Omarchy does),
+# "lands" (does it, but the command fails: past its deadline), "refuses"
+# (answers "ok" and does nothing, as with a clone on the bar), "fails".
+cat > "$dir/bin/omarchy-shell" <<STANDIN
+#!/bin/sh
+echo "omarchy-shell \$*" >> "$dir/calls.txt"
+how=\$(cat "$dir/omarchy" 2>/dev/null)
+case "\$how:\$2" in
+  acts:putBarWidget|acts:setPluginEnabled|lands:putBarWidget|lands:setPluginEnabled)
+    qs ipc -p "$dir/cfg" --any-display call transom.widgettest omarchyDoes "\$2" "\$3" >/dev/null 2>&1 ;;
+esac
+case "\$how" in lands|fails) exit 1 ;; esac
+exit 0
+STANDIN
+chmod +x "$dir/bin/omarchy-shell"
 # hyprctl answers a dispatch "ok" on its output, as the real one does.
 # While $dir/hyprslow
 # holds a number, each answer takes that many seconds (a busy Hyprland).
@@ -230,12 +246,35 @@ ShellRoot {
   }
   // What Transom hands a hosted Omarchy widget as its bar: its summons.
   TU.OmarchyBarApi { id: barApi; service: svc }
-  // Omarchy's clock on the taskbar, twice (two screens): one it hasn't
-  // built stays blank, which is said once.
+  // Omarchy 4.6's side of hosting: it builds a widget only while its own
+  // bar's layout has it ("+" ids always, as 4.5 builds every one).
   Component { id: builtWidget; Item { implicitWidth: 40; implicitHeight: 20 } }
-  Item {
-    TW.OmarchyWidget { id: hosted; bar: svc }
-    TW.OmarchyWidget { id: hosted2; bar: svc }
+  property var catalogueIds: []
+  function placed(id) {
+    var layout = fakeShell.barConfig.layout
+    return Object.keys(layout).some(function(section) { return layout[section].some(function(entry) { return entry.id === id }) })
+  }
+  function syncCatalogue() {
+    var widgets = {}
+    catalogueIds.forEach(function(given) {
+      var id = given.replace("+", "")
+      widgets[id] = { component: id !== given || placed(id) ? builtWidget : null, metadata: { firstParty: true } }
+    })
+    svc.barWidgetRegistry = { widgets: widgets }
+  }
+  // A widget on the taskbar, and the taskbar's real right-click menu (never
+  // shown: its rows are read and clicked).
+  Item { TW.OmarchyWidget { id: hosted; bar: svc } }
+  T.BarMenu { id: barMenu; bar: svc }
+  function menuRows() {
+    var out = []
+    var look = function(item) {
+      if (!item || !item.visible) return
+      if (item.triggered !== undefined && item.separator === false) out.push(item)
+      for (var i = 0; i < item.children.length; i++) look(item.children[i])
+    }
+    look(barMenu.content[0])
+    return out
   }
   // Runner.qml on its own, with short limits, running trun; what each run's
   // done(ok) said, in order. And done(ok) of the service's real restores.
@@ -306,21 +345,30 @@ ShellRoot {
     // An app icon's shading direction on a backdrop: dark backdrop, light shades.
     function iconDark(backdrop: string): string { appIcon.backdrop = backdrop; return String(appIcon.darkBar) }
     // Omarchy's widget catalogue, as the host hands it over (ids, comma
-    // separated; "+" before one that Omarchy has built).
-    function catalogue(ids: string): string {
-      var widgets = {}
-      ids.split(",").forEach(function(id) {
-        var built = id.charAt(0) === "+"
-        widgets[built ? id.slice(1) : id] = { component: built ? builtWidget : null, metadata: { firstParty: true } }
-      })
-      svc.barWidgetRegistry = { widgets: widgets }
+    // separated; "+" before one that's built wherever it is).
+    function catalogue(ids: string): string { catalogueIds = ids.split(","); syncCatalogue(); return "ok" }
+    function url(id: string): string { return String(svc.widgetUrl(id)) }
+    function moreLayout(json64: string): string { fakeShell.moreLayout = JSON.parse(Qt.atob(json64)); syncCatalogue(); return "ok" }
+    function drawer(): string { return (fakeShell.moreLayout.tray || []).map(function(entry) { return entry.id }).join(" ") }
+    function omarchyDoes(what: string, id: string): string {
+      var layout = JSON.parse(JSON.stringify(fakeShell.moreLayout))
+      if (what === "putBarWidget" && !placed(id)) layout.tray = [{ id: id }].concat(layout.tray || [])
+      if (what === "setPluginEnabled") for (var section in layout) layout[section] = layout[section].filter(function(entry) { return entry.id !== id })
+      fakeShell.moreLayout = layout
+      syncCatalogue()
       return "ok"
     }
-    function url(id: string): string { return String(svc.widgetUrl(id)) }
-    function moreLayout(json64: string): string { fakeShell.moreLayout = JSON.parse(Qt.atob(json64)); return "ok" }
-    function toggleOmarchy(id: string): string { svc.toggleOmarchyWidget(id); return "ok" }
-    function host(id: string): string { hosted.settings = { id: id }; hosted2.settings = { id: id }; return hosted.blank + "," + !!hosted.widget }
-    function someNeedDrawer(): bool { return svc.someNeedDrawer }
+    function host(id: string): string { hosted.settings = { id: id }; return String(!!hosted.widget) }
+    function menuPage(page: string): string { barMenu.page = page; return "ok" }
+    // The menu's rows, "✓ " before a ticked one.
+    function menu(): string { return menuRows().map(function(row) { return (row.checked ? "✓ " : "") + row.text }).join("\\n") }
+    function menuClick(name: string, times: int): string {
+      var row = menuRows().filter(function(row) { return row.text.split("  ·")[0] === name })[0]
+      if (!row) return "no row"
+      for (var i = 0; i < times; i++) row.triggered()
+      return "ok"
+    }
+    function menuNote(): bool { return barMenu.drawerNoteShown }
     function trRun(name: string, secs: string, key: string, keep: bool, deadline: int, code: int): string {
       tr.run([name === "hang" ? "trun-hang" : "trun", name, secs, String(code)], { key: key, keep: keep, deadline: deadline,
         done: function(ok) {
@@ -818,9 +866,8 @@ check "...and neither, after" "$(st '[.apiLocked, .apiHidden]' | tr -d ' \n')" "
 
 # Omarchy's widget catalogue can arrive in pieces: an id missing from it
 # isn't said while it settles, then is said once.
-wt catalogue "omarchy.clock,omarchy.menu" >/dev/null; wt url omarchy.nope >/dev/null; wt host omarchy.menu >/dev/null; sleep 0.3
+wt catalogue "omarchy.clock,omarchy.menu" >/dev/null; wt url omarchy.nope >/dev/null; sleep 0.3
 check "a widget id missing while Omarchy's catalogue is still arriving isn't said" "$(grep -c 'no widget called "omarchy.nope"' "$dir/log.txt")" "0"
-check "...nor one it hasn't built yet" "$(grep -c 'omarchy.menu is blank' "$dir/log.txt")" "0"
 sleep 2.4; wt url omarchy.nope >/dev/null; wt url omarchy.nope >/dev/null; sleep 0.3
 check "...once it has settled, an unknown id is said once" "$(grep -c 'no widget called "omarchy.nope"' "$dir/log.txt")" "1"
 check "...and an id in it hosts Omarchy's widget" "$(wt url omarchy.clock | grep -c 'widgets/OmarchyWidget.qml$')" "1"
@@ -1124,40 +1171,57 @@ check "...each through the omarchy-shell runner, under a deadline" "$(grep -c '^
 # Omarchy 4.6 builds a widget only while its own bar has it. A click on the
 # menu's "Omarchy widgets" page puts one it hasn't built first in the top
 # bar's drawer, by Omarchy's own command, and takes it out again only if
-# Transom put it there and the drawer has the only copy.
+# Transom put it there. What's on record is what the top bar then shows,
+# whatever the command answered. Clicked on the real menu (BarMenu.qml).
 asked() { grep -E '^omarchy-shell ' "$dir/calls.txt" | sed 's/^omarchy-shell shell //' | paste -sd'|'; }
-toggle() { : > "$dir/calls.txt"; wt toggleOmarchy "$1" >/dev/null; sleep 1.2; }
-where() { file '[([.left[]?,.center[]?,.right[]?] | map(select(.id == "'"$1"'")) | .[0] | if . == null then "none" elif .enabled == false then "off" else "on" end), .bar.drawerWidgets]'; }
-more() { wt moreLayout "$(b64 "$1")" >/dev/null; }
-printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "omarchy.power" }, { "id": "tray" }] }\n' > "$cfgfile"; more '{}'; wt catalogue "omarchy.clock,omarchy.power,omarchy.tray,+omarchy.network" >/dev/null; sleep 0.8
-toggle omarchy.clock
-check "ticking a widget Omarchy hasn't built: on this bar, and first in the top bar's drawer" "$(asked) $(where omarchy.clock)" 'putBarWidget omarchy.clock {"section":"tray","index":0} ["on",["omarchy.clock"]]'
-check "...the page says why while one isn't built" "$(wt someNeedDrawer)" "true"
-more '{"tray":[{"id":"omarchy.clock"},{"id":"omaplug"}]}'; wt catalogue "+omarchy.clock,omarchy.power,omarchy.tray,+omarchy.network" >/dev/null
-toggle omarchy.clock
-check "unticking it takes it out of the drawer too, and off the record" "$(asked) $(where omarchy.clock)" 'setPluginEnabled omarchy.clock false ["off",null]'
-toggle omarchy.clock; both="$(asked)"; toggle omarchy.clock
-check "one the user put in the drawer: ticked and unticked here, left there" "$both,$(asked) $(where omarchy.clock)" ', ["off",null]'
-toggle omarchy.power
-check "one on this bar but blank: a click asks for the drawer, and it stays on" "$(asked) $(where omarchy.power)" 'putBarWidget omarchy.power {"section":"tray","index":0} ["on",["omarchy.power"]]'
-more '{"left":[{"id":"omarchy.power"}]}'; wt catalogue "+omarchy.clock,+omarchy.power,omarchy.tray,+omarchy.network" >/dev/null
-toggle omarchy.power
-check "one Transom put in the drawer, moved onto the top bar by the user: unticked here, left there" "$(asked) $(where omarchy.power)" ' ["off",null]'
-more '{}'; toggle omarchy.network
-check "one that's built (Omarchy 4.5 builds them all): only this bar changes" "$(asked) $(where omarchy.network)" ' ["on",null]'
-check "...and the page has nothing to explain" "$(wt someNeedDrawer)" "false"
-toggle omarchy.tray
-check "a widget the page doesn't offer: nothing" "$(asked) $(where omarchy.tray)" ' ["none",null]'
-wt catalogue "omarchy.clock,omarchy.power,omarchy.tray,+omarchy.network" >/dev/null
-touch "$dir/tamper"; toggle omarchy.clock; sleep 1; rm "$dir/tamper"
-check "a change that couldn't be saved asks Omarchy for nothing" "$(asked)" ""
-wt host omarchy.clock >/dev/null; sleep 0.3
-check "a hosted widget Omarchy hasn't built is blank, said once for all screens" "$(wt host omarchy.clock),$(grep -c 'omarchy.clock is blank' "$dir/log.txt")" "true,false,1"
-wt catalogue "+omarchy.clock,omarchy.power,omarchy.tray,+omarchy.network" >/dev/null
-check "...and shows as soon as it's built" "$(wt host omarchy.clock)" "false,true"
-wt host omarchy.network >/dev/null; more '{"tray":[{"id":"omarchy.power"}]}'; wt host omarchy.power >/dev/null; sleep 0.3
-check "...one that's built, or on its way, isn't said" "$(grep -c -E 'omarchy.(network|power) is blank' "$dir/log.txt")" "0"
-more '{}'
+row() { wt menu | grep -E "^(✓ )?$1(  |\$)"; }
+click() { : > "$dir/calls.txt"; wt menuClick "$1" "${2:-1}" >/dev/null; sleep 1.6; }
+record() { file '.bar.drawerWidgets'; }
+drawer() { wt moreLayout "$(b64 "{\"tray\":[$(printf '{"id":"%s"},' "$@" | sed 's/,$//')]}")" >/dev/null; }
+answers() { echo "$1" > "$dir/omarchy"; }
+answers acts
+printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "omarchy.power" }, { "id": "tray" }] }\n' > "$cfgfile"; drawer omaplug
+wt catalogue "omarchy.clock,omarchy.network,omarchy.power,omarchy.tray,+omarchy.weather" >/dev/null; wt host omarchy.clock >/dev/null; sleep 0.8
+check "the menu counts this bar's blank widgets" "$(row 'Omarchy widgets')" "Omarchy widgets  · 1 blank"
+wt menuClick "Omarchy widgets" 1 >/dev/null; sleep 0.2
+check "its page: each of Omarchy's widgets, what a click does, and why" "$(wt menu | paste -sd'|'),$(wt menuNote)" \
+  "‹  Omarchy widgets|omarchy.clock  · adds to the drawer|omarchy.network  · adds to the drawer|✓ omarchy.power  · blank, click to fix|omarchy.weather,true"
+click omarchy.clock
+check "ticking one Omarchy hasn't built: first in the top bar's drawer, on record, and it shows here" \
+  "$(asked) $(wt drawer),$(record),$(row omarchy.clock),$(wt host omarchy.clock)" "putBarWidget omarchy.clock {\"section\":\"tray\",\"index\":0} omarchy.clock omaplug,[\"omarchy.clock\"],✓ omarchy.clock  · top bar's drawer,true"
+click omarchy.clock
+check "unticking it takes it out of the drawer too, and off the record" "$(asked) $(wt drawer),$(record),$(row omarchy.clock)" "setPluginEnabled omarchy.clock false omaplug,null,omarchy.clock  · adds to the drawer"
+click omarchy.power
+check "one that's blank: a click fixes it, and it stays ticked" "$(asked | cut -d' ' -f1,2),$(record),$(row omarchy.power)" "putBarWidget omarchy.power,[\"omarchy.power\"],✓ omarchy.power  · top bar's drawer"
+wt menuPage main >/dev/null; check "...and the menu has none to count" "$(row 'Omarchy widgets')" "Omarchy widgets"; wt menuPage omarchy >/dev/null
+drawer omarchy.network omarchy.power; click omarchy.network; both="$(asked)"; click omarchy.network
+check "one the user put in the drawer, another of Transom's beside it: ticked and unticked here, left there" "$both,$(asked),$(wt drawer),$(record)" ',,omarchy.network omarchy.power,["omarchy.power"]'
+click omarchy.power 2
+check "a double click: still ticked, still in the drawer, still on record" "$(asked),$(row omarchy.power),$(wt drawer),$(record)" ",✓ omarchy.power  · top bar's drawer,omarchy.network omarchy.power,[\"omarchy.power\"]"
+check "\"omarchy-shell transom widgets\" says the same" "$(ipc transom widgets | jq -c '[.[] | [(.id | ltrimstr("omarchy.")), .bottomBar, .topBar, .drawer, .blank]]')" \
+  '[["clock",false,false,false,false],["network",false,true,true,false],["power",true,true,true,false],["weather",false,false,false,false]]'
+answers fails; click omarchy.power
+check "unticked, but Omarchy didn't take it out: still on record" "$(asked),$(wt drawer),$(record)" 'setPluginEnabled omarchy.power false,omarchy.network omarchy.power,["omarchy.power"]'
+answers acts; click omarchy.power; click omarchy.power
+check "...so the next time it's unticked it goes" "$(asked),$(wt drawer),$(record)" 'setPluginEnabled omarchy.power false,omarchy.network,null'
+click omarchy.power; wt moreLayout "$(b64 '{"left":[{"id":"omarchy.power"}]}')" >/dev/null; placed=$(record); click omarchy.power
+check "one Transom put in the drawer, moved onto the top bar by the user: unticked here, left there, off the record" "$placed,$(asked),$(row omarchy.power),$(record)" '["omarchy.power"],,omarchy.power  · top bar,null'
+drawer omaplug; answers refuses; click omarchy.clock
+check "Omarchy answers \"ok\" and adds nothing (a clone is on its bar): not on record, and the row says so" "$(asked | cut -d' ' -f1,2),$(record),$(row omarchy.clock)" "putBarWidget omarchy.clock,null,✓ omarchy.clock  · blank, not added"
+check "...the widgets command too" "$(ipc transom widgets | jq -c '.[0] | [.bottomBar, .blank]')" '[true,true]'
+click omarchy.clock
+check "...a click then takes it off this bar, asking nothing" "$(asked),$(row omarchy.clock)" ",omarchy.clock  · adds to the drawer"
+answers fails; click omarchy.clock; drawer omarchy.clock; answers acts; click omarchy.clock
+check "Omarchy not answering, then the user puts it in the drawer: theirs, so unticking leaves it there" "$(asked),$(wt drawer),$(row omarchy.clock)" ",omarchy.clock,omarchy.clock  · top bar's drawer"
+drawer omaplug; answers lands; click omarchy.clock
+check "done, though its command failed (past the deadline): on record all the same" "$(wt drawer),$(record)" 'omarchy.clock omaplug,["omarchy.clock"]'
+answers acts; click omarchy.clock; click omarchy.weather
+check "one that's built anyway (Omarchy 4.5 builds them all): only this bar changes" "$(asked),$(row omarchy.weather),$(record)" ",✓ omarchy.weather,null"
+touch "$dir/tamper"; click omarchy.clock; sleep 1; rm "$dir/tamper"
+check "a change that couldn't be saved asks Omarchy for nothing" "$(asked),$(wt drawer)" ",omaplug"
+wt catalogue "+omarchy.clock,+omarchy.weather" >/dev/null
+check "with every one built, the page has nothing to explain" "$(wt menuNote)" "false"
+rm "$dir/omarchy"; wt menuPage main >/dev/null
 
 # An app is started through gtk-launch with "--" before its id, so an id
 # can never be read as one of its options.

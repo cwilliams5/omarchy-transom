@@ -2,7 +2,6 @@ import QtQuick
 import Quickshell
 import qs.Commons
 import qs.Commons as Commons
-import "Hosting.js" as Hosting
 import "Settings.js" as Settings
 import "TasksModel.js" as TasksModel
 import "TrayModel.js" as TrayModel
@@ -66,15 +65,18 @@ AnchoredPopup {
   readonly property var windowModes: valuesOf(TopBarWidget.WINDOWS)
   readonly property var windowModeNames: namesOf(TopBarWidget.WINDOWS)
 
+  // Whether the page has something to explain (its note).
+  readonly property bool drawerNoteShown: menu.page === "omarchy" && !!menu.bar && menu.bar.someNeedDrawer
+
   function change(id, changes) {
     if (menu.bar) menu.bar.updateWidget(id, changes)
   }
 
   MenuCard {
     id: card
-    // Wide enough for its longest row, "Click the active window to
-    // minimize", indented (at 270 it was cut off).
-    contentWidth: Style.space(310)
+    // Wide enough for its longest rows: "Click the active window to
+    // minimize", indented, and "Keyboard layout  · blank, click to fix".
+    contentWidth: Style.space(320)
 
     // ------------------------------------------------------- main page
 
@@ -334,7 +336,7 @@ AnchoredPopup {
 
     MenuItemRow {
       visible: menu.page === "main"
-      text: "Omarchy widgets"
+      text: "Omarchy widgets" + (menu.bar && menu.bar.blankWidgets > 0 ? "  · " + menu.bar.blankWidgets + " blank" : "")
       checkColumn: true
       hasChildren: true
       onTriggered: menu.page = "omarchy"
@@ -381,14 +383,14 @@ AnchoredPopup {
     // Each of Omarchy's bar widgets: ✓ when it's on this bar, and where the
     // top bar has it (take it off there by dragging it off). Omarchy 4.6
     // builds a widget only while its own bar has it, so one it hasn't built
-    // goes in the top bar's drawer on the same click (Hosting.rowNote).
+    // goes in the top bar's drawer on the same click (Service.qml).
     Repeater {
       model: menu.page === "omarchy" && menu.bar ? menu.bar.omarchyWidgetList : []
 
       delegate: MenuItemRow {
         required property var modelData
         readonly property bool here: menu.bar.widgetEnabled(modelData.id)
-        readonly property string note: Hosting.rowNote(here, menu.bar.widgetNeedsDrawer(modelData.id), menu.bar.topBarPlace(modelData.id))
+        readonly property string note: menu.bar.omarchyWidgetNote(modelData.id)
 
         text: modelData.name + (note !== "" ? "  · " + note : "")
         checkColumn: true
@@ -398,14 +400,13 @@ AnchoredPopup {
     }
 
     MenuItemRow {
-      visible: drawerNote.visible
+      visible: menu.drawerNoteShown
       separator: true
     }
 
     // Why a click here changes the top bar too.
     Text {
-      id: drawerNote
-      visible: menu.page === "omarchy" && !!menu.bar && menu.bar.someNeedDrawer
+      visible: menu.drawerNoteShown
       x: Style.spacing.controlPaddingX
       width: card.contentWidth - x * 2
       height: visible ? implicitHeight + Style.spacing.sm : 0

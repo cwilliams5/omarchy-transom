@@ -223,10 +223,13 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
      in the top bar's drawer (`putBarWidget`); unticking takes it out
      (`setPluginEnabled <id> false`), only if Transom put it there (the bar
      option `drawerWidgets`) and the drawer has the only copy: Omarchy
-     removes the first copy it finds (`Service.toggleOmarchyWidget`). Asked
-     only once the change in transom.json is saved, so what Transom placed
-     is always on record. Never at start-up or on an update: a widget that
-     went blank offers the click in its row.
+     removes the first copy it finds (`Service.toggleOmarchyWidget`). The
+     record is made from what the top bar's layout shows once the command
+     is over, never from the asking or its exit code: recorded first, a
+     command that failed left Transom's copy in the drawer for good, and
+     one that answered "ok" and did nothing (a clone on the bar) made a
+     copy the user added later count as Transom's. Never at start-up or on
+     an update: a widget that went blank offers the click in its row.
 
    Users trust a plugin that keeps to its
    own file, the README promises it, and the marketplace review checks what
@@ -377,7 +380,8 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     and the replies say so (`set` answers "saving: ...", show and hide
     "(saving)"). While a save runs the watcher doesn't read (the save reads
     for the bar at its end): a click costs three short helper runs (the
-    fresh read, the read-back, the read for the bar). Writes block (`blockWrites`), and the
+    fresh read, the read-back, the read for the bar; one that moves a
+    widget in or out of the top bar's drawer saves twice). Writes block (`blockWrites`), and the
     writer is pointed at the path afresh before each one: Quickshell skips
     a write of the text it last wrote, even after the file changed or that
     write failed (R5-L1). Only a write that reads back as written counts as
@@ -639,7 +643,9 @@ there and on a virtual second monitor).
     keep an entry on the bar undrawn; the drawer is the only hidden place.
     `omarchy-shell shell putBarWidget <id> '{"section":"tray","index":0}'`
     puts one first in the drawer (`index`, `before`/`after` and `section`
-    are accepted), `moveBarWidget` moves a placed one,
+    are accepted), `moveBarWidget` moves a placed one. A plugin's
+    `barConfig` is up to date by the time either answers (`pluginsChanged`
+    → `syncPluginApis`, in the same call),
     `setPluginEnabled <id> false` takes it off. For a bar widget that only
     drops its first bar entry (sections in the order left, centerBegin,
     center, centerEnd, right, tray), even one with another kind like
@@ -840,7 +846,7 @@ there and on a virtual second monitor).
     code (every `timeout` has `-k` and wraps its pipeline, every collected
     output is capped, no `FileView` reads), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (210 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (216 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -866,7 +872,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about thirteen hours: over three minutes a mutant) plants each of the 235 entries in
+    test, about thirteen hours: over three minutes a mutant) plants each of the 245 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
@@ -879,7 +885,9 @@ there and on a virtual second monitor).
     `Tray.qml`'s click wiring (its matching and decisions are tested in
     node: `findEntry`, `appView`, `afterClick`), `ShowDesktop.qml` with
     real windows and the real `minimize` chain, `WindowPreview.qml`'s
-    privacy check, `BarMenu.qml`,
+    privacy check, `BarMenu.qml` but for its
+    "Omarchy widgets" row and page (the widget test loads the real menu,
+    never shown, and clicks its rows),
     and Service.qml's workspace memory (`workspaceScreens`). Nor the call
     sites of pure functions the node tests check: quick launch's icons
     (`QuickLaunch.qml` → `QuickLaunchModel.icons`), the tray's

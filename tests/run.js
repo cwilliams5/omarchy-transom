@@ -1300,16 +1300,18 @@ test("hosting: where Omarchy's own bar has a widget, and one it hasn't built", (
   assert.ok(!H.needsDrawer("omarchy.clock", null, {}))
 })
 
-test("hosting: what a menu row says, and the list of widgets Transom put in the drawer", () => {
-  assert.strictEqual(H.rowNote(false, true, ""), "adds to the drawer")
-  assert.strictEqual(H.rowNote(true, true, ""), "blank, click to fix")
-  assert.strictEqual(H.rowNote(true, false, "drawer"), "top bar's drawer")
-  assert.strictEqual(H.rowNote(false, false, "bar"), "top bar")
-  assert.strictEqual(H.rowNote(true, false, ""), "")
-  assert.deepStrictEqual(H.drawerList([], "a", true), ["a"])
-  assert.deepStrictEqual(H.drawerList(["a", "b"], "a", true), ["b", "a"], "never twice")
-  assert.deepStrictEqual(H.drawerList(["a", "b"], "a", false), ["b"])
-  assert.strictEqual(H.drawerList(["a"], "a", false), undefined, "the last one out takes the option with it")
+test("hosting: what a menu row says, and a list of ids with one in or out", () => {
+  assert.strictEqual(H.rowNote(false, true, false, ""), "adds to the drawer")
+  assert.strictEqual(H.rowNote(false, true, true, ""), "adds to the drawer", "taken off again, it can be asked for again")
+  assert.strictEqual(H.rowNote(true, true, false, ""), "blank, click to fix")
+  assert.strictEqual(H.rowNote(true, true, true, ""), "blank, not added")
+  assert.strictEqual(H.rowNote(true, false, true, "drawer"), "top bar's drawer")
+  assert.strictEqual(H.rowNote(false, false, false, "bar"), "top bar")
+  assert.strictEqual(H.rowNote(true, false, false, ""), "")
+  assert.deepStrictEqual(H.withId([], "a", true), ["a"])
+  assert.deepStrictEqual(H.withId(["a", "b"], "a", true), ["b", "a"], "never twice")
+  assert.deepStrictEqual(H.withId(["a", "b"], "a", false), ["b"])
+  assert.deepStrictEqual(H.withId(null, "a", false), [])
 })
 
 test("a file broken at start-up runs on the defaults minus closing and launching (R2-L4)", () => {

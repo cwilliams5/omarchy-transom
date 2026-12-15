@@ -196,33 +196,71 @@ Item {
   }
   // Whether any widget on the menu's page is in that state (its note).
   readonly property bool someNeedDrawer: root.omarchyWidgetList.some(function(widget) { return root.widgetNeedsDrawer(widget.id) })
+  // How many of them are on this bar, so blank: the menu's first page says
+  // so, or an update to Omarchy 4.6 would leave gaps and no hint where to
+  // look.
+  readonly property int blankWidgets: root.omarchyWidgetList.filter(function(widget) {
+    return root.widgetEnabled(widget.id) && root.widgetNeedsDrawer(widget.id)
+  }).length
 
-  // A click on a row of the menu's "Omarchy widgets" page. Ticked on, or
-  // ticked but blank: the widget goes on this bar and, when Omarchy hasn't
-  // built it, first in the top bar's drawer, which gets it built without
-  // showing it there. Ticked off: it leaves this bar, and the drawer too if
-  // Transom put it there and the drawer has the only copy (one the user
-  // placed stays). Omarchy does both by its own commands and writes its own
-  // shell.json, only on this click and only once the change here is saved,
-  // so what Transom placed is always on record (CLAUDE.md rule 1).
+  // Widgets Omarchy was asked to put in the drawer and didn't (a clone of
+  // the widget is on its bar, or the shell didn't answer), so their row
+  // stops promising a fix and a click takes them off this bar again.
+  property var notAdded: []
+
+  // What a row of the menu's "Omarchy widgets" page says after the name.
+  function omarchyWidgetNote(id) {
+    return Hosting.rowNote(root.widgetEnabled(id), root.widgetNeedsDrawer(id), root.notAdded.indexOf(id) >= 0, root.topBarPlace(id))
+  }
+
+  // A click on a row of that page. Ticked on, or ticked but blank: the
+  // widget goes on this bar and, when Omarchy hasn't built it, first in the
+  // top bar's drawer, which gets it built without showing it there. Ticked
+  // off: it leaves this bar, and the drawer too if Transom put it there.
+  // Omarchy is asked once the change here is saved, and not if another
+  // click came since (that one's own save decides).
   function toggleOmarchyWidget(id) {
     if (!root.omarchyWidgetList.some(function(widget) { return widget.id === id })) return
-    var needs = root.widgetNeedsDrawer(id)
-    var on = needs || !root.widgetEnabled(id)
-    if (!root.updateWidget(id, { enabled: on ? undefined : false })) return
-    if (on ? !needs : root.settings.drawerWidgets.indexOf(id) < 0) return
-    root.updateWidget("bar", { drawerWidgets: Settings.listEdit(root.barSettingsSpec, "drawerWidgets", function(list) {
-      return Hosting.drawerList(list, id, on)
-    }) }, function(saved) {
-      if (!saved) return
-      if (on) {
-        console.log("transom: putting " + id + " in the top bar's drawer, so Omarchy builds it (omarchy-shell shell putBarWidget)")
-        root.shellCall(["omarchy-shell", "shell", "putBarWidget", id, JSON.stringify({ section: "tray", index: 0 })])
-      } else if (root.topBarPlace(id) === "drawer") {
-        console.log("transom: taking " + id + " out of the top bar's drawer (omarchy-shell shell setPluginEnabled)")
-        root.shellCall(["omarchy-shell", "shell", "setPluginEnabled", id, "false"])
-      }
+    var on = !root.widgetEnabled(id) || (root.widgetNeedsDrawer(id) && root.notAdded.indexOf(id) < 0)
+    root.updateWidget(id, { enabled: on ? undefined : false }, function(saved) {
+      if (!saved || root.widgetEnabled(id) !== on) return
+      if (on) root.putInDrawer(id)
+      else root.takeFromDrawer(id)
     })
+  }
+
+  // Omarchy changes its own top bar, by its own commands (it writes its own
+  // shell.json), only on a click (CLAUDE.md rule 1). The bar option
+  // drawerWidgets records what Transom put there, from what the top bar's
+  // layout shows once the command is over, never from the asking: a command
+  // that failed, or answered "ok" and did nothing, leaves the record true.
+  // Omarchy's layout is up to date by the time its command returns.
+  function putInDrawer(id) {
+    if (!root.widgetNeedsDrawer(id)) return
+    console.log("transom: putting " + id + " in the top bar's drawer, so Omarchy builds it (omarchy-shell shell putBarWidget)")
+    root.shellCall(["omarchy-shell", "shell", "putBarWidget", id, JSON.stringify({ section: "tray", index: 0 })], function() {
+      var added = root.topBarPlace(id) === "drawer"
+      root.notAdded = Hosting.withId(root.notAdded, id, !added)
+      if (added) root.recordDrawer(id, true)
+      else console.warn("transom: Omarchy didn't put " + id + " in the top bar's drawer (is a clone of it on the top bar?)")
+    })
+  }
+
+  // Only one that's on record, and only while the drawer has the only copy:
+  // moved onto the bar, or taken off it, it's the user's from then on.
+  function takeFromDrawer(id) {
+    if (root.settings.drawerWidgets.indexOf(id) < 0) return
+    var settle = function() { if (root.topBarPlace(id) !== "drawer") root.recordDrawer(id, false) }
+    if (root.topBarPlace(id) !== "drawer") return settle()
+    console.log("transom: taking " + id + " out of the top bar's drawer (omarchy-shell shell setPluginEnabled)")
+    root.shellCall(["omarchy-shell", "shell", "setPluginEnabled", id, "false"], settle)
+  }
+
+  function recordDrawer(id, on) {
+    root.updateWidget("bar", { drawerWidgets: Settings.listEdit(root.barSettingsSpec, "drawerWidgets", function(list) {
+      var next = Hosting.withId(list, id, on)
+      return next.length > 0 ? next : undefined
+    }) })
   }
 
   // Omarchy hands over its widget catalogue a moment after the plugin
@@ -239,14 +277,6 @@ Item {
     onTriggered: root.catalogueSettled = true
   }
   property var unknownWidgetsSaid: Object.create(null)
-  // A widget on this bar that stays blank because Omarchy hasn't built it
-  // (widgets/OmarchyWidget.qml): said once, with the way to fix it.
-  property var blankWidgetsSaid: Object.create(null)
-  function sayBlank(id) {
-    if (id in root.blankWidgetsSaid) return
-    root.blankWidgetsSaid[id] = true
-    console.warn("transom: " + id + " is blank: Omarchy builds a widget only while its own bar has it (click it on the bar menu's \"Omarchy widgets\" page to add it to the top bar's drawer)")
-  }
 
   function widgetUrl(id) {
     var key = String(id || "")
@@ -481,8 +511,8 @@ Item {
   // the taskbar. Done by Omarchy's own command (putBarWidget: only when the
   // widget isn't on the bar, in the section its manifest names), which
   // writes Omarchy's own shell.json as dragging a widget onto the bar does:
-  // the one change to Omarchy's config Transom asks for, and only on a
-  // click (CLAUDE.md rule 1).
+  // only on a click, like the other change to it Transom asks for
+  // (toggleOmarchyWidget; CLAUDE.md rule 1).
   function putWidgetOnTopBar() {
     if (root.widgetOnBar) return "already on a bar"
     console.log("transom: putting the top-bar widget back (omarchy-shell shell putBarWidget)")
@@ -1161,7 +1191,7 @@ Item {
   Runner { id: shellCalls; name: "omarchy-shell" }
   Runner { id: notices; name: "notifications"; cap: 4; staleMs: 10000 }
 
-  function shellCall(argv) { shellCalls.run(argv, { deadline: 5 }) }
+  function shellCall(argv, done) { shellCalls.run(argv, { deadline: 5, done: done }) }
 
   // Runs Hyprland dispatches in order, as one Lua chunk inside Hyprland
   // (TasksModel.dispatchChunk: nothing interleaves, and the pointer stays
@@ -1485,7 +1515,7 @@ Item {
           id: widget.id,
           name: widget.name,
           bottomBar: !!entry && entry.enabled !== false,
-          topBar: TrayModel.layoutsHave([root.topBarLayout], widget.id),
+          topBar: root.topBarPlace(widget.id) !== "",
           drawer: root.topBarPlace(widget.id) === "drawer",
           blank: !!entry && entry.enabled !== false && root.widgetNeedsDrawer(widget.id)
         }

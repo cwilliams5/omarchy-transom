@@ -65,12 +65,6 @@ Item {
 
   onSettingsChanged: inject()
 
-  // On this bar, but Omarchy hasn't built it: it needs a place on Omarchy's
-  // own bar (Service.toggleOmarchyWidget). Said once Omarchy's catalogue
-  // has settled, so not for one that's a moment late.
-  readonly property bool blank: !!bar && widgetId !== "" && bar.catalogueSettled === true && bar.widgetNeedsDrawer(widgetId)
-  onBlankChanged: if (blank) bar.sayBlank(widgetId)
-
   // What Omarchy's top bar gives a widget it loads (Bar.qml injectProps).
   function inject() {
     var target = loader.item

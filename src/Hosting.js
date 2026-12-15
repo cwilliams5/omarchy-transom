@@ -74,20 +74,20 @@ function needsDrawer(id, widgets, layout) {
 }
 
 // What a row of the bar menu's "Omarchy widgets" page adds to the name.
-// here: ticked (on this bar). needs: needsDrawer. place: topBarPlace.
-function rowNote(here, needs, place) {
-  if (needs) return here ? "blank, click to fix" : "adds to the drawer"
+// here: ticked (on this bar). needs: needsDrawer. notAdded: Omarchy was
+// asked, and didn't add it. place: topBarPlace.
+function rowNote(here, needs, notAdded, place) {
+  if (needs && here) return notAdded ? "blank, not added" : "blank, click to fix"
+  if (needs) return "adds to the drawer"
   if (place === "drawer") return "top bar's drawer"
   return place === "bar" ? "top bar" : ""
 }
 
-// The bar option drawerWidgets (the widgets Transom asked Omarchy to put in
-// the drawer, so it takes out only those) with id in it or not. undefined
-// for an empty list: the option leaves the file.
-function drawerList(list, id, on) {
+// A list of ids with id in it, once, or without it.
+function withId(list, id, on) {
   var out = (list || []).filter(function(other) { return other !== id })
   if (on) out.push(id)
-  return out.length > 0 ? out : undefined
+  return out
 }
 
 // The payload a hosted widget's summon or toggle may carry on the command
@@ -107,5 +107,5 @@ function argvPayload(id, payloadJson) {
 
 if (typeof module !== "undefined") {
   module.exports = { OWN_ID: OWN_ID, NEEDS_BAR_SERVICES: NEEDS_BAR_SERVICES, canHost: canHost, menuList: menuList, argvPayload: argvPayload,
-    topBarPlace: topBarPlace, needsDrawer: needsDrawer, rowNote: rowNote, drawerList: drawerList }
+    topBarPlace: topBarPlace, needsDrawer: needsDrawer, rowNote: rowNote, withId: withId }
 }

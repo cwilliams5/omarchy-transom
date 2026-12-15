@@ -538,33 +538,59 @@ a live check, the full mutation check on the final commit, and one push.
   elsewhere its catalogue entry has `component: null`, so Transom's hosted
   widgets that aren't also on the top bar were blank, silently.
   - `Hosting.js`: `topBarPlace` (on show, in the drawer, nowhere; two copies
-    count as on show), `needsDrawer`, `rowNote`, `drawerList`.
+    count as on show), `needsDrawer`, `rowNote`.
   - `Service.toggleOmarchyWidget`: ticked on, or ticked but blank, asks
     Omarchy to put it first in the drawer; unticked takes it out, only if
     Transom put it there (bar option `drawerWidgets`) and the drawer has the
-    only copy. Both only after the change here is saved. Where the top bar
-    has a widget comes from the live `shell.barConfig`, not a file read.
+    only copy. Where the top bar has a widget comes from the live
+    `shell.barConfig`, not a file read.
   - `BarMenu.qml`: each row says which; a note under the rows says why while
-    any isn't built. Short row notes: the menu is about 40 characters wide.
-  - `OmarchyWidget.qml` says a blank one once in the log (its old
-    `onCompleted` warning ran before its id was set, so never).
-    `omarchy-shell transom widgets` has `drawer` and `blank`.
+    any isn't built; the main page's "Omarchy widgets" row counts the blank
+    ones (Cody, 2026-12-14), so someone updating to 4.6 finds the page.
+    Short row notes: the menu is about 40 characters wide.
+  - `omarchy-shell transom widgets` has `drawer` and `blank`.
+    `OmarchyWidget.qml`'s old `onCompleted` warning ran before its id was
+    set, so never: taken out.
   - Unticking is safe for widgets with another kind (`omarchy.menu` is also
     the menu): Omarchy only drops the bar entry (`PluginRegistry.setEnabled`).
-  - 15 widget checks, 2 node tests, 15 mutations.
-  - Accepted: a widget whose clone is on the top bar can't be added (Omarchy
-    answers "ok" and does nothing; the README says so); one Transom placed,
-    that the user took out of the drawer and later put back there, still
-    counts as Transom's; a copy shows in the drawer, and a widget's shortcut
-    opens the first copy; `BarMenu.qml` itself is still checked live only.
+  - Accepted: a widget Transom placed, that the user took out of the drawer
+    and later put back there by hand, still counts as Transom's; a copy
+    shows in the drawer, and a widget's shortcut opens the first copy.
   - Rejected: compiling Omarchy's widget files in Transom (works around 4.6's
     design and its scoping); only asking upstream (Cody doubts it'd land).
-- [ ] R11, one fresh review of the drawer change.
+- [x] **R11, one fresh review of the drawer change** (`5b5b004..a7955b9`,
+  `transom-review11-delta.md`, 2026-12-14; run against Omarchy's own
+  registry code). Two mediums, both confirmed by the author in Omarchy's
+  source and by a failing check:
+  - **R11-M1 With a clone of the widget on the top bar, its row stuck on
+    "blank, click to fix"** and nothing unticked it: Omarchy answers "ok"
+    and does nothing. Now the row says "blank, not added" and a click takes
+    it off. One state property (`notAdded`): nothing else can say "asked,
+    and Omarchy didn't".
+  - **R11-M2 The record changed before Omarchy had acted.** A failed untick
+    left Transom's copy in the drawer, off the record; a tick that did
+    nothing made a copy the user added later count as Transom's. Fix: the
+    record is made from what the layout shows once the command is over.
+  - R11-L1 a fast double click left a widget ticked and blank: a click that
+    another one followed no longer asks for anything.
+  - R11-L2 the "is blank" log line came during the tick that was fixing it,
+    then never again: deleted (the menu's count and row say it).
+  - R11-L3 claims corrected (README, rules 1 and 19, a comment).
+  - R11-L4 a widget under a mistyped section of shell.json reads "top bar":
+    accepted (a hand-edit typo; a list of Omarchy's sections here would go
+    stale).
+  - Tests: 7 of the reviewer's 14 mutants survived. The stand-in
+    `omarchy-shell` now acts, refuses, fails or lands late, with Omarchy
+    4.6's rule for what's built, and the checks click the real `BarMenu.qml`
+    (never shown). All seven are covered, the last by the save each record
+    follows (it reads the file afresh).
+  - Cost: `Service.qml` about 20 lines more, one state property; the log
+    line, its record and `OmarchyWidget`'s property gone.
 - [ ] Live check with the maintainer: the clear bar on a light and a busy
   wallpaper (the color, the mist; passed 2026-12-14), auto-hide with the
   mist, the rest as for 0.3.0; the drawer: a blank widget fixed by its row,
   one ticked and unticked, the clock already there left there.
-- [ ] The full mutation check on the final commit (235 entries, about 13 h).
+- [ ] The full mutation check on the final commit (245 entries, about 14 h).
 - [ ] Release 0.3.1, the target commit of #17761 updated, the reply (a
   holding reply went out 2026-12-14: requests close after 7 days' silence).
 

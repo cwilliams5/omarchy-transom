@@ -1542,37 +1542,58 @@
   {
     "name": "drawer-never-asked",
     "file": "src/Service.qml",
-    "find": "    if (on ? !needs : root.settings.drawerWidgets",
-    "replace": "    if (on ? true : root.settings.drawerWidgets",
+    "find": "      if (on) root.putInDrawer(id)\n",
+    "replace": "      if (on) return\n",
     "why": "a widget Omarchy 4.6 hasn't built stays blank after it's ticked"
-  },
-  {
-    "name": "drawer-asked-when-built",
-    "file": "src/Service.qml",
-    "find": "    if (on ? !needs : root.settings.drawerWidgets",
-    "replace": "    if (on ? false : root.settings.drawerWidgets",
-    "why": "ticking a widget that's built anyway puts a copy on the top bar"
   },
   {
     "name": "drawer-takes-users",
     "file": "src/Service.qml",
-    "find": "root.settings.drawerWidgets.indexOf(id) < 0) return",
-    "replace": "false) return",
-    "why": "unticking takes a widget the user placed out of the top bar's drawer"
+    "find": "    if (root.settings.drawerWidgets.indexOf(id) < 0) return\n",
+    "replace": "    if (root.settings.drawerWidgets.length === 0) return\n",
+    "why": "with any widget on record, unticking takes one the user placed out of the drawer"
   },
   {
     "name": "drawer-takes-moved",
     "file": "src/Service.qml",
-    "find": "      } else if (root.topBarPlace(id) === \"drawer\") {",
-    "replace": "      } else {",
+    "find": "    if (root.topBarPlace(id) !== \"drawer\") return settle()\n",
+    "replace": "",
     "why": "unticking takes off the top bar a widget the user moved onto it"
   },
   {
     "name": "drawer-unsaved",
     "file": "src/Service.qml",
-    "find": "      if (!saved) return\n      if (on) {",
-    "replace": "      if (on) {",
-    "why": "Omarchy is asked though the record of it wasn't saved"
+    "find": "      if (!saved || root.widgetEnabled(id) !== on) return\n",
+    "replace": "      if (root.widgetEnabled(id) !== on && saved) return\n",
+    "why": "Omarchy is asked though the change here wasn't saved"
+  },
+  {
+    "name": "drawer-double-click",
+    "file": "src/Service.qml",
+    "find": "      if (!saved || root.widgetEnabled(id) !== on) return\n",
+    "replace": "      if (!saved) return\n",
+    "why": "a double click leaves the widget ticked and blank"
+  },
+  {
+    "name": "drawer-recorded-unseen",
+    "file": "src/Service.qml",
+    "find": "      var added = root.topBarPlace(id) === \"drawer\"\n",
+    "replace": "      var added = true\n",
+    "why": "a widget Omarchy didn't add is recorded as Transom's, so one the user adds later is taken out"
+  },
+  {
+    "name": "drawer-recorded-by-exit",
+    "file": "src/Service.qml",
+    "find": "], function() {\n      var added = root.topBarPlace(id) === \"drawer\"\n",
+    "replace": "], function(ok) {\n      var added = ok && root.topBarPlace(id) === \"drawer\"\n",
+    "why": "a widget added by a command that ended late is never taken out again"
+  },
+  {
+    "name": "drawer-forgotten-unseen",
+    "file": "src/Service.qml",
+    "find": "var settle = function() { if (root.topBarPlace(id) !== \"drawer\") root.recordDrawer(id, false) }",
+    "replace": "var settle = function() { root.recordDrawer(id, false) }",
+    "why": "a widget Omarchy didn't take out is forgotten, and stays in the drawer for good"
   },
   {
     "name": "drawer-last",
@@ -1584,30 +1605,86 @@
   {
     "name": "drawer-unoffered",
     "file": "src/Service.qml",
-    "find": "    if (!root.omarchyWidgetList.some(function(widget) { return widget.id === id })) return\n",
-    "replace": "",
-    "why": "any id reaches Omarchy's command, its own tray included"
+    "find": "    var on = !root.widgetEnabled(id) || (root.widgetNeedsDrawer(id) && root.notAdded.indexOf(id) < 0)\n",
+    "replace": "    var on = !root.widgetEnabled(id) || root.widgetNeedsDrawer(id)\n",
+    "why": "a widget Omarchy won't add can never be unticked"
   },
   {
     "name": "blank-click-unticks",
     "file": "src/Service.qml",
-    "find": "    var on = needs || !root.widgetEnabled(id)\n",
+    "find": "    var on = !root.widgetEnabled(id) || (root.widgetNeedsDrawer(id) && root.notAdded.indexOf(id) < 0)\n",
     "replace": "    var on = !root.widgetEnabled(id)\n",
     "why": "a click on a blank widget's row takes it off instead of fixing it"
   },
   {
-    "name": "blank-said-again",
+    "name": "note-promises-again",
     "file": "src/Service.qml",
-    "find": "    root.blankWidgetsSaid[id] = true\n",
-    "replace": "",
-    "why": "a blank widget is said for every screen and reload"
+    "find": "root.notAdded.indexOf(id) >= 0, root.topBarPlace(id))",
+    "replace": "false, root.topBarPlace(id))",
+    "why": "the row goes on promising a fix that didn't work"
   },
   {
-    "name": "blank-said-early",
-    "file": "src/widgets/OmarchyWidget.qml",
-    "find": "bar.catalogueSettled === true && ",
-    "replace": "",
-    "why": "a widget Omarchy is still building at start-up is called blank"
+    "name": "note-for-the-wrong-tick",
+    "file": "src/Service.qml",
+    "find": "Hosting.rowNote(root.widgetEnabled(id), ",
+    "replace": "Hosting.rowNote(!root.widgetEnabled(id), ",
+    "why": "the rows say the opposite of what a click does"
+  },
+  {
+    "name": "drawer-empty-list-kept",
+    "file": "src/Service.qml",
+    "find": "      return next.length > 0 ? next : undefined\n",
+    "replace": "      return next\n",
+    "why": "an empty drawerWidgets stays in the file"
+  },
+  {
+    "name": "blank-count-unticked",
+    "file": "src/Service.qml",
+    "find": "    return root.widgetEnabled(widget.id) && root.widgetNeedsDrawer(widget.id)\n",
+    "replace": "    return root.widgetNeedsDrawer(widget.id)\n",
+    "why": "the menu counts widgets that aren't on this bar as blank"
+  },
+  {
+    "name": "blank-count-built",
+    "file": "src/Service.qml",
+    "find": "    return root.widgetEnabled(widget.id) && root.widgetNeedsDrawer(widget.id)\n",
+    "replace": "    return root.widgetEnabled(widget.id)\n",
+    "why": "the menu counts widgets that show as blank"
+  },
+  {
+    "name": "widgets-ipc-drawer",
+    "file": "src/Service.qml",
+    "find": "drawer: root.topBarPlace(widget.id) === \"drawer\",",
+    "replace": "drawer: root.topBarPlace(widget.id) !== \"drawer\",",
+    "why": "the widgets command says the wrong ones are in the drawer"
+  },
+  {
+    "name": "widgets-ipc-blank",
+    "file": "src/Service.qml",
+    "find": "blank: !!entry && entry.enabled !== false && root.widgetNeedsDrawer(widget.id)",
+    "replace": "blank: root.widgetNeedsDrawer(widget.id)",
+    "why": "the widgets command calls widgets that aren't on this bar blank"
+  },
+  {
+    "name": "menu-row-unwired",
+    "file": "src/BarMenu.qml",
+    "find": "        onTriggered: menu.bar.toggleOmarchyWidget(modelData.id)\n",
+    "replace": "        onTriggered: menu.bar.setWidgetEnabled(modelData.id, !here)\n",
+    "why": "ticking a row never reaches Omarchy: the widget stays blank"
+  },
+  {
+    "name": "menu-note-always",
+    "file": "src/BarMenu.qml",
+    "find": "  readonly property bool drawerNoteShown: menu.page === \"omarchy\" && !!menu.bar && menu.bar.someNeedDrawer\n",
+    "replace": "  readonly property bool drawerNoteShown: menu.page === \"omarchy\" && !!menu.bar\n",
+    "why": "the page explains the drawer where nothing needs it (Omarchy 4.5)"
+  },
+  {
+    "name": "menu-count-missing",
+    "file": "src/BarMenu.qml",
+    "find": "(menu.bar && menu.bar.blankWidgets > 0 ? \"  · \" + menu.bar.blankWidgets + \" blank\" : \"\")",
+    "replace": "\"\"",
+    "why": "nothing on the menu's first page says widgets are blank"
   },
   {
     "name": "place-second-copy",
@@ -1631,17 +1708,10 @@
     "why": "a widget Omarchy is still building counts as needing the drawer"
   },
   {
-    "name": "drawer-list-twice",
+    "name": "ids-twice",
     "file": "src/Hosting.js",
     "find": "  var out = (list || []).filter(function(other) { return other !== id })\n  if (on)",
     "replace": "  var out = (list || []).filter(function(other) { return on || other !== id })\n  if (on)",
     "why": "a widget is recorded twice"
-  },
-  {
-    "name": "drawer-list-empty-kept",
-    "file": "src/Hosting.js",
-    "find": "  return out.length > 0 ? out : undefined\n",
-    "replace": "  return out\n",
-    "why": "an empty drawerWidgets stays in the file"
   }
 ]
