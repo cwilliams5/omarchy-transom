@@ -532,6 +532,33 @@ a live check, the full mutation check on the final commit, and one push.
     service, so the look turns clear afterwards and the change asks): taken
     out, and the second test Quickshell now hands its service the shell
     after creating it, as the host does.
+- [ ] **Hosted Omarchy widgets on 4.6, through the top bar's drawer**
+  (found in the live check, 2026-12-14; design chosen by Cody). 4.6 builds
+  a plugin widget only when it's in its own bar's layout; elsewhere its
+  catalogue entry has `component: null`, so Transom's hosted widgets that
+  aren't also on the top bar are blank (`OmarchyWidget.qml`, silently).
+  Checked live: `omarchy-shell shell putBarWidget omarchy.clock
+  '{"section":"tray","index":0}'` (the drawer, first) gets it built, and
+  Transom shows it. To build:
+  1. Ticking an Omarchy widget 4.6 doesn't build adds it to Transom and, on
+     that click, asks Omarchy to put it first in the top bar's drawer (the
+     row says so).
+  2. Unticking one Transom put there takes it off Transom and out of the
+     drawer (`setPluginEnabled <id> false`), only if it's still there and
+     Transom placed it (remembered in transom.json); one the user placed
+     stays.
+  3. One already in Transom's layout but not built: its row offers the same
+     click ("not built by Omarchy 4.6"); never automatic.
+  4. Rule 1 widens: besides its own icon, Transom asks Omarchy (its own
+     commands, the `shellCalls` runner) to put hosted widgets in the drawer
+     or take them out, on a click. README and CLAUDE.md say so.
+  5. Known limits: a copy shows in the top bar's drawer; a widget's
+     shortcut opens the first copy. `OmarchyWidget` warns about a placed id
+     with no component once its id is known.
+  Rejected: compiling Omarchy's widget files in Transom (works around 4.6's
+  design and its scoping); only asking upstream (Cody doubts it'd land).
+  4.6 has no "on the bar but not drawn" flag for an entry: the drawer is the
+  only built-but-hidden place.
 - [ ] Live check with the maintainer: the clear bar on a light and a busy
   wallpaper (the color, the mist), auto-hide with the mist, the rest as
   for 0.3.0.

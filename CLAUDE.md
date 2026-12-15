@@ -617,6 +617,16 @@ there and on a virtual second monitor).
     watches the same path;
   - the widget catalogue a service is handed can arrive in pieces after a
     reload: an id missing at first may come a moment later;
+  - a plugin widget is built only when it's in Omarchy's own bar layout
+    (`bar.layout` in shell.json; the `tray` section, the drawer hidden
+    until hovered, counts); elsewhere its catalogue entry keeps its
+    metadata with `component: null` (`shell.qml`, the widget loader), so a
+    widget Transom hosts must also be on the top bar. There's no flag to
+    keep an entry on the bar undrawn; the drawer is the only hidden place.
+    `omarchy-shell shell putBarWidget <id> '{"section":"tray","index":0}'`
+    puts one first in the drawer (`index`, `before`/`after` and `section`
+    are accepted), `moveBarWidget` moves a placed one,
+    `setPluginEnabled <id> false` takes it off;
   - the host creates a service with `createObject` and only then sets its
     `omarchyPath`, `shell`, `manifest`, `barWidgetRegistry` and
     `pluginRegistry` (`shell.qml`, the service loader): in
