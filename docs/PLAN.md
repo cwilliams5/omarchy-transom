@@ -586,10 +586,14 @@ a live check, the full mutation check on the final commit, and one push.
     follows (it reads the file afresh).
   - Cost: `Service.qml` about 20 lines more, one state property; the log
     line, its record and `OmarchyWidget`'s property gone.
-- [ ] Live check with the maintainer: the clear bar on a light and a busy
-  wallpaper (the color, the mist; passed 2026-12-14), auto-hide with the
-  mist, the rest as for 0.3.0; the drawer: a blank widget fixed by its row,
-  one ticked and unticked, the clock already there left there.
+- [x] Live check with the maintainer: the clear bar on a light and a busy
+  wallpaper (the color, the mist; passed 2026-12-14); the drawer at
+  `4c9a621` (passed 2026-12-15): "5 blank" on the menu, each fixed by its
+  row, their panels open, Weather ticked into the drawer and out again, the
+  clock (the user's) left in the drawer when unticked; no errors, no
+  crashes, `transom.json` still 600. Seen in the log: at a shell exit, a
+  "no widget called" line per hosted widget (Omarchy empties its catalogue
+  first): log only, accepted.
 - [ ] The full mutation check on the final commit (245 entries, about 14 h).
 - [ ] Release 0.3.1, the target commit of #17761 updated, the reply (a
   holding reply went out 2026-12-14: requests close after 7 days' silence).
