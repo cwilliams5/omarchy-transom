@@ -17,7 +17,8 @@ could write past the read cap). 0.3.1, on branch `v0.3.1` (not released),
 is for Omarchy 4.6 (tested with 4.6.1 and Hyprland 0.57.2): that fix; a
 clear bar that reads the wallpaper as Omarchy's does (its text color, or
 the mist); `barHidden` and `sessionLocked` for hosted widgets; no more
-false "no widget called" warnings. At its release the request's target
+false "no widget called" warnings; Omarchy's widgets shown again on 4.6,
+through the top bar's drawer. At its release the request's target
 commit moves to it (`docs/PLAN.md`, 0.3.1). Until that's approved the listing
 stays on 0.2.0 (`0c6072e`, omacom/omarchy-plugin-marketplace#15885,
 approved-and-verified 2026-12-03; the first listing was #15342 at
@@ -212,12 +213,22 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 
 1. **Only ever write `~/.config/omarchy/transom.json`** (and set it private
    to the user's account, rule 19). Never `shell.json`,
-   Hyprland config or anything else. One exception, on a click only: the
-   bar menu's "Top-bar icon" puts the widget back on Omarchy's bar after it
-   was dragged off, by Omarchy's own `omarchy-shell shell putBarWidget`
-   (Omarchy writes its own file, as when a widget is dragged on), so the
-   taskbar can always bring the widget back as the widget brings back the
-   taskbar. Users trust a plugin that keeps to its
+   Hyprland config or anything else. Two exceptions, each on a click only
+   and by Omarchy's own `omarchy-shell shell` commands (Omarchy writes its
+   own file, as when a widget is dragged):
+   - the bar menu's "Top-bar icon" puts Transom's widget back on Omarchy's
+     bar after it was dragged off (`putBarWidget`), so the taskbar can
+     always bring the widget back as the widget brings back the taskbar;
+   - ticking one of Omarchy's widgets that 4.6 hasn't built puts it first
+     in the top bar's drawer (`putBarWidget`); unticking takes it out
+     (`setPluginEnabled <id> false`), only if Transom put it there (the bar
+     option `drawerWidgets`) and the drawer has the only copy: Omarchy
+     removes the first copy it finds (`Service.toggleOmarchyWidget`). Asked
+     only once the change in transom.json is saved, so what Transom placed
+     is always on record. Never at start-up or on an update: a widget that
+     went blank offers the click in its row.
+
+   Users trust a plugin that keeps to its
    own file, the README promises it, and the marketplace review checks what
    a plugin writes.
 2. **The settings file lives outside the plugin folder.** Omarchy reloads a
@@ -563,7 +574,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
   app's own click, and steps in only if the app did nothing. App menus are
   drawn by Transom: Qt's native menus can't open in Omarchy's shell.
 - **Omarchy's own widgets** come from `barWidgetRegistry` (injected by the
-  host a moment after load) and get `ui/OmarchyBarApi.qml` as their `bar`;
+  host a moment after load). Omarchy 4.6 builds one only while its own bar
+  has it, so the bar menu's page (`Service.toggleOmarchyWidget`,
+  `Hosting.needsDrawer`) also puts it in the top bar's drawer; where the top
+  bar has each comes from the live `shell.barConfig`. They get `ui/OmarchyBarApi.qml` as their `bar`;
   their panels open upward. Their settings are saved on their entry in
   `transom.json`.
 - **Auto-hide:** the window stays mapped; hidden, its content sits below the
@@ -626,7 +640,15 @@ there and on a virtual second monitor).
     `omarchy-shell shell putBarWidget <id> '{"section":"tray","index":0}'`
     puts one first in the drawer (`index`, `before`/`after` and `section`
     are accepted), `moveBarWidget` moves a placed one,
-    `setPluginEnabled <id> false` takes it off;
+    `setPluginEnabled <id> false` takes it off. For a bar widget that only
+    drops its first bar entry (sections in the order left, centerBegin,
+    center, centerEnd, right, tray), even one with another kind like
+    `omarchy.menu`: nothing is disabled (`PluginRegistry.setEnabled`). And
+    `putBarWidget` answers "ok" and does nothing while a clone of the
+    widget is on the bar;
+  - `omarchy-shell` talks to a socket of the shell's own (through `socat`),
+    so commas in an argument arrive whole; only its fallback is `qs ipc
+    call`, which splits at them (below);
   - the host creates a service with `createObject` and only then sets its
     `omarchyPath`, `shell`, `manifest`, `barWidgetRegistry` and
     `pluginRegistry` (`shell.qml`, the service loader): in
@@ -808,7 +830,7 @@ there and on a virtual second monitor).
 
 - **Tests:** `tests/run` before every commit (about three minutes, nothing on
   screen, nothing written outside temp folders):
-  - `node tests/run.js` (151 tests): every pure `.js` file but `CaptureCache.js`
+  - `node tests/run.js` (153 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
   - `tests/scripts.test.sh` (39 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
@@ -818,7 +840,7 @@ there and on a virtual second monitor).
     code (every `timeout` has `-k` and wraps its pipeline, every collected
     output is capped, no `FileView` reads), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (195 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (210 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -844,7 +866,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about eleven hours: about three minutes a mutant) plants each of the 220 entries in
+    test, about thirteen hours: over three minutes a mutant) plants each of the 235 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

@@ -532,38 +532,41 @@ a live check, the full mutation check on the final commit, and one push.
     service, so the look turns clear afterwards and the change asks): taken
     out, and the second test Quickshell now hands its service the shell
     after creating it, as the host does.
-- [ ] **Hosted Omarchy widgets on 4.6, through the top bar's drawer**
-  (found in the live check, 2026-12-14; design chosen by Cody). 4.6 builds
-  a plugin widget only when it's in its own bar's layout; elsewhere its
-  catalogue entry has `component: null`, so Transom's hosted widgets that
-  aren't also on the top bar are blank (`OmarchyWidget.qml`, silently).
-  Checked live: `omarchy-shell shell putBarWidget omarchy.clock
-  '{"section":"tray","index":0}'` (the drawer, first) gets it built, and
-  Transom shows it. To build:
-  1. Ticking an Omarchy widget 4.6 doesn't build adds it to Transom and, on
-     that click, asks Omarchy to put it first in the top bar's drawer (the
-     row says so).
-  2. Unticking one Transom put there takes it off Transom and out of the
-     drawer (`setPluginEnabled <id> false`), only if it's still there and
-     Transom placed it (remembered in transom.json); one the user placed
-     stays.
-  3. One already in Transom's layout but not built: its row offers the same
-     click ("not built by Omarchy 4.6"); never automatic.
-  4. Rule 1 widens: besides its own icon, Transom asks Omarchy (its own
-     commands, the `shellCalls` runner) to put hosted widgets in the drawer
-     or take them out, on a click. README and CLAUDE.md say so.
-  5. Known limits: a copy shows in the top bar's drawer; a widget's
-     shortcut opens the first copy. `OmarchyWidget` warns about a placed id
-     with no component once its id is known.
-  Rejected: compiling Omarchy's widget files in Transom (works around 4.6's
-  design and its scoping); only asking upstream (Cody doubts it'd land).
-  4.6 has no "on the bar but not drawn" flag for an entry: the drawer is the
-  only built-but-hidden place.
+- [x] **Hosted Omarchy widgets on 4.6, through the top bar's drawer**
+  (found in the live check, 2026-12-14; design chosen by Cody; built
+  2026-12-14). 4.6 builds a widget only when it's in its own bar's layout;
+  elsewhere its catalogue entry has `component: null`, so Transom's hosted
+  widgets that aren't also on the top bar were blank, silently.
+  - `Hosting.js`: `topBarPlace` (on show, in the drawer, nowhere; two copies
+    count as on show), `needsDrawer`, `rowNote`, `drawerList`.
+  - `Service.toggleOmarchyWidget`: ticked on, or ticked but blank, asks
+    Omarchy to put it first in the drawer; unticked takes it out, only if
+    Transom put it there (bar option `drawerWidgets`) and the drawer has the
+    only copy. Both only after the change here is saved. Where the top bar
+    has a widget comes from the live `shell.barConfig`, not a file read.
+  - `BarMenu.qml`: each row says which; a note under the rows says why while
+    any isn't built. Short row notes: the menu is about 40 characters wide.
+  - `OmarchyWidget.qml` says a blank one once in the log (its old
+    `onCompleted` warning ran before its id was set, so never).
+    `omarchy-shell transom widgets` has `drawer` and `blank`.
+  - Unticking is safe for widgets with another kind (`omarchy.menu` is also
+    the menu): Omarchy only drops the bar entry (`PluginRegistry.setEnabled`).
+  - 15 widget checks, 2 node tests, 15 mutations.
+  - Accepted: a widget whose clone is on the top bar can't be added (Omarchy
+    answers "ok" and does nothing; the README says so); one Transom placed,
+    that the user took out of the drawer and later put back there, still
+    counts as Transom's; a copy shows in the drawer, and a widget's shortcut
+    opens the first copy; `BarMenu.qml` itself is still checked live only.
+  - Rejected: compiling Omarchy's widget files in Transom (works around 4.6's
+    design and its scoping); only asking upstream (Cody doubts it'd land).
+- [ ] R11, one fresh review of the drawer change.
 - [ ] Live check with the maintainer: the clear bar on a light and a busy
-  wallpaper (the color, the mist), auto-hide with the mist, the rest as
-  for 0.3.0.
-- [ ] The full mutation check on the final commit (206 entries, about 11 h).
-- [ ] Release 0.3.1, the target commit of #17761 updated, the reply.
+  wallpaper (the color, the mist; passed 2026-12-14), auto-hide with the
+  mist, the rest as for 0.3.0; the drawer: a blank widget fixed by its row,
+  one ticked and unticked, the clock already there left there.
+- [ ] The full mutation check on the final commit (235 entries, about 13 h).
+- [ ] Release 0.3.1, the target commit of #17761 updated, the reply (a
+  holding reply went out 2026-12-14: requests close after 7 days' silence).
 
 ## 0.2.1 (released 2026-12-05, no verification request: see 0.3.0)
 
