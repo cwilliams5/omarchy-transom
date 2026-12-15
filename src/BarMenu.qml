@@ -1,6 +1,8 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
+import "Hosting.js" as Hosting
 import "Settings.js" as Settings
 import "TasksModel.js" as TasksModel
 import "TrayModel.js" as TrayModel
@@ -376,21 +378,44 @@ AnchoredPopup {
       separator: true
     }
 
-    // Each of Omarchy's bar widgets: ✓ when it's on this bar. "top bar" when
-    // it's on Omarchy's bar too (take it off there by dragging it off).
+    // Each of Omarchy's bar widgets: ✓ when it's on this bar, and where the
+    // top bar has it (take it off there by dragging it off). Omarchy 4.6
+    // builds a widget only while its own bar has it, so one it hasn't built
+    // goes in the top bar's drawer on the same click (Hosting.rowNote).
     Repeater {
       model: menu.page === "omarchy" && menu.bar ? menu.bar.omarchyWidgetList : []
 
       delegate: MenuItemRow {
         required property var modelData
         readonly property bool here: menu.bar.widgetEnabled(modelData.id)
-        readonly property bool onTop: TrayModel.layoutsHave([menu.bar.topBarLayout], modelData.id)
+        readonly property string note: Hosting.rowNote(here, menu.bar.widgetNeedsDrawer(modelData.id), menu.bar.topBarPlace(modelData.id))
 
-        text: modelData.name + (onTop ? "  · top bar" : "")
+        text: modelData.name + (note !== "" ? "  · " + note : "")
         checkColumn: true
         checked: here
-        onTriggered: menu.bar.setWidgetEnabled(modelData.id, !here)
+        onTriggered: menu.bar.toggleOmarchyWidget(modelData.id)
       }
+    }
+
+    MenuItemRow {
+      visible: drawerNote.visible
+      separator: true
+    }
+
+    // Why a click here changes the top bar too.
+    Text {
+      id: drawerNote
+      visible: menu.page === "omarchy" && !!menu.bar && menu.bar.someNeedDrawer
+      x: Style.spacing.controlPaddingX
+      width: card.contentWidth - x * 2
+      height: visible ? implicitHeight + Style.spacing.sm : 0
+      textFormat: Text.PlainText
+      wrapMode: Text.WordWrap
+      text: "Omarchy runs these only while its top bar has them. Ticking one also puts it in the top bar's drawer (hidden until you hover the tray)."
+      color: Commons.Color.popups.text
+      opacity: 0.7
+      font.family: Style.font.family
+      font.pixelSize: Style.font.body
     }
   }
 }

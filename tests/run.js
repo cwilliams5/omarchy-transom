@@ -1279,6 +1279,39 @@ test("hosting: never Transom's own widget, on its own bar it would hide its way 
   assert.ok(H.canHost("omarchy.indicators", withServices), "...but one already in transom.json still loads")
 })
 
+test("hosting: where Omarchy's own bar has a widget, and one it hasn't built", () => {
+  const clock = { id: "omarchy.clock" }
+  assert.strictEqual(H.topBarPlace({ right: [{ id: "omarchy.tray" }], tray: [clock] }, "omarchy.clock"), "drawer")
+  assert.strictEqual(H.topBarPlace({ right: ["omarchy.clock"], tray: [] }, "omarchy.clock"), "bar", "an entry can be a bare id")
+  assert.strictEqual(H.topBarPlace({ tray: ["omarchy.clock"] }, "omarchy.clock"), "drawer")
+  assert.strictEqual(H.topBarPlace({ left: [clock], tray: [clock] }, "omarchy.clock"), "bar",
+    "Omarchy takes the first copy off, so a second one means the drawer's isn't ours to remove")
+  assert.strictEqual(H.topBarPlace({ tray: [clock, clock] }, "omarchy.clock"), "bar")
+  assert.strictEqual(H.topBarPlace({ tray: { length: 1, 0: clock } }, "omarchy.clock"), "drawer", "a Qt list isn't an array")
+  for (const none of [null, undefined, {}, { tray: "omarchy.clock" }, { tray: [null, {}, 3] }, { tray: [{ id: "omarchy.power" }] }])
+    assert.strictEqual(H.topBarPlace(none, "omarchy.clock"), "")
+  assert.strictEqual(H.topBarPlace({ tray: [{}] }, ""), "", "an entry with no id is no match for no id")
+
+  const widgets = { "omarchy.clock": { component: null, metadata: {} }, "omarchy.power": { component: {}, metadata: {} } }
+  assert.ok(H.needsDrawer("omarchy.clock", widgets, { right: [] }))
+  assert.ok(!H.needsDrawer("omarchy.clock", widgets, { tray: [clock] }), "in the layout and no component yet: still being built")
+  assert.ok(!H.needsDrawer("omarchy.power", widgets, {}), "built (Omarchy 4.5 builds them all)")
+  for (const odd of ["omarchy.nope", "constructor", "", H.OWN_ID]) assert.ok(!H.needsDrawer(odd, widgets, {}), odd)
+  assert.ok(!H.needsDrawer("omarchy.clock", null, {}))
+})
+
+test("hosting: what a menu row says, and the list of widgets Transom put in the drawer", () => {
+  assert.strictEqual(H.rowNote(false, true, ""), "adds to the drawer")
+  assert.strictEqual(H.rowNote(true, true, ""), "blank, click to fix")
+  assert.strictEqual(H.rowNote(true, false, "drawer"), "top bar's drawer")
+  assert.strictEqual(H.rowNote(false, false, "bar"), "top bar")
+  assert.strictEqual(H.rowNote(true, false, ""), "")
+  assert.deepStrictEqual(H.drawerList([], "a", true), ["a"])
+  assert.deepStrictEqual(H.drawerList(["a", "b"], "a", true), ["b", "a"], "never twice")
+  assert.deepStrictEqual(H.drawerList(["a", "b"], "a", false), ["b"])
+  assert.strictEqual(H.drawerList(["a"], "a", false), undefined, "the last one out takes the option with it")
+})
+
 test("a file broken at start-up runs on the defaults minus closing and launching (R2-L4)", () => {
   const sections = ["left", "center", "right"]
   const defaults = { left: [], center: [{ id: "tasks", middleClick: "close" }], right: [{ id: "tray", replaceLeftClick: true }, { id: "showdesktop" }] }

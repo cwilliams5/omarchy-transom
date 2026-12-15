@@ -1538,5 +1538,110 @@
     "find": "path: Quickshell.env(\"HOME\") + \"/.local/state/omarchy/current/theme\"",
     "replace": "path: (Quickshell.env(\"XDG_STATE_HOME\") || Quickshell.env(\"HOME\") + \"/.local/state\") + \"/omarchy/current/theme\"",
     "why": "with XDG_STATE_HOME set elsewhere, wallpaper switches go unseen (Omarchy uses ~/.local/state)"
+  },
+  {
+    "name": "drawer-never-asked",
+    "file": "src/Service.qml",
+    "find": "    if (on ? !needs : root.settings.drawerWidgets",
+    "replace": "    if (on ? true : root.settings.drawerWidgets",
+    "why": "a widget Omarchy 4.6 hasn't built stays blank after it's ticked"
+  },
+  {
+    "name": "drawer-asked-when-built",
+    "file": "src/Service.qml",
+    "find": "    if (on ? !needs : root.settings.drawerWidgets",
+    "replace": "    if (on ? false : root.settings.drawerWidgets",
+    "why": "ticking a widget that's built anyway puts a copy on the top bar"
+  },
+  {
+    "name": "drawer-takes-users",
+    "file": "src/Service.qml",
+    "find": "root.settings.drawerWidgets.indexOf(id) < 0) return",
+    "replace": "false) return",
+    "why": "unticking takes a widget the user placed out of the top bar's drawer"
+  },
+  {
+    "name": "drawer-takes-moved",
+    "file": "src/Service.qml",
+    "find": "      } else if (root.topBarPlace(id) === \"drawer\") {",
+    "replace": "      } else {",
+    "why": "unticking takes off the top bar a widget the user moved onto it"
+  },
+  {
+    "name": "drawer-unsaved",
+    "file": "src/Service.qml",
+    "find": "      if (!saved) return\n      if (on) {",
+    "replace": "      if (on) {",
+    "why": "Omarchy is asked though the record of it wasn't saved"
+  },
+  {
+    "name": "drawer-last",
+    "file": "src/Service.qml",
+    "find": "JSON.stringify({ section: \"tray\", index: 0 })",
+    "replace": "JSON.stringify({ section: \"tray\" })",
+    "why": "the widget goes last in the drawer, not first"
+  },
+  {
+    "name": "drawer-unoffered",
+    "file": "src/Service.qml",
+    "find": "    if (!root.omarchyWidgetList.some(function(widget) { return widget.id === id })) return\n",
+    "replace": "",
+    "why": "any id reaches Omarchy's command, its own tray included"
+  },
+  {
+    "name": "blank-click-unticks",
+    "file": "src/Service.qml",
+    "find": "    var on = needs || !root.widgetEnabled(id)\n",
+    "replace": "    var on = !root.widgetEnabled(id)\n",
+    "why": "a click on a blank widget's row takes it off instead of fixing it"
+  },
+  {
+    "name": "blank-said-again",
+    "file": "src/Service.qml",
+    "find": "    root.blankWidgetsSaid[id] = true\n",
+    "replace": "",
+    "why": "a blank widget is said for every screen and reload"
+  },
+  {
+    "name": "blank-said-early",
+    "file": "src/widgets/OmarchyWidget.qml",
+    "find": "bar.catalogueSettled === true && ",
+    "replace": "",
+    "why": "a widget Omarchy is still building at start-up is called blank"
+  },
+  {
+    "name": "place-second-copy",
+    "file": "src/Hosting.js",
+    "find": "  if (others > 0 || drawer > 1) return",
+    "replace": "  if (others > 0 && drawer === 0) return",
+    "why": "a widget with a copy on show counts as only in the drawer, and Omarchy takes off the one on show"
+  },
+  {
+    "name": "place-two-in-drawer",
+    "file": "src/Hosting.js",
+    "find": "others > 0 || drawer > 1",
+    "replace": "others > 0",
+    "why": "two copies in the drawer count as none: ticked, the widget would be asked for again"
+  },
+  {
+    "name": "needs-while-building",
+    "file": "src/Hosting.js",
+    "find": "!widgets[String(id)].component && topBarPlace(layout, id) === \"\"",
+    "replace": "!widgets[String(id)].component",
+    "why": "a widget Omarchy is still building counts as needing the drawer"
+  },
+  {
+    "name": "drawer-list-twice",
+    "file": "src/Hosting.js",
+    "find": "  var out = (list || []).filter(function(other) { return other !== id })\n  if (on)",
+    "replace": "  var out = (list || []).filter(function(other) { return on || other !== id })\n  if (on)",
+    "why": "a widget is recorded twice"
+  },
+  {
+    "name": "drawer-list-empty-kept",
+    "file": "src/Hosting.js",
+    "find": "  return out.length > 0 ? out : undefined\n",
+    "replace": "  return out\n",
+    "why": "an empty drawerWidgets stays in the file"
   }
 ]

@@ -188,6 +188,43 @@ Item {
     return Hosting.canHost(id, root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null)
   }
 
+  // Where Omarchy's own bar has a widget, and whether it can't show here
+  // until that bar has it too (Omarchy 4.6; Hosting.js).
+  function topBarPlace(id) { return Hosting.topBarPlace(root.topBarLayout, id) }
+  function widgetNeedsDrawer(id) {
+    return Hosting.needsDrawer(id, root.barWidgetRegistry ? root.barWidgetRegistry.widgets : null, root.topBarLayout)
+  }
+  // Whether any widget on the menu's page is in that state (its note).
+  readonly property bool someNeedDrawer: root.omarchyWidgetList.some(function(widget) { return root.widgetNeedsDrawer(widget.id) })
+
+  // A click on a row of the menu's "Omarchy widgets" page. Ticked on, or
+  // ticked but blank: the widget goes on this bar and, when Omarchy hasn't
+  // built it, first in the top bar's drawer, which gets it built without
+  // showing it there. Ticked off: it leaves this bar, and the drawer too if
+  // Transom put it there and the drawer has the only copy (one the user
+  // placed stays). Omarchy does both by its own commands and writes its own
+  // shell.json, only on this click and only once the change here is saved,
+  // so what Transom placed is always on record (CLAUDE.md rule 1).
+  function toggleOmarchyWidget(id) {
+    if (!root.omarchyWidgetList.some(function(widget) { return widget.id === id })) return
+    var needs = root.widgetNeedsDrawer(id)
+    var on = needs || !root.widgetEnabled(id)
+    if (!root.updateWidget(id, { enabled: on ? undefined : false })) return
+    if (on ? !needs : root.settings.drawerWidgets.indexOf(id) < 0) return
+    root.updateWidget("bar", { drawerWidgets: Settings.listEdit(root.barSettingsSpec, "drawerWidgets", function(list) {
+      return Hosting.drawerList(list, id, on)
+    }) }, function(saved) {
+      if (!saved) return
+      if (on) {
+        console.log("transom: putting " + id + " in the top bar's drawer, so Omarchy builds it (omarchy-shell shell putBarWidget)")
+        root.shellCall(["omarchy-shell", "shell", "putBarWidget", id, JSON.stringify({ section: "tray", index: 0 })])
+      } else if (root.topBarPlace(id) === "drawer") {
+        console.log("transom: taking " + id + " out of the top bar's drawer (omarchy-shell shell setPluginEnabled)")
+        root.shellCall(["omarchy-shell", "shell", "setPluginEnabled", id, "false"])
+      }
+    })
+  }
+
   // Omarchy hands over its widget catalogue a moment after the plugin
   // (re)loads, sometimes in pieces, and its widgets load as their ids
   // arrive. An id still missing once it has settled (2 s after it first
@@ -202,6 +239,14 @@ Item {
     onTriggered: root.catalogueSettled = true
   }
   property var unknownWidgetsSaid: Object.create(null)
+  // A widget on this bar that stays blank because Omarchy hasn't built it
+  // (widgets/OmarchyWidget.qml): said once, with the way to fix it.
+  property var blankWidgetsSaid: Object.create(null)
+  function sayBlank(id) {
+    if (id in root.blankWidgetsSaid) return
+    root.blankWidgetsSaid[id] = true
+    console.warn("transom: " + id + " is blank: Omarchy builds a widget only while its own bar has it (click it on the bar menu's \"Omarchy widgets\" page to add it to the top bar's drawer)")
+  }
 
   function widgetUrl(id) {
     var key = String(id || "")
@@ -286,6 +331,9 @@ Item {
     },
     // Names (any part of an app id or name, any case) whose icons stay in color.
     iconStyleExceptions: { default: [] },
+    // Omarchy's widgets Transom put in the top bar's drawer, to take out
+    // only those (toggleOmarchyWidget keeps it; not for editing).
+    drawerWidgets: { default: [] },
     // Windows' "Automatically hide the taskbar": hidden until the pointer
     // reaches the bottom edge, and windows get the space back.
     autohide: { default: false },
@@ -988,7 +1036,7 @@ Item {
   // (saveChange). A change to undefined removes that key; a function gets
   // the key's value as the file has it and returns the new one. A widget
   // missing from the file is added to its home section.
-  function updateWidget(id, changes) {
+  function updateWidget(id, changes, after) {
     if (typeof id !== "string" || id === "") return false
     // Keys only: values can be app lists and names (the log is no place for them).
     console.log("transom: setting " + id + " " + Object.keys(changes || {}).join(" "))
@@ -1020,7 +1068,7 @@ Item {
       }
       return next
     }
-    return root.saveChange(edit)
+    return root.saveChange(edit, after)
   }
 
   // Omarchy's own widgets (the start button, network, battery...) are
@@ -1437,7 +1485,9 @@ Item {
           id: widget.id,
           name: widget.name,
           bottomBar: !!entry && entry.enabled !== false,
-          topBar: TrayModel.layoutsHave([root.topBarLayout], widget.id)
+          topBar: TrayModel.layoutsHave([root.topBarLayout], widget.id),
+          drawer: root.topBarPlace(widget.id) === "drawer",
+          blank: !!entry && entry.enabled !== false && root.widgetNeedsDrawer(widget.id)
         }
       }), null, 2)
     }

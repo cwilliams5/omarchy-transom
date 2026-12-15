@@ -170,7 +170,9 @@ ShellRoot {
   // The bar config the plugin host hands a service: Omarchy's bar section.
   QtObject {
     id: fakeShell
-    property var barConfig: ({ layout: widgetOnLayout ? { right: [{ id: "io.github.cwilliams5.transom" }] } : {}, background: background })
+    property var barConfig: ({ layout: Object.assign({}, widgetOnLayout ? { right: [{ id: "io.github.cwilliams5.transom" }] } : {}, moreLayout), background: background })
+    // Other sections of Omarchy's bar (its tray's drawer is "tray").
+    property var moreLayout: ({})
     property bool widgetOnLayout: true
     // Omarchy's bar background: "" (opaque), "glassy" or "none" (clear).
     property string background: ""
@@ -228,6 +230,13 @@ ShellRoot {
   }
   // What Transom hands a hosted Omarchy widget as its bar: its summons.
   TU.OmarchyBarApi { id: barApi; service: svc }
+  // Omarchy's clock on the taskbar, twice (two screens): one it hasn't
+  // built stays blank, which is said once.
+  Component { id: builtWidget; Item { implicitWidth: 40; implicitHeight: 20 } }
+  Item {
+    TW.OmarchyWidget { id: hosted; bar: svc }
+    TW.OmarchyWidget { id: hosted2; bar: svc }
+  }
   // Runner.qml on its own, with short limits, running trun; what each run's
   // done(ok) said, in order. And done(ok) of the service's real restores.
   T.Runner { id: tr; name: "test"; cap: 3; staleMs: 2500 }
@@ -296,14 +305,22 @@ ShellRoot {
     function tint(style: string, onCard: bool): string { return String(svc.iconTintFor(style, onCard)) }
     // An app icon's shading direction on a backdrop: dark backdrop, light shades.
     function iconDark(backdrop: string): string { appIcon.backdrop = backdrop; return String(appIcon.darkBar) }
-    // Omarchy's widget catalogue, as the host hands it over (ids, comma separated).
+    // Omarchy's widget catalogue, as the host hands it over (ids, comma
+    // separated; "+" before one that Omarchy has built).
     function catalogue(ids: string): string {
       var widgets = {}
-      ids.split(",").forEach(function(id) { widgets[id] = { metadata: { firstParty: true } } })
+      ids.split(",").forEach(function(id) {
+        var built = id.charAt(0) === "+"
+        widgets[built ? id.slice(1) : id] = { component: built ? builtWidget : null, metadata: { firstParty: true } }
+      })
       svc.barWidgetRegistry = { widgets: widgets }
       return "ok"
     }
     function url(id: string): string { return String(svc.widgetUrl(id)) }
+    function moreLayout(json64: string): string { fakeShell.moreLayout = JSON.parse(Qt.atob(json64)); return "ok" }
+    function toggleOmarchy(id: string): string { svc.toggleOmarchyWidget(id); return "ok" }
+    function host(id: string): string { hosted.settings = { id: id }; hosted2.settings = { id: id }; return hosted.blank + "," + !!hosted.widget }
+    function someNeedDrawer(): bool { return svc.someNeedDrawer }
     function trRun(name: string, secs: string, key: string, keep: bool, deadline: int, code: int): string {
       tr.run([name === "hang" ? "trun-hang" : "trun", name, secs, String(code)], { key: key, keep: keep, deadline: deadline,
         done: function(ok) {
@@ -801,8 +818,9 @@ check "...and neither, after" "$(st '[.apiLocked, .apiHidden]' | tr -d ' \n')" "
 
 # Omarchy's widget catalogue can arrive in pieces: an id missing from it
 # isn't said while it settles, then is said once.
-wt catalogue "omarchy.clock,omarchy.menu" >/dev/null; wt url omarchy.nope >/dev/null; sleep 0.3
+wt catalogue "omarchy.clock,omarchy.menu" >/dev/null; wt url omarchy.nope >/dev/null; wt host omarchy.menu >/dev/null; sleep 0.3
 check "a widget id missing while Omarchy's catalogue is still arriving isn't said" "$(grep -c 'no widget called "omarchy.nope"' "$dir/log.txt")" "0"
+check "...nor one it hasn't built yet" "$(grep -c 'omarchy.menu is blank' "$dir/log.txt")" "0"
 sleep 2.4; wt url omarchy.nope >/dev/null; wt url omarchy.nope >/dev/null; sleep 0.3
 check "...once it has settled, an unknown id is said once" "$(grep -c 'no widget called "omarchy.nope"' "$dir/log.txt")" "1"
 check "...and an id in it hosts Omarchy's widget" "$(wt url omarchy.clock | grep -c 'widgets/OmarchyWidget.qml$')" "1"
@@ -836,8 +854,8 @@ check "...one past its deadline is stopped and failed, as is one that exits non-
 wt trRun hang 0 "" false 1 0 >/dev/null; wt trRun on 0.05 "" true 2 0 >/dev/null; sleep 4.8
 check "...one that never reports back is given up on by the backstop, and the next runs" "$(trst '[.done, .running]')" '[["hang:false","on:true"],false]'
 
-errors=$(grep -aE 'ReferenceError|TypeError|is not defined|Cannot assign|unavailable|Failed to load|Unable to assign' "$dir/log.txt" | grep -v qmlscanner || true)
-check "no QML errors" "$errors" ""
+qml_errors() { grep -aE 'ReferenceError|TypeError|is not defined|Cannot assign|unavailable|Failed to load|Unable to assign' "$dir/log.txt" | grep -v qmlscanner || true; }
+check "no QML errors" "$(qml_errors)" ""
 # Omarchy's own Style reads a few Hyprland options (hyprctl -j getoption;
 # Omarchy 4.6 batches them, hyprctl -j --batch getoption ...):
 # read-only, and not Transom's. Anything else is a failure.
@@ -1103,10 +1121,50 @@ check "a hosted widget's summon: the network's name never on the command line, a
   "$(grep -c 'Home network' "$dir/calls.txt"),$(grep -c '^omarchy-shell -q shell summon omarchy.speedtest {}$' "$dir/calls.txt"),$(grep -c 'summon omarchy.osd {"icon":"brightness","value":40}' "$dir/calls.txt")" "0,1,1"
 check "...each through the omarchy-shell runner, under a deadline" "$(grep -c '^timeout -k 1 5 omarchy-shell' "$dir/calls.txt")" "3"
 
+# Omarchy 4.6 builds a widget only while its own bar has it. A click on the
+# menu's "Omarchy widgets" page puts one it hasn't built first in the top
+# bar's drawer, by Omarchy's own command, and takes it out again only if
+# Transom put it there and the drawer has the only copy.
+asked() { grep -E '^omarchy-shell ' "$dir/calls.txt" | sed 's/^omarchy-shell shell //' | paste -sd'|'; }
+toggle() { : > "$dir/calls.txt"; wt toggleOmarchy "$1" >/dev/null; sleep 1.2; }
+where() { file '[([.left[]?,.center[]?,.right[]?] | map(select(.id == "'"$1"'")) | .[0] | if . == null then "none" elif .enabled == false then "off" else "on" end), .bar.drawerWidgets]'; }
+more() { wt moreLayout "$(b64 "$1")" >/dev/null; }
+printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "omarchy.power" }, { "id": "tray" }] }\n' > "$cfgfile"; more '{}'; wt catalogue "omarchy.clock,omarchy.power,omarchy.tray,+omarchy.network" >/dev/null; sleep 0.8
+toggle omarchy.clock
+check "ticking a widget Omarchy hasn't built: on this bar, and first in the top bar's drawer" "$(asked) $(where omarchy.clock)" 'putBarWidget omarchy.clock {"section":"tray","index":0} ["on",["omarchy.clock"]]'
+check "...the page says why while one isn't built" "$(wt someNeedDrawer)" "true"
+more '{"tray":[{"id":"omarchy.clock"},{"id":"omaplug"}]}'; wt catalogue "+omarchy.clock,omarchy.power,omarchy.tray,+omarchy.network" >/dev/null
+toggle omarchy.clock
+check "unticking it takes it out of the drawer too, and off the record" "$(asked) $(where omarchy.clock)" 'setPluginEnabled omarchy.clock false ["off",null]'
+toggle omarchy.clock; both="$(asked)"; toggle omarchy.clock
+check "one the user put in the drawer: ticked and unticked here, left there" "$both,$(asked) $(where omarchy.clock)" ', ["off",null]'
+toggle omarchy.power
+check "one on this bar but blank: a click asks for the drawer, and it stays on" "$(asked) $(where omarchy.power)" 'putBarWidget omarchy.power {"section":"tray","index":0} ["on",["omarchy.power"]]'
+more '{"left":[{"id":"omarchy.power"}]}'; wt catalogue "+omarchy.clock,+omarchy.power,omarchy.tray,+omarchy.network" >/dev/null
+toggle omarchy.power
+check "one Transom put in the drawer, moved onto the top bar by the user: unticked here, left there" "$(asked) $(where omarchy.power)" ' ["off",null]'
+more '{}'; toggle omarchy.network
+check "one that's built (Omarchy 4.5 builds them all): only this bar changes" "$(asked) $(where omarchy.network)" ' ["on",null]'
+check "...and the page has nothing to explain" "$(wt someNeedDrawer)" "false"
+toggle omarchy.tray
+check "a widget the page doesn't offer: nothing" "$(asked) $(where omarchy.tray)" ' ["none",null]'
+wt catalogue "omarchy.clock,omarchy.power,omarchy.tray,+omarchy.network" >/dev/null
+touch "$dir/tamper"; toggle omarchy.clock; sleep 1; rm "$dir/tamper"
+check "a change that couldn't be saved asks Omarchy for nothing" "$(asked)" ""
+wt host omarchy.clock >/dev/null; sleep 0.3
+check "a hosted widget Omarchy hasn't built is blank, said once for all screens" "$(wt host omarchy.clock),$(grep -c 'omarchy.clock is blank' "$dir/log.txt")" "true,false,1"
+wt catalogue "+omarchy.clock,omarchy.power,omarchy.tray,+omarchy.network" >/dev/null
+check "...and shows as soon as it's built" "$(wt host omarchy.clock)" "false,true"
+wt host omarchy.network >/dev/null; more '{"tray":[{"id":"omarchy.power"}]}'; wt host omarchy.power >/dev/null; sleep 0.3
+check "...one that's built, or on its way, isn't said" "$(grep -c -E 'omarchy.(network|power) is blank' "$dir/log.txt")" "0"
+more '{}'
+
 # An app is started through gtk-launch with "--" before its id, so an id
 # can never be read as one of its options.
 : > "$dir/calls.txt"; wt launch transom-test >/dev/null; sleep 0.3
 check "an app starts through gtk-launch, its id after \"--\"" "$(grep -c -- '^uwsm-app -- gtk-launch -- transom-test.desktop$' "$dir/calls.txt")" "1"
+
+check "no QML errors in the rest either" "$(qml_errors)" ""
 
 [ $fail = 0 ] || { echo "--- shell log (last 30 lines)"; tail -30 "$dir/log.txt"; }
 exit $fail
