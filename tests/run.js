@@ -1300,6 +1300,37 @@ test("hosting: where Omarchy's own bar has a widget, and one it hasn't built", (
   assert.ok(!H.needsDrawer("omarchy.clock", null, {}))
 })
 
+test("hosting: Omarchy's Agents widget is never hosted (its copy would ignore the top bar's provider choices)", () => {
+  const catalogue = { "omarchy.agents": { metadata: { displayName: "Agents", firstParty: true } }, "omarchy.clock": { metadata: { displayName: "Clock", firstParty: true } } }
+  assert.ok(!H.canHost("omarchy.agents", catalogue), "not even typed into transom.json")
+  assert.deepStrictEqual(H.menuList(catalogue).map((widget) => widget.id), ["omarchy.clock"])
+})
+
+test("hosting: only an entry Transom marked, the drawer's only copy, is Transom's to take out", () => {
+  const mark = { placedBy: H.OWN_ID }
+  assert.ok(H.placedHere({ tray: [{ id: "omarchy.clock", ...mark }] }, "omarchy.clock"))
+  assert.ok(!H.placedHere({ tray: [{ id: "omarchy.clock" }] }, "omarchy.clock"), "no mark: the user's")
+  assert.ok(!H.placedHere({ tray: ["omarchy.clock"] }, "omarchy.clock"), "a bare id: the user's")
+  assert.ok(!H.placedHere({ tray: [{ id: "omarchy.clock", placedBy: "someone.else" }] }, "omarchy.clock"))
+  assert.ok(!H.placedHere({ left: [{ id: "omarchy.clock", ...mark }] }, "omarchy.clock"), "moved onto the bar")
+  assert.ok(!H.placedHere({ left: [{ id: "omarchy.clock" }], tray: [{ id: "omarchy.clock", ...mark }] }, "omarchy.clock"),
+    "a copy on show too: Omarchy would take that one")
+  assert.ok(!H.placedHere({ tray: [{ id: "omarchy.power", ...mark }] }, "omarchy.clock"))
+  assert.ok(!H.placedHere(null, "omarchy.clock"))
+  assert.strictEqual(H.MARK, "placedBy")
+})
+
+test("the settings' text: a lone surrogate stays escaped (Qt's JSON.stringify leaves it raw, and UTF-8 can't hold it)", () => {
+  const lone = String.fromCharCode(0xd800)
+  const raw = '{"a":"x' + lone + 'y\ud83d\ude00' + String.fromCharCode(0xdfff) + '"}'
+  const text = S.escapeLoneSurrogates(raw)
+  assert.ok(!/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(text), "no lone surrogate left")
+  assert.strictEqual(JSON.parse(text).a, "x" + lone + "y\ud83d\ude00" + String.fromCharCode(0xdfff), "the same value")
+  assert.strictEqual(S.utf8Length(text), Buffer.byteLength(text, "utf8"), "counted as written")
+  assert.strictEqual(S.escapeLoneSurrogates("plain é \ud83d\ude00"), "plain é \ud83d\ude00", "pairs and the rest as they are")
+  assert.strictEqual(S.toText({ a: 1 }), '{\n  "a": 1\n}\n')
+})
+
 test("hosting: what a menu row says, and a list of ids with one in or out", () => {
   assert.strictEqual(H.rowNote(false, true, false, ""), "adds to the drawer")
   assert.strictEqual(H.rowNote(false, true, true, ""), "adds to the drawer", "taken off again, it can be asked for again")

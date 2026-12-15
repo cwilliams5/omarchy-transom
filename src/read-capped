@@ -1,10 +1,11 @@
 #!/bin/bash
-# read-capped [--private] <file> <cap>: prints <file> if it's a regular file
-# of at most <cap> bytes; with --private, first makes it private to the
-# user's account (chmod 600: the save's read-back, rule 19). The shell never opens Transom's files itself: a pipe or a
-# huge file read there would stall the whole desktop shell (CLAUDE.md,
-# rule 23). What this prints is the snapshot the shell parses; nothing
-# reopens the file afterwards.
+# read-capped [--digest] <file> <cap>: prints <file> if it's a regular file
+# of at most <cap> bytes; with --digest, a line with the SHA-256 of what it
+# prints comes first (a save's read: write-swap checks the file still holds
+# it before replacing it, rule 19). The shell never opens Transom's files
+# itself: a pipe or a huge file read there would stall the whole desktop
+# shell (CLAUDE.md, rule 23). What this prints is the snapshot the shell
+# parses; nothing reopens the file afterwards.
 #
 # The caller runs it under `timeout -k`: a pipe swapped in after the check
 # below only makes head wait, and the deadline ends that, never the shell.
@@ -14,8 +15,8 @@
 # arguments. Anything printed with another exit is not the file.
 export LC_ALL=C
 set -o pipefail
-private=""
-[[ ${1-} == --private ]] && { private=1; shift; }
+digest=""
+[[ ${1-} == --digest ]] && { digest=1; shift; }
 file=${1-}
 cap=${2-}
 [[ -n $file && $cap =~ ^[0-9]+$ ]] || exit 2
@@ -23,8 +24,6 @@ cap=${2-}
 # afresh: a save would replace the link itself.
 if [ ! -e "$file" ]; then [ -L "$file" ] && exit 4; exit 3; fi
 [ -f "$file" ] || exit 4
-# A file that can't be made private is still read (it was written).
-[ -n "$private" ] && chmod 600 -- "$file" 2>/dev/null
 # The trailing x keeps trailing newlines through the substitution;
 # LC_ALL=C makes ${#text} count bytes. Bash drops NUL bytes from a
 # substitution, which would shrink the count and change the text: each
@@ -33,4 +32,8 @@ if [ ! -e "$file" ]; then [ -L "$file" ] && exit 4; exit 3; fi
 text=$(head -c $((cap + 1)) -- "$file" | tr '\000' '\001' && printf x) || exit 6
 text=${text%x}
 [ ${#text} -le "$cap" ] || exit 5
+if [ -n "$digest" ]; then
+  sum=$(printf %s "$text" | sha256sum) || exit 6
+  printf '%s\n' "${sum:0:64}"
+fi
 printf %s "$text"

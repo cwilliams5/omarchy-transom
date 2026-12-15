@@ -45,9 +45,6 @@ bus=$SEALED_BUS
 mkdir -p "$dir/repo"
 (cd "$repo" && tar --exclude=.git --exclude=media --exclude=branding --exclude=preview.png -cf - .) | (cd "$dir/repo" && tar -xf -)
 printf 'import QtQuick\n// Test stand-in for the bars.\nQtObject { property var screen: null; property var bar: null }\n' > "$dir/repo/src/BarWindow.qml"
-# read-capped, wrapped: while $dir/tamper exists, a read prints one byte
-# more than the file holds, as a write that didn't land as written (a full
-# disk) would read back.
 mv "$dir/repo/src/read-capped" "$dir/repo/src/read-capped.real"
 # While $dir/slow exists, a read stalls past its deadline (under load);
 # with $dir/slowat (a number), only that read from then does
@@ -57,11 +54,27 @@ cat > "$dir/repo/src/read-capped" <<WRAP
 [ -e "$dir/slow" ] && sleep 4
 if [ -e "$dir/slowat" ]; then n=\$(( \$(cat "$dir/slowcount" 2>/dev/null || echo 0) + 1 )); echo \$n > "$dir/slowcount"; [ "\$n" = "\$(cat "$dir/slowat")" ] && sleep 4; fi
 [ -e "$dir/delay" ] && sleep 1
-"$dir/repo/src/read-capped.real" "\$@"; code=\$?
-[ -e "$dir/tamper" ] && [ \$code = 0 ] && printf " "
-exit \$code
+exec "$dir/repo/src/read-capped.real" "\$@"
 WRAP
 chmod +x "$dir/repo/src/read-capped"
+# write-swap, wrapped: while $dir/full exists, the text is cut short (a full
+# disk); while $dir/race holds JSON, that's saved over the file just
+# before the swap (another program's save landing between the save's read
+# and its write), once, or every time while $dir/raceall exists; while
+# $dir/noexchange exists, the disk can't swap files; while $dir/hangwrite
+# exists, it stalls past its deadline.
+mv "$dir/repo/src/write-swap" "$dir/repo/src/write-swap.real"
+mkdir -p "$dir/noxbin"
+printf '#!/bin/sh\nfor a; do [ "\$a" = --exchange ] && exit 1; done\nexec /usr/bin/mv "\$@"\n' > "$dir/noxbin/mv"; chmod +x "$dir/noxbin/mv"
+cat > "$dir/repo/src/write-swap" <<WRAP
+#!/bin/bash
+if [ -e "$dir/race" ]; then sed "s/__N__/\$(date +%N)/" "$dir/race" > "\$1"; [ -e "$dir/raceall" ] || rm "$dir/race"; fi
+[ -e "$dir/noexchange" ] && export PATH="$dir/noxbin:\$PATH"
+[ -e "$dir/hangwrite" ] && sleep 7
+if [ -e "$dir/full" ]; then head -c 10 | "$dir/repo/src/write-swap.real" "\$@"; exit; fi
+exec "$dir/repo/src/write-swap.real" "\$@"
+WRAP
+chmod +x "$dir/repo/src/write-swap"
 
 home="$dir/home"
 mkdir -p "$dir/cfg/Ui" "$home/.config/omarchy" "$home/.local/state" "$home/.xdg-state" "$home/.cache" "$home/.local/share" "$dir/bin"
@@ -110,7 +123,9 @@ echo "omarchy-shell \$*" >> "$dir/calls.txt"
 how=\$(cat "$dir/omarchy" 2>/dev/null)
 case "\$how:\$2" in
   acts:putBarWidget|acts:setPluginEnabled|lands:putBarWidget|lands:setPluginEnabled)
-    qs ipc -p "$dir/cfg" --any-display call transom.widgettest omarchyDoes "\$2" "\$3" >/dev/null 2>&1 ;;
+    qs ipc -p "$dir/cfg" --any-display call transom.widgettest omarchyDoes "\$2" "\$3" "" "" >/dev/null 2>&1 ;;
+  acts:setBarWidget|lands:setBarWidget)
+    qs ipc -p "$dir/cfg" --any-display call transom.widgettest omarchyDoes "\$2" "\$3" "\$4" "\$5" >/dev/null 2>&1 ;;
 esac
 case "\$how" in lands|fails) exit 1 ;; esac
 exit 0
@@ -124,7 +139,7 @@ chmod +x "$dir/bin/hyprctl"
 # omarchy-bar-text-color: logs its arguments to btc.log and answers what
 # $dir/btc holds (a color by default), as the clear bar's checks set it;
 # while $dir/btcdelay holds a number, it takes that many seconds.
-printf '#!/bin/sh\necho "$*" >> "%s/btc.log"\n[ -e "%s/btcdelay" ] && sleep "$(cat "%s/btcdelay")"\ncat "%s/btc" 2>/dev/null || echo "#123456"\n' "$dir" "$dir" "$dir" "$dir" > "$dir/bin/omarchy-bar-text-color"
+printf '#!/bin/sh\necho "$*" >> "%s/btc.log"\necho "$MAGICK_WIDTH_LIMIT $MAGICK_HEIGHT_LIMIT $MAGICK_AREA_LIMIT" > "%s/btcenv"\n[ -e "%s/btcdelay" ] && sleep "$(cat "%s/btcdelay")"\ncat "%s/btc" 2>/dev/null || echo "#123456"\n' "$dir" "$dir" "$dir" "$dir" "$dir" > "$dir/bin/omarchy-bar-text-color"
 chmod +x "$dir/bin/omarchy-bar-text-color"
 # trun <name> <seconds> [code]: a run for the Runner checks, logged to
 # runner.txt as it starts and ends.
@@ -144,7 +159,11 @@ chmod +x "$dir/bin/timeout"
 # Omarchy's state folder as it is: current/theme is the theme's folder, and
 # current/background a link a wallpaper switch re-points (ln -nsf).
 mkdir -p "$home/.local/state/omarchy/current/theme/backgrounds"
-printf x > "$home/.local/state/omarchy/current/theme/backgrounds/1.png"; printf y > "$home/.local/state/omarchy/current/theme/backgrounds/2.png"
+# Pictures by their first bytes (only those are asked about); a video, and
+# a picture too big to ask about (sparse: 70 MB that takes no room).
+b="$home/.local/state/omarchy/current/theme/backgrounds"
+printf '\211PNG\r\n\032\nx' > "$b/1.png"; printf '\377\330\377\340y' > "$b/2.png"
+printf '\000\000\000\030ftypmp42' > "$b/3.png"; printf '\211PNG\r\n\032\nz' > "$b/4.png"; truncate -s 70M "$b/4.png"
 ln -s "$home/.local/state/omarchy/current/theme/backgrounds/1.png" "$home/.local/state/omarchy/current/background"
 
 # Omarchy's bar layout with the widget on it, and Transom not in plugins
@@ -349,11 +368,24 @@ ShellRoot {
     function catalogue(ids: string): string { catalogueIds = ids.split(","); syncCatalogue(); return "ok" }
     function url(id: string): string { return String(svc.widgetUrl(id)) }
     function moreLayout(json64: string): string { fakeShell.moreLayout = JSON.parse(Qt.atob(json64)); syncCatalogue(); return "ok" }
-    function drawer(): string { return (fakeShell.moreLayout.tray || []).map(function(entry) { return entry.id }).join(" ") }
-    function omarchyDoes(what: string, id: string): string {
+    // The drawer's ids, "*" after one that carries Transom's mark.
+    function drawer(): string {
+      return (fakeShell.moreLayout.tray || []).map(function(entry) { return entry.id + (entry.placedBy === "io.github.cwilliams5.transom" ? "*" : "") }).join(" ")
+    }
+    // What Omarchy does (PluginRegistry.qml): putBarWidget adds an entry
+    // only where there's none; setPluginEnabled false takes out the first
+    // entry in its section order; setBarWidget sets a key on the tray's.
+    function omarchyDoes(what: string, id: string, key: string, value: string): string {
       var layout = JSON.parse(JSON.stringify(fakeShell.moreLayout))
       if (what === "putBarWidget" && !placed(id)) layout.tray = [{ id: id }].concat(layout.tray || [])
-      if (what === "setPluginEnabled") for (var section in layout) layout[section] = layout[section].filter(function(entry) { return entry.id !== id })
+      if (what === "setPluginEnabled") {
+        var done = false
+        ;["left", "centerBegin", "center", "centerEnd", "right", "tray"].forEach(function(section) {
+          var entries = layout[section] || []
+          for (var i = 0; i < entries.length && !done; i++) if (entries[i].id === id) { entries.splice(i, 1); done = true }
+        })
+      }
+      if (what === "setBarWidget") (layout.tray || []).forEach(function(entry) { if (entry.id === id) entry[key] = JSON.parse(value) })
       fakeShell.moreLayout = layout
       syncCatalogue()
       return "ok"
@@ -814,7 +846,9 @@ wallpaper() { ln -nsf "$home/.local/state/omarchy/current/theme/backgrounds/$1.p
 check "an opaque bar never asks about the wallpaper" "$(btcs),$(st .mist),$(st '.barFg == .themeText'),$(st '.inverse == .themeBg')" "0,false,true,true"
 printf '#123456' > "$dir/btc"; wt look none >/dev/null; waitst .barFg "#123456"
 check "a clear bar's own text takes the color the helper says reads best on the strip under it" "$(st .barFg),$(st .mist)" "#123456,false"
-check "...asked about the strip under the bottom bar, with the theme's bar text and background colors" "$(tail -n 1 "$dir/btc.log")" "$(st .helperArgs)"
+check "...asked about the strip under the bottom bar, with the theme's bar text and background colors, and the picture by path" \
+  "$(tail -n 1 "$dir/btc.log")" "$(st .helperArgs) --background $(readlink -e "$home/.local/state/omarchy/current/background")"
+check "...with ImageMagick's width, height and area limits set" "$(cat "$dir/btcenv")" "16384 16384 128MP"
 check "...while cards and hosted widgets' panels keep the theme's text color" \
   "$(st '[.fg == .themeText, .apiFg == .themeText, .apiBarFg]' | tr -d ' \n')" '[true,true,"#123456"]'
 check "...as do icons on a card (the tray's flyout), while the bar's own take the answer" "$(wt tint mono true),$(wt tint mono false)" "$(st .themeText),#123456"
@@ -847,6 +881,15 @@ printf 1.5 > "$dir/btcdelay"; printf '#111111' > "$dir/btc"; asked=$(btcs); wall
 check "while a newer wallpaper is asked about, the bar keeps the last answer (no flash)" "$(st .barFg)" "#654321"
 printf '#222222' > "$dir/btc"; wallpaper 2; waitst .barFg "#222222"
 check "a change while the helper runs asks again when it ends, and the newer answer shows" "$(( $(btcs) - asked )),$(st .barFg)" "2,#222222"
+rm "$dir/btcdelay"
+# Only a still picture is asked about: a video wallpaper, or a picture over
+# 64 MB, gets the theme's text color, and the helper never runs.
+asked=$(btcs); wallpaper 3; waitst '.barFg == .themeText' true; sleep 0.6
+check "a video wallpaper isn't handed to ImageMagick: the theme's text color" "$(( $(btcs) - asked )),$(st '.barFg == .themeText'),$(st .mist)" "0,true,false"
+asked=$(btcs); wallpaper 4; sleep 1.2
+check "...nor a picture over 64 MB" "$(( $(btcs) - asked )),$(st '.barFg == .themeText')" "0,true"
+printf '#333333' > "$dir/btc"; wallpaper 1; waitst .barFg "#333333"
+check "...and a picture again is asked about" "$(st .barFg)" "#333333"
 # Back to a clear bar after the wallpaper changed: the old answer isn't
 # shown while the new one is asked.
 wt look glassy >/dev/null; sleep 0.3; printf '#333333' > "$dir/btc"; wallpaper 1; sleep 0.4
@@ -906,7 +949,7 @@ check "no QML errors" "$(qml_errors)" ""
 # Omarchy's own Style reads a few Hyprland options (hyprctl -j getoption;
 # Omarchy 4.6 batches them, hyprctl -j --batch getoption ...):
 # read-only, and not Transom's. Anything else is a failure.
-check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j getoption ' -e '^hyprctl -j --batch getoption [^;]*( ; getoption [^;]*)*$' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|trun|trun-hang|[^ ]*/read-capped)( |$)' "$dir/calls.txt" 2>/dev/null)" ""
+check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j getoption ' -e '^hyprctl -j --batch getoption [^;]*( ; getoption [^;]*)*$' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|trun|trun-hang|[^ ]*/read-capped|[^ ]*/write-swap)( |$)' "$dir/calls.txt" 2>/dev/null)" ""
 # The real dispatch path (Service.qml), through the stand-in hyprctl, with
 # a good settings file again (the checks above leave it broken).
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$home/.config/omarchy/transom.json"; sleep 0.6
@@ -975,6 +1018,7 @@ check "...and not while it's on a bar" "$(grep -c 'putBarWidget' "$dir/calls.txt
 home2="$dir/home2"
 mkdir -p "$home2/.config/omarchy" "$home2/.local/state" "$home2/.xdg-state" "$home2/.cache" "$home2/.local/share"
 cp "$home/.config/omarchy/shell.json" "$home2/.config/omarchy/"
+mkdir -p "$home2/.local/state/omarchy/current"; ln -s "$home/.local/state/omarchy/current/theme/backgrounds/1.png" "$home2/.local/state/omarchy/current/background"
 cp -r "$dir/cfg" "$dir/cfg2"
 # This one starts on a clear bar, and is handed its shell after it's
 # created, as Omarchy's host does (shell.qml: createObject, then
@@ -1056,12 +1100,39 @@ check "a save that would grow the file past 256 KB writes nothing, and says so" 
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$cfgfile"; sleep 0.8
 ipc transom set bar '{"locked": false}' >/dev/null; sleep 0.8
 check "...and the next save that fits clears that" "$(st .problem),$(file .bar.locked)" ",false"
-# A write read back as other than written (a full disk's write reports
-# success): said, never reported saved; once a write lands, it clears.
-touch "$dir/tamper"; ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.8
-check "a write that doesn't read back as written is said, not counted as saved" "$(st '.problem | test("isn.t what was written")')" "true"
-rm "$dir/tamper"; ipc transom set bar '{"autohide": false}' >/dev/null; sleep 0.8
+# A write cut short (a full disk): nothing written over the file, said,
+# never reported saved; once a write lands, it clears.
+cp "$cfgfile" "$dir/before-full.json"
+touch "$dir/full"; ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.8
+check "a write that didn't land whole is said, not counted as saved, and the file is as it was" \
+  "$(st '.problem | test("couldn.t be saved")'),$(cmp -s "$dir/before-full.json" "$cfgfile" && echo same)" "true,same"
+rm "$dir/full"; ipc transom set bar '{"autohide": false}' >/dev/null; sleep 0.8
 check "...and the next write that lands clears it" "$(st .problem),$(file .bar.autohide)" ",false"
+# Another program's save between a save's read and its write (an editor,
+# a dotfile manager): kept, and the change goes on top of it.
+printf '{ "_edit": "by hand", "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/race"
+ipc transom set bar '{"autohide": true}' >/dev/null; sleep 1.2
+check "another program's save between the read and the write is kept, and the change goes on top" \
+  "$(file '[._edit, .bar.autohide]' | tr -d ' '),$(st .problem),$(grep -c 'changed while it was being saved' "$dir/log.txt")" '["byhand",true],,1'
+printf '{ "_edit": "again", "_n": "__N__", "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/race"; touch "$dir/raceall"
+ipc transom set bar '{"autohide": false}' >/dev/null; sleep 1.6; rm -f "$dir/race" "$dir/raceall"
+check "...one that keeps changing: the other program's version stays, and it's said" \
+  "$(file '[._edit, .bar.autohide]' | tr -d ' '),$(st '.problem | test("kept changing")')" '["again",null],true'
+ipc transom set bar '{"autohide": false}' >/dev/null; sleep 0.8
+check "...the next save clears it" "$(st .problem),$(file '[._edit, .bar.autohide]' | tr -d ' ')" ',["again",false]'
+# A disk that can't swap files: nothing written (a plain replace could lose
+# another program's save), and said.
+cp "$cfgfile" "$dir/before-nox.json"; touch "$dir/noexchange"
+ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.8; rm "$dir/noexchange"
+check "a disk that can't swap files: nothing written, and said" \
+  "$(cmp -s "$dir/before-nox.json" "$cfgfile" && echo same),$(st '.problem | test("replace the file safely")')" "same,true"
+ipc transom set bar '{"autohide": false}' >/dev/null; sleep 0.8
+# A write past its deadline: not known to have landed, so never counted as
+# saved, and said.
+touch "$dir/hangwrite"; ipc transom set bar '{"autohide": true}' >/dev/null; sleep 6.5; rm "$dir/hangwrite"
+check "a write past its deadline isn't counted as saved, and it's said" "$(st '.problem | test("may not have been saved")')" "true"
+ipc transom set bar '{"autohide": false}' >/dev/null; sleep 0.8
+check "...nothing left beside the file by any of them" "$(ls -A "$home/.config/omarchy" | grep -c -E '^\.transom\.json\.|conflict')" "0"
 # A file the save can't use that the watcher never saw (behind a replaced
 # symlink): the save's own read refuses it, and nothing is written over.
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/target3.json"
@@ -1104,14 +1175,19 @@ ipc transom set bar '{"autohide": true}' >/dev/null
 check "a change shows at once, before it's written" "$(st .autohide),$(file .bar.autohide)" "true,null"
 sleep 0.3; ipc transom set bar '{"locked": true}' >/dev/null; sleep 0.3
 check "...one made while a save runs shows at once too" "$(st .locked)" "true"
-# Timed from the first write (about 1 s in): its read-back ends a second
-# later, and the second save writes a second after that. A fixed sleep from
-# the start left too little room for the qs ipc calls' own time.
-for _ in $(seq 50); do [ "$(file .bar.autohide)" = "true" ] && break; sleep 0.1; done; sleep 1.3
+# Timed from the first write (about 1 s in): the second save's own read
+# then takes a second. A fixed sleep from the start left too little room
+# for the qs ipc calls' own time.
+for _ in $(seq 50); do [ "$(file .bar.autohide)" = "true" ] && break; sleep 0.1; done; sleep 0.3
 check "...and stays shown when the first save ends (it's still to be written)" "$(st .locked),$(file .bar.locked)" "true,null"
 rm "$dir/delay"; sleep 2.5
 check "...and both are written" "$(file '[.bar.autohide, .bar.locked]')" "[true,true]"
 check "the settings file is private to the user's account after a save (0600)" "$(stat -c %a "$cfgfile")" "600"
+# A symlinked settings file (a dotfile manager's): a save keeps the link.
+cp "$cfgfile" "$dir/linked.json"; rm "$cfgfile"; ln -s "$dir/linked.json" "$cfgfile"; sleep 0.6
+ipc transom set bar '{"reveal": "slide"}' >/dev/null; sleep 0.8
+check "a symlinked settings file stays a link; the save lands in its file" "$(readlink "$cfgfile"),$(jq -r .bar.reveal "$dir/linked.json")" "$dir/linked.json,slide"
+rm "$cfgfile"; cp "$dir/linked.json" "$cfgfile"; ipc transom set bar '{"reveal": null}' >/dev/null; sleep 0.8
 
 # A list change is made on the list as the file has it when it's saved, not
 # as the bar shows it (#17590): a hand edit the bar hasn't read yet (its
@@ -1170,58 +1246,71 @@ check "...each through the omarchy-shell runner, under a deadline" "$(grep -c '^
 
 # Omarchy 4.6 builds a widget only while its own bar has it. A click on the
 # menu's "Omarchy widgets" page puts one it hasn't built first in the top
-# bar's drawer, by Omarchy's own command, and takes it out again only if
-# Transom put it there. What's on record is what the top bar then shows,
-# whatever the command answered. Clicked on the real menu (BarMenu.qml).
+# bar's drawer, by Omarchy's own command, then marks that entry as
+# Transom's (setBarWidget placedBy), once the layout shows it arrived. Only
+# a marked entry, the drawer's only copy, is ever taken out again. Clicked
+# on the real menu (BarMenu.qml), against Omarchy's own rules (omarchyDoes).
 asked() { grep -E '^omarchy-shell ' "$dir/calls.txt" | sed 's/^omarchy-shell shell //' | paste -sd'|'; }
+# Just each command and its widget.
+verbs() { grep -E '^omarchy-shell ' "$dir/calls.txt" | cut -d' ' -f3,4 | paste -sd'|'; }
 row() { wt menu | grep -E "^(✓ )?$1(  |\$)"; }
 click() { : > "$dir/calls.txt"; wt menuClick "$1" "${2:-1}" >/dev/null; sleep 1.6; }
-record() { file '.bar.drawerWidgets'; }
-drawer() { wt moreLayout "$(b64 "{\"tray\":[$(printf '{"id":"%s"},' "$@" | sed 's/,$//')]}")" >/dev/null; }
+layout() { wt moreLayout "$(b64 "$1")" >/dev/null; }
+drawer() { layout "{\"tray\":[$(printf '{"id":"%s"},' "$@" | sed 's/,$//')]}"; }
 answers() { echo "$1" > "$dir/omarchy"; }
+mine='"placedBy":"io.github.cwilliams5.transom"'
 answers acts
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "omarchy.power" }, { "id": "tray" }] }\n' > "$cfgfile"; drawer omaplug
-wt catalogue "omarchy.clock,omarchy.network,omarchy.power,omarchy.tray,+omarchy.weather" >/dev/null; wt host omarchy.clock >/dev/null; sleep 0.8
+wt catalogue "omarchy.agents,omarchy.clock,omarchy.network,omarchy.power,omarchy.tray,+omarchy.weather" >/dev/null; wt host omarchy.clock >/dev/null; sleep 0.8
 check "the menu counts this bar's blank widgets" "$(row 'Omarchy widgets')" "Omarchy widgets  · 1 blank"
 wt menuClick "Omarchy widgets" 1 >/dev/null; sleep 0.2
-check "its page: each of Omarchy's widgets, what a click does, and why" "$(wt menu | paste -sd'|'),$(wt menuNote)" \
+check "its page: each of Omarchy's widgets but Agents, what a click does, and why" "$(wt menu | paste -sd'|'),$(wt menuNote)" \
   "‹  Omarchy widgets|omarchy.clock  · adds to the drawer|omarchy.network  · adds to the drawer|✓ omarchy.power  · blank, click to fix|omarchy.weather,true"
 click omarchy.clock
-check "ticking one Omarchy hasn't built: first in the top bar's drawer, on record, and it shows here" \
-  "$(asked) $(wt drawer),$(record),$(row omarchy.clock),$(wt host omarchy.clock)" "putBarWidget omarchy.clock {\"section\":\"tray\",\"index\":0} omarchy.clock omaplug,[\"omarchy.clock\"],✓ omarchy.clock  · top bar's drawer,true"
+check "ticking one Omarchy hasn't built: first in the top bar's drawer, marked as Transom's once it's there, and it shows here" \
+  "$(asked) $(wt drawer),$(row omarchy.clock),$(wt host omarchy.clock)" \
+  "putBarWidget omarchy.clock {\"section\":\"tray\",\"index\":0}|setBarWidget omarchy.clock placedBy \"io.github.cwilliams5.transom\" {\"section\":\"tray\"} omarchy.clock* omaplug,✓ omarchy.clock  · top bar's drawer,true"
 click omarchy.clock
-check "unticking it takes it out of the drawer too, and off the record" "$(asked) $(wt drawer),$(record),$(row omarchy.clock)" "setPluginEnabled omarchy.clock false omaplug,null,omarchy.clock  · adds to the drawer"
+check "unticking it takes it out of the drawer too" "$(asked) $(wt drawer),$(row omarchy.clock)" "setPluginEnabled omarchy.clock false omaplug,omarchy.clock  · adds to the drawer"
 click omarchy.power
-check "one that's blank: a click fixes it, and it stays ticked" "$(asked | cut -d' ' -f1,2),$(record),$(row omarchy.power)" "putBarWidget omarchy.power,[\"omarchy.power\"],✓ omarchy.power  · top bar's drawer"
+check "one that's blank: a click fixes it, and it stays ticked" "$(verbs),$(wt drawer),$(row omarchy.power)" "putBarWidget omarchy.power|setBarWidget omarchy.power,omarchy.power* omaplug,✓ omarchy.power  · top bar's drawer"
 wt menuPage main >/dev/null; check "...and the menu has none to count" "$(row 'Omarchy widgets')" "Omarchy widgets"; wt menuPage omarchy >/dev/null
-drawer omarchy.network omarchy.power; click omarchy.network; both="$(asked)"; click omarchy.network
-check "one the user put in the drawer, another of Transom's beside it: ticked and unticked here, left there" "$both,$(asked),$(wt drawer),$(record)" ',,omarchy.network omarchy.power,["omarchy.power"]'
+layout "{\"tray\":[{\"id\":\"omarchy.network\"},{\"id\":\"omarchy.power\",$mine}]}"; click omarchy.network; both="$(asked)"; click omarchy.network
+check "one the user put in the drawer (no mark), another of Transom's beside it: ticked and unticked here, left there" "$both,$(asked),$(wt drawer)" ',,omarchy.network omarchy.power*'
 click omarchy.power 2
-check "a double click: still ticked, still in the drawer, still on record" "$(asked),$(row omarchy.power),$(wt drawer),$(record)" ",✓ omarchy.power  · top bar's drawer,omarchy.network omarchy.power,[\"omarchy.power\"]"
-check "\"omarchy-shell transom widgets\" says the same" "$(ipc transom widgets | jq -c '[.[] | [(.id | ltrimstr("omarchy.")), .bottomBar, .topBar, .drawer, .blank]]')" \
-  '[["clock",false,false,false,false],["network",false,true,true,false],["power",true,true,true,false],["weather",false,false,false,false]]'
+check "a double click: still ticked, still in the drawer, still marked" "$(asked),$(row omarchy.power),$(wt drawer)" ",✓ omarchy.power  · top bar's drawer,omarchy.network omarchy.power*"
+check "\"omarchy-shell transom widgets\" says the same" "$(ipc transom widgets | jq -c '[.[] | [(.id | ltrimstr("omarchy.")), .bottomBar, .topBar, .drawer, .placedByTransom, .blank]]')" \
+  '[["clock",false,false,false,false,false],["network",false,true,true,false,false],["power",true,true,true,true,false],["weather",false,false,false,false,false]]'
 answers fails; click omarchy.power
-check "unticked, but Omarchy didn't take it out: still on record" "$(asked),$(wt drawer),$(record)" 'setPluginEnabled omarchy.power false,omarchy.network omarchy.power,["omarchy.power"]'
+check "unticked, but Omarchy didn't take it out: still there, still marked" "$(asked),$(wt drawer)" 'setPluginEnabled omarchy.power false,omarchy.network omarchy.power*'
 answers acts; click omarchy.power; click omarchy.power
-check "...so the next time it's unticked it goes" "$(asked),$(wt drawer),$(record)" 'setPluginEnabled omarchy.power false,omarchy.network,null'
-click omarchy.power; wt moreLayout "$(b64 '{"left":[{"id":"omarchy.power"}]}')" >/dev/null; placed=$(record); click omarchy.power
-check "one Transom put in the drawer, moved onto the top bar by the user: unticked here, left there, off the record" "$placed,$(asked),$(row omarchy.power),$(record)" '["omarchy.power"],,omarchy.power  · top bar,null'
+check "...so the next time it's unticked it goes" "$(asked),$(wt drawer)" 'setPluginEnabled omarchy.power false,omarchy.network'
+layout "{\"left\":[{\"id\":\"omarchy.power\",$mine}]}"; click omarchy.power; click omarchy.power
+check "one Transom put in the drawer, moved onto the top bar by the user: unticked here, left there" "$(asked),$(row omarchy.power)" ',omarchy.power  · top bar'
+layout "{\"left\":[{\"id\":\"omarchy.power\"}],\"tray\":[{\"id\":\"omarchy.power\",$mine}]}"; click omarchy.power; click omarchy.power
+check "...or a copy of the user's on show beside Transom's in the drawer (Omarchy would take the first): left there" "$(asked),$(row omarchy.power)" ',omarchy.power  · top bar'
 drawer omaplug; answers refuses; click omarchy.clock
-check "Omarchy answers \"ok\" and adds nothing (a clone is on its bar): not on record, and the row says so" "$(asked | cut -d' ' -f1,2),$(record),$(row omarchy.clock)" "putBarWidget omarchy.clock,null,✓ omarchy.clock  · blank, not added"
+check "Omarchy answers \"ok\" and adds nothing (a clone is on its bar): nothing marked, and the row says so" "$(verbs),$(wt drawer),$(row omarchy.clock)" "putBarWidget omarchy.clock,omaplug,✓ omarchy.clock  · blank, not added"
 check "...the widgets command too" "$(ipc transom widgets | jq -c '.[0] | [.bottomBar, .blank]')" '[true,true]'
 click omarchy.clock
 check "...a click then takes it off this bar, asking nothing" "$(asked),$(row omarchy.clock)" ",omarchy.clock  · adds to the drawer"
 answers fails; click omarchy.clock; drawer omarchy.clock; answers acts; click omarchy.clock
-check "Omarchy not answering, then the user puts it in the drawer: theirs, so unticking leaves it there" "$(asked),$(wt drawer),$(row omarchy.clock)" ",omarchy.clock,omarchy.clock  · top bar's drawer"
+check "Omarchy not answering, then the user puts it in the drawer: theirs (no mark), so unticking leaves it there" "$(asked),$(wt drawer),$(row omarchy.clock)" ",omarchy.clock,omarchy.clock  · top bar's drawer"
 drawer omaplug; answers lands; click omarchy.clock
-check "done, though its command failed (past the deadline): on record all the same" "$(wt drawer),$(record)" 'omarchy.clock omaplug,["omarchy.clock"]'
+check "done, though its command failed (past the deadline): marked all the same, from what the layout shows" "$(wt drawer)" 'omarchy.clock* omaplug'
 answers acts; click omarchy.clock; click omarchy.weather
-check "one that's built anyway (Omarchy 4.5 builds them all): only this bar changes" "$(asked),$(row omarchy.weather),$(record)" ",✓ omarchy.weather,null"
-touch "$dir/tamper"; click omarchy.clock; sleep 1; rm "$dir/tamper"
+check "one that's built anyway (Omarchy 4.5 builds them all): only this bar changes" "$(asked),$(row omarchy.weather)" ",✓ omarchy.weather"
+touch "$dir/full"; click omarchy.clock; sleep 1; rm "$dir/full"
 check "a change that couldn't be saved asks Omarchy for nothing" "$(asked),$(wt drawer)" ",omaplug"
 wt catalogue "+omarchy.clock,+omarchy.weather" >/dev/null
 check "with every one built, the page has nothing to explain" "$(wt menuNote)" "false"
 rm "$dir/omarchy"; wt menuPage main >/dev/null
+# Omarchy's Agents widget is never hosted, even typed into the file: its
+# copy would run its own usage updates with this bar's settings, not the
+# provider choices made on the top bar's.
+wt catalogue "omarchy.agents,+omarchy.clock" >/dev/null; sleep 0.2
+check "Omarchy's Agents widget is never hosted, even typed into the file, and that's said once" \
+  "$(wt url omarchy.agents),$(wt url omarchy.agents),$(grep -c "omarchy.agents isn't hosted here" "$dir/log.txt")" ",,1"
 
 # An app is started through gtk-launch with "--" before its id, so an id
 # can never be read as one of its options.

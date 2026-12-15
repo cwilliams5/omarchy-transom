@@ -216,11 +216,50 @@ mkdir -p "$dir/qml"
 printf 'import QtQuick\nImage { asynchronous: true; source: "image://icon/x" }\n' > "$dir/qml/Bad.qml"
 check "...the check itself fails an asynchronous theme icon" "$(python3 "$repo/tests/check-async-icons.py" "$dir/qml" >/dev/null 2>&1; echo $?)" "1"
 
-# read-capped --private makes the file private before reading it (the
-# save's read-back, rule 19); a plain read leaves its mode alone.
-printf '{}' > "$dir/priv.json"; chmod 644 "$dir/priv.json"
-plain=$(rc "$dir/priv.json" 100); plainmode=$(stat -c %a "$dir/priv.json")
-check "read-capped --private: the file read and made private; a plain read changes nothing" \
-  "$plain,$plainmode,$(rc --private "$dir/priv.json" 100),$(stat -c %a "$dir/priv.json")" "{}|0,644,{}|0,600"
+# read-capped --digest: the SHA-256 of what it prints comes first (NUL
+# bytes counted as the \001 it prints), the file as before after it.
+printf '{"d": 1}\n' > "$dir/dg.json"
+check "read-capped --digest: a line with the digest of what it prints, then the file" \
+  "$(rc --digest "$dir/dg.json" 100 | tr '\n' '~')" "$(printf '{"d": 1}\n' | sha256sum | cut -c1-64)~{\"d\": 1}~|0~"
+printf 'a\000b' > "$dir/dgnul.json"
+check "...NUL bytes counted as the \\001 it prints" "$(rc --digest "$dir/dgnul.json" 100 | head -1)" "$(printf 'a\001b' | sha256sum | cut -c1-64)"
+
+# ------------------------------------------------------------- write-swap
+# The only way Transom writes its settings (rule 19): the new text swapped
+# in for the file in one step (mv --exchange), only if the file still holds
+# what the save read; another program's save is never lost.
+ws() { local text=$1; shift; printf '%s' "$text" | timeout -k 1 5 "$repo/src/write-swap" "$@" 2>/dev/null; echo "$?"; }
+sum() { "$repo/src/read-capped" --digest "$1" 1000 | head -1; }
+left() { ls -A "$1" | grep -c -v -E '^(t|new)\.json$|^real$|^link\.json$'; }
+mkdir -p "$dir/ws"; w="$dir/ws"
+printf '{"a": 1}\n' > "$w/t.json"; chmod 644 "$w/t.json"; d=$(sum "$w/t.json")
+check "write-swap: saved, the file made private, nothing left beside it" \
+  "$(ws '{"a": 2}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(stat -c %a "$w/t.json"),$(left "$w")" '0,{"a": 2},600,0'
+check "...the file changed since it was read (another program's save): left as it is, nothing beside it" \
+  "$(ws '{"a": 3}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(left "$w")" '7,{"a": 2},0'
+check "...missing when read: made, private" "$(ws '{"n": 1}' "$w/new.json" - 8 1000),$(cat "$w/new.json"),$(stat -c %a "$w/new.json"),$(left "$w")" '0,{"n": 1},600,0'
+check "...missing when read, there now: left as it is" "$(ws '{"n": 2}' "$w/new.json" - 8 1000),$(cat "$w/new.json"),$(left "$w")" '7,{"n": 1},0'
+d=$(sum "$w/t.json")
+check "...a write cut short (a full disk): nothing written, nothing left beside it" "$(ws '{"a"' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(left "$w")" '6,{"a": 2},0'
+check "...past the cap: nothing written" "$(ws '{"a": 22}' "$w/t.json" "$d" 9 8),$(cat "$w/t.json")" '6,{"a": 2}'
+mkdir -p "$w/real"; printf '{"l": 1}\n' > "$w/real/x.json"; ln -s real/x.json "$w/link.json"
+check "...a symlinked file: the link stays a link, its file holds the save" \
+  "$(ws '{"l": 2}' "$w/link.json" "$(sum "$w/link.json")" 8 1000),$(readlink "$w/link.json"),$(cat "$w/real/x.json"),$(ls -A "$w/real" | wc -l)" '0,real/x.json,{"l": 2},1'
+mkdir "$w/dir.json"
+check "...a folder where the file was: left alone" "$(ws '{}' "$w/dir.json" "$d" 2 1000),$(left "$w")" '7,1'
+rmdir "$w/dir.json"
+# A disk that can't swap files (no RENAME_EXCHANGE): nothing written, not
+# even a plain replace, which could lose another program's save.
+mkdir -p "$dir/noxbin"; printf '#!/bin/sh\nfor a; do [ "$a" = --exchange ] && exit 1; done\nexec /usr/bin/mv "$@"\n' > "$dir/noxbin/mv"; chmod +x "$dir/noxbin/mv"
+d=$(sum "$w/t.json")
+check "...a disk that can't swap files: nothing written, nothing left beside it" \
+  "$(PATH="$dir/noxbin:$PATH" ws '{"a": 4}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(left "$w")" '8,{"a": 2},0'
+# A save that lands between the swap and the swap back: whatever came out
+# is kept beside the file, never deleted.
+printf '#!/bin/sh\nn=$(( $(cat "%s/mvcount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvcount"\n[ $n = 2 ] && printf third > "%s/t.json"\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$w" > "$dir/noxbin/mv"
+printf '{"a": 5}\n' > "$w/t.json"
+check "...another save while it swaps back: theirs in place, the one in between kept beside it" \
+  "$(PATH="$dir/noxbin:$PATH" ws '{"a": 6}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(cat "$w"/t.json.conflict-* 2>/dev/null),$(left "$w")" '7,{"a": 5},third,1'
+check "...and it says nothing but its exit code: no output for the shell to collect" "$(printf x | "$repo/src/write-swap" "$w/zz.json" - 1 1000 | wc -c)" "0"
 
 exit $fail

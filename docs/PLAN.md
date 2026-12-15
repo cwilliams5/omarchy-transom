@@ -594,7 +594,48 @@ a live check, the full mutation check on the final commit, and one push.
   crashes, `transom.json` still 600. Seen in the log: at a shell exit, a
   "no widget called" line per hosted widget (Omarchy empties its catalogue
   first): log only, accepted.
-- [ ] The full mutation check on the final commit (245 entries, about 14 h).
+- [x] **Predicting the reviewer on all of 0.3.1** (2026-12-15, at `78a2e98`:
+  their comments on 40 issues fetched fresh, the plugin read whole; report
+  in the session scratchpad, `predict-0.3.1.md`). The 0.3.0 Medium's fix
+  holds. Built (each checked by the author in the reviewer's comments and
+  Omarchy's source):
+  - **P1 (likely Medium) A save could overwrite a hand edit** made between
+    its read and its write: the reviewer's newest rule (#18192, #18281,
+    #18327 → #18370, #18417; check-then-replace refused, only an atomic
+    exchange passed). Now `src/write-swap` (`CappedWrite.qml`): the text on
+    stdin, a private temp file beside the file, `mv --exchange`, the
+    displaced file checked against the read's digest (`read-capped
+    --digest`); another program's save swapped back and the change
+    reapplied once; a version caught between two saves kept as
+    `transom.json.conflict-<time>`; no exchange: nothing written; a write
+    past its deadline isn't counted as saved. Replaces the writer
+    `FileView`, the read-back and `read-capped --private` (mktemp makes the
+    file 0600).
+  - **P2 (Medium/Low) What unticking removes wasn't proved Transom's**: an
+    id list in transom.json (a synced file; a hand re-add fooled it;
+    #17946, #16364, #18045, #18251). Now a mark on the entry itself
+    (`setBarWidget <id> placedBy`, set once the layout shows it arrived);
+    only a marked sole drawer copy is taken out. `drawerWidgets`, its
+    second save and its bookkeeping are gone.
+  - **P3 (likely Medium) Agents hosted**: each copy runs its own usage
+    updates with its own settings, so a copy here asked every provider
+    (#18161, the exact finding on Overherd). Never hosted
+    (`Hosting.NOT_HOSTED`), not even typed in.
+  - P4 README: "What it changes" names the top bar's layout and how;
+    Uninstall unticks first; the conflict file; middle click asks a window
+    to close.
+  - P5 a clear bar samples only a still picture (JPEG, PNG, WebP by its
+    bytes, at most 64 MB, by path) with ImageMagick's width, height and
+    area limits (#15661); a video wallpaper keeps the theme's color.
+  - P9 a lone surrogate in a value stayed raw in Qt's JSON.stringify and
+    came back as U+FFFD: escaped (`Settings.toText`).
+  - Accepted: P8 (a copy put on show between the check and Omarchy acting:
+    no remove-by-section verb); the README's middle-click wording covers
+    P10.
+  - For Cody: GitHub's private vulnerability reporting is off on the repo;
+    the reviewer asks for it before sending a confidential note.
+- [ ] R12, one fresh review of the night's changes.
+- [ ] The full mutation check on the final commit (260 entries, about 17 h).
 - [ ] Release 0.3.1, the target commit of #17761 updated, the reply (a
   holding reply went out 2026-12-14: requests close after 7 days' silence).
 

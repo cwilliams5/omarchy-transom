@@ -178,6 +178,34 @@ function listEdit(spec, key, change) {
   }
 }
 
+// The settings file's text: pretty-printed, one value per line.
+function toText(layout) {
+  return escapeLoneSurrogates(JSON.stringify(layout, null, 2) + "\n")
+}
+
+// Qt's JSON.stringify leaves a lone surrogate (from an escaped one in the
+// file, like "\ud800") as it is, and UTF-8 can't hold it: written out, it
+// would become U+FFFD, a different value. Escaped again, it stays what it
+// was. One can only be inside a string, where an escape is valid JSON.
+function escapeLoneSurrogates(text) {
+  var s = String(text)
+  if (!/[\ud800-\udfff]/.test(s)) return s
+  var out = ""
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i)
+    var next = i + 1 < s.length ? s.charCodeAt(i + 1) : 0
+    if (c >= 0xd800 && c <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+      out += s.charAt(i) + s.charAt(i + 1)
+      i++
+    } else if (c >= 0xd800 && c <= 0xdfff) {
+      out += "\\u" + c.toString(16)
+    } else {
+      out += s.charAt(i)
+    }
+  }
+  return out
+}
+
 // How many bytes text takes as UTF-8, as it's written to disk and as
 // read-capped counts it. A lone surrogate counts as U+FFFD (3 bytes).
 function utf8Length(text) {
@@ -206,5 +234,5 @@ function overCap(text, cap) {
 
 if (typeof module !== "undefined") {
   module.exports = { toList: toList, parse: parse, defaults: defaults, readLayout: readLayout, safeLayout: safeLayout, listEdit: listEdit,
-    utf8Length: utf8Length, overCap: overCap }
+    utf8Length: utf8Length, overCap: overCap, toText: toText, escapeLoneSurrogates: escapeLoneSurrogates }
 }

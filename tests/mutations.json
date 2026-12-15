@@ -128,8 +128,8 @@
   {
     "name": "own-widget-hostable",
     "file": "src/Hosting.js",
-    "find": "  if (key === OWN_ID || !widgets) return false",
-    "replace": "  if (!widgets) return false",
+    "find": "  if (key === OWN_ID || !widgets || NOT_HOSTED.indexOf(key) >= 0) return false",
+    "replace": "  if (!widgets || NOT_HOSTED.indexOf(key) >= 0) return false",
     "why": "R1-H3: Transom's widget on its own bar"
   },
   {
@@ -590,9 +590,9 @@
   {
     "name": "r4-two-saves",
     "file": "src/Service.qml",
-    "find": "    blockWrites: true\n",
-    "replace": "",
-    "why": "R4-M1: a second save in one tick reads the old file and drops the first change"
+    "find": "    root.saveStep = \"write\"\n    saveWrite.write(",
+    "replace": "    root.saveStep = \"\"\n    saveWrite.write(",
+    "why": "a second save starts while a write is still going, and the write's answer is lost"
   },
   {
     "name": "r4-menu-icon-folder",
@@ -707,18 +707,11 @@
     "why": "R5-M2: with buttons off, windows show desktop minimized first have no way back"
   },
   {
-    "name": "r5-retry-skipped",
-    "file": "src/Service.qml",
-    "find": "    writer.path = \"\"\n    writer.path = root.configPath\n",
-    "replace": "    writer.path = root.configPath\n",
-    "why": "R5-L1: the same change tried again after a failed save is never written"
-  },
-  {
     "name": "r5-failed-save-says-saved",
     "file": "src/Service.qml",
-    "find": "    if (root.writeFailed) {\n      root.saveError = \"it couldn't be saved",
-    "replace": "    if (false) {\n      root.saveError = \"it couldn't be saved",
-    "why": "R5-L1: Show the taskbar says shown while it stays hidden"
+    "find": "    if (state === \"saved\") {\n      root.changeRetried = false",
+    "replace": "    if (state === \"saved\" || state === \"failed\") {\n      root.changeRetried = false",
+    "why": "a write that failed (a read-only folder) is counted as saved"
   },
   {
     "name": "r5-slider-steps-every-event",
@@ -1031,9 +1024,9 @@
   {
     "name": "write-not-read-back",
     "file": "src/Service.qml",
-    "find": "    if ((state === \"ok\" && text === w.text) || state === \"slow\") {",
-    "replace": "    if (state === \"ok\" || state === \"slow\") {",
-    "why": "a write that didn't land as written (a full disk) counts as saved"
+    "find": "    if (state === \"saved\") {\n      root.changeRetried = false",
+    "replace": "    if (state === \"saved\" || state === \"slow\") {\n      root.changeRetried = false",
+    "why": "a write past its deadline, not known to have landed, is counted as saved"
   },
   {
     "name": "way-back-rolled-back",
@@ -1057,13 +1050,6 @@
     "why": "an agent picked after start-up is never seen (its folder didn't exist)"
   },
   {
-    "name": "writer-reads-file",
-    "file": "src/Service.qml",
-    "find": "    id: writer\n    preload: false\n",
-    "replace": "    id: writer\n",
-    "why": "a FileView loads the settings file whole in the shell again"
-  },
-  {
     "name": "quicklaunch-app-as-icon",
     "file": "src/QuickLaunchModel.js",
     "find": "  var name = item.special ? \"\" : themeName(item.app)\n",
@@ -1076,13 +1062,6 @@
     "find": "    if ((state === \"slow\" || state === \"unreadable\") && !root.readRetried) {\n      root.readRetried = true\n      readRetry.restart()\n      return\n    }\n",
     "replace": "",
     "why": "one slow read at a busy login leaves the bar on the safe defaults until a click"
-  },
-  {
-    "name": "slow-readback-not-saved",
-    "file": "src/Service.qml",
-    "find": "    if ((state === \"ok\" && text === w.text) || state === \"slow\") {",
-    "replace": "    if (state === \"ok\" && text === w.text) {",
-    "why": "a save whose read-back was only slow is said to have failed"
   },
   {
     "name": "nul-bytes-dropped",
@@ -1142,10 +1121,10 @@
   },
   {
     "name": "file-not-private",
-    "file": "src/Service.qml",
-    "find": "    saveRead.makePrivate = true\n",
-    "replace": "",
-    "why": "the settings file, with its app lists, stays readable by other accounts"
+    "file": "src/write-swap",
+    "find": "tmp=$(mktemp -p \"$(dirname -- \"$target\")\" \".$(basename -- \"$target\").XXXXXX\") || exit 6",
+    "replace": "tmp=\"$(dirname -- \"$target\")/.$(basename -- \"$target\").new\"; : > \"$tmp\" && chmod 644 \"$tmp\" || exit 6",
+    "why": "the settings file, with its app lists, is readable by other accounts"
   },
   {
     "name": "dangling-link-missing",
@@ -1295,13 +1274,6 @@
     "why": "a hosted widget's panel call runs detached, with no deadline"
   },
   {
-    "name": "read-capped-private-ignored",
-    "file": "src/read-capped",
-    "find": "[ -n \"$private\" ] && chmod 600 -- \"$file\" 2>/dev/null\n",
-    "replace": "",
-    "why": "--private reads without making the file private"
-  },
-  {
     "name": "cleanup-for-dropped",
     "file": "src/Service.qml",
     "find": "        if (ran && later !== \"\") root.runLater(later)\n",
@@ -1416,15 +1388,15 @@
   {
     "name": "unknown-said-unsettled",
     "file": "src/Service.qml",
-    "find": "    if (root.catalogueSettled && !(key in root.unknownWidgetsSaid)) {",
-    "replace": "    if (root.catalogueReady && !(key in root.unknownWidgetsSaid)) {",
+    "find": "    } else if (root.catalogueSettled && !(key in root.unknownWidgetsSaid)) {",
+    "replace": "    } else if (root.catalogueReady && !(key in root.unknownWidgetsSaid)) {",
     "why": "widgets still arriving in Omarchy's catalogue are logged as unknown (the old log noise)"
   },
   {
     "name": "unknown-said-every-time",
     "file": "src/Service.qml",
-    "find": "      root.unknownWidgetsSaid[key] = true\n",
-    "replace": "",
+    "find": "      root.unknownWidgetsSaid[key] = true\n      console.warn(\"transom: no widget called",
+    "replace": "      console.warn(\"transom: no widget called",
     "why": "an unknown widget is logged on every evaluation"
   },
   {
@@ -1548,17 +1520,17 @@
   },
   {
     "name": "drawer-takes-users",
-    "file": "src/Service.qml",
-    "find": "    if (root.settings.drawerWidgets.indexOf(id) < 0) return\n",
-    "replace": "    if (root.settings.drawerWidgets.length === 0) return\n",
-    "why": "with any widget on record, unticking takes one the user placed out of the drawer"
+    "file": "src/Hosting.js",
+    "find": "    if (entry && typeof entry === \"object\" && entry.id === String(id)) return entry[MARK] === OWN_ID\n",
+    "replace": "    if (entry && typeof entry === \"object\" && entry.id === String(id)) return true\n",
+    "why": "unticking takes a widget the user put in the drawer (no mark) out of it"
   },
   {
     "name": "drawer-takes-moved",
-    "file": "src/Service.qml",
-    "find": "    if (root.topBarPlace(id) !== \"drawer\") return settle()\n",
-    "replace": "",
-    "why": "unticking takes off the top bar a widget the user moved onto it"
+    "file": "src/Hosting.js",
+    "find": "  if (topBarPlace(layout, id) !== \"drawer\") return false\n  var entries = layout.tray\n",
+    "replace": "  var entries = layout.tray || []\n",
+    "why": "with a copy of the user's on show and Transom's in the drawer, unticking makes Omarchy take the user's"
   },
   {
     "name": "drawer-unsaved",
@@ -1587,13 +1559,6 @@
     "find": "], function() {\n      var added = root.topBarPlace(id) === \"drawer\"\n",
     "replace": "], function(ok) {\n      var added = ok && root.topBarPlace(id) === \"drawer\"\n",
     "why": "a widget added by a command that ended late is never taken out again"
-  },
-  {
-    "name": "drawer-forgotten-unseen",
-    "file": "src/Service.qml",
-    "find": "var settle = function() { if (root.topBarPlace(id) !== \"drawer\") root.recordDrawer(id, false) }",
-    "replace": "var settle = function() { root.recordDrawer(id, false) }",
-    "why": "a widget Omarchy didn't take out is forgotten, and stays in the drawer for good"
   },
   {
     "name": "drawer-last",
@@ -1629,13 +1594,6 @@
     "find": "Hosting.rowNote(root.widgetEnabled(id), ",
     "replace": "Hosting.rowNote(!root.widgetEnabled(id), ",
     "why": "the rows say the opposite of what a click does"
-  },
-  {
-    "name": "drawer-empty-list-kept",
-    "file": "src/Service.qml",
-    "find": "      return next.length > 0 ? next : undefined\n",
-    "replace": "      return next\n",
-    "why": "an empty drawerWidgets stays in the file"
   },
   {
     "name": "blank-count-unticked",
@@ -1713,5 +1671,152 @@
     "find": "  var out = (list || []).filter(function(other) { return other !== id })\n  if (on)",
     "replace": "  var out = (list || []).filter(function(other) { return on || other !== id })\n  if (on)",
     "why": "a widget is recorded twice"
+  },
+  {
+    "name": "drawer-never-marked",
+    "file": "src/Service.qml",
+    "find": "      root.shellCall([\"omarchy-shell\", \"shell\", \"setBarWidget\", id, Hosting.MARK, JSON.stringify(Hosting.OWN_ID), JSON.stringify({ section: \"tray\" })])\n",
+    "replace": "",
+    "why": "a widget Transom put in the drawer is never marked, so unticking never takes it out"
+  },
+  {
+    "name": "drawer-marked-unseen",
+    "file": "src/Service.qml",
+    "find": "      if (!added) {\n        console.warn",
+    "replace": "      if (false) {\n        console.warn",
+    "why": "an entry Omarchy didn't add (a clone on its bar) is marked as Transom's anyway"
+  },
+  {
+    "name": "agents-hosted",
+    "file": "src/Hosting.js",
+    "find": "  if (key === OWN_ID || !widgets || NOT_HOSTED.indexOf(key) >= 0) return false",
+    "replace": "  if (key === OWN_ID || !widgets) return false",
+    "why": "Omarchy's Agents widget is hosted, and its copy asks every AI provider, ignoring the top bar's choices"
+  },
+  {
+    "name": "swap-any-displaced",
+    "file": "src/write-swap",
+    "find": "if [ \"$(digest \"$tmp\")\" = \"$want\" ]; then\n  rm -f -- \"$tmp\"\n  exit 0",
+    "replace": "if true; then\n  rm -f -- \"$tmp\"\n  exit 0",
+    "why": "another program's save between the read and the swap is deleted"
+  },
+  {
+    "name": "swap-never-back",
+    "file": "src/write-swap",
+    "find": "if mv --exchange -T -- \"$tmp\" \"$target\" 2>/dev/null && [ \"$(digest \"$tmp\")\" = \"$mine\" ]; then",
+    "replace": "if true; then",
+    "why": "on a conflict, the other program's version is deleted, not put back"
+  },
+  {
+    "name": "swap-plain-fallback",
+    "file": "src/write-swap",
+    "find": "if ! mv --exchange -T -- \"$tmp\" \"$target\" 2>/dev/null; then\n  [ -e \"$target\" ] || exit 7\n  exit 8\nfi",
+    "replace": "if ! mv --exchange -T -- \"$tmp\" \"$target\" 2>/dev/null; then\n  mv -T -- \"$tmp\" \"$target\" && exit 0\n  exit 8\nfi",
+    "why": "where the disk can't swap, a plain replace (check-then-replace) can lose another program's save"
+  },
+  {
+    "name": "swap-short-written",
+    "file": "src/write-swap",
+    "find": "[ \"$(stat -c %s -- \"$tmp\")\" = \"$bytes\" ] && [ \"$bytes\" -le \"$cap\" ] || exit 6",
+    "replace": "[ \"$bytes\" -le \"$cap\" ] || exit 6",
+    "why": "a write cut short (a full disk) replaces the file with a broken one"
+  },
+  {
+    "name": "swap-create-replaces",
+    "file": "src/write-swap",
+    "find": "  if ln -T -- \"$tmp\" \"$target\" 2>/dev/null; then exit 0; fi",
+    "replace": "  if mv -T -- \"$tmp\" \"$target\" 2>/dev/null; then exit 0; fi",
+    "why": "a file another program made since the read (it was missing) is replaced"
+  },
+  {
+    "name": "swap-conflict-dropped",
+    "file": "src/write-swap",
+    "find": "mv -n -T -- \"$tmp\" \"$target.conflict-$(date +%Y%m%d-%H%M%S)\" 2>/dev/null",
+    "replace": "rm -f -- \"$tmp\"",
+    "why": "a version caught between two other saves is deleted, not kept beside the file"
+  },
+  {
+    "name": "swap-link-replaced",
+    "file": "src/write-swap",
+    "find": "  target=$(readlink -e -- \"$file\") || exit 7\n",
+    "replace": "",
+    "why": "a symlinked settings file (a dotfile manager's) is replaced by a plain file"
+  },
+  {
+    "name": "digest-of-something-else",
+    "file": "src/read-capped",
+    "find": "  sum=$(printf %s \"$text\" | sha256sum) || exit 6",
+    "replace": "  sum=$(printf %s \"$file\" | sha256sum) || exit 6",
+    "why": "the save's digest isn't the file's, so every save looks like a conflict and nothing saves"
+  },
+  {
+    "name": "digest-line-kept",
+    "file": "src/CappedRead.qml",
+    "find": "      text = state === \"ok\" ? text.slice(65) : \"\"",
+    "replace": "      text = state === \"ok\" ? text : \"\"",
+    "why": "the digest line is parsed as part of the settings, so saving pauses"
+  },
+  {
+    "name": "change-not-retried",
+    "file": "src/Service.qml",
+    "find": "    if (state === \"changed\" && !root.changeRetried) {",
+    "replace": "    if (false) {",
+    "why": "a save that met another program's save gives up instead of applying the change on top of it"
+  },
+  {
+    "name": "change-retried-forever",
+    "file": "src/Service.qml",
+    "find": "      root.changeRetried = true\n",
+    "replace": "",
+    "why": "a file that keeps changing is saved over and over, never said"
+  },
+  {
+    "name": "noswap-said-saved",
+    "file": "src/Service.qml",
+    "find": "    if (state === \"saved\") {\n      root.changeRetried = false",
+    "replace": "    if (state === \"saved\" || state === \"noswap\") {\n      root.changeRetried = false",
+    "why": "on a disk that can't swap files, a change that wasn't written is counted as saved"
+  },
+  {
+    "name": "write-text-dropped",
+    "file": "src/CappedWrite.qml",
+    "find": "      proc.write(writer.text)\n",
+    "replace": "",
+    "why": "the new text never reaches the helper: every save writes nothing"
+  },
+  {
+    "name": "lone-surrogate-raw",
+    "file": "src/Settings.js",
+    "find": "  if (!/[\\ud800-\\udfff]/.test(s)) return s\n",
+    "replace": "  return s\n",
+    "why": "a lone surrogate in a value is written raw, and comes back as U+FFFD"
+  },
+  {
+    "name": "wallpaper-any-file",
+    "file": "src/WallpaperSample.qml",
+    "find": "in ffd8ff*|89504e470d0a1a0a*|52494646????????57454250) ;; *) exit 0 ;; esac",
+    "replace": "in *) ;; esac",
+    "why": "a video wallpaper is handed to ImageMagick (its video delegate)"
+  },
+  {
+    "name": "wallpaper-no-size-cap",
+    "file": "src/WallpaperSample.qml",
+    "find": "    + '&& [ \"$(stat -c %s -- \"$bg\")\" -le 67108864 ] || exit 0\\n'",
+    "replace": "    + '|| exit 0\\n'",
+    "why": "a huge picture is handed to ImageMagick"
+  },
+  {
+    "name": "wallpaper-no-magick-limits",
+    "file": "src/WallpaperSample.qml",
+    "find": "MAGICK_WIDTH_LIMIT=16384 MAGICK_HEIGHT_LIMIT=16384 MAGICK_AREA_LIMIT=128MP \"$@\"",
+    "replace": "\"$@\"",
+    "why": "ImageMagick runs with no width, height or area limit"
+  },
+  {
+    "name": "wallpaper-not-by-path",
+    "file": "src/WallpaperSample.qml",
+    "find": "\"$@\" --background \"$bg\" | head -c 64",
+    "replace": "\"$@\" | head -c 64",
+    "why": "the helper samples whatever the link points to by then, not the picture that was checked"
   }
 ]

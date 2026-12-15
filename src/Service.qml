@@ -230,37 +230,35 @@ Item {
   }
 
   // Omarchy changes its own top bar, by its own commands (it writes its own
-  // shell.json), only on a click (CLAUDE.md rule 1). The bar option
-  // drawerWidgets records what Transom put there, from what the top bar's
-  // layout shows once the command is over, never from the asking: a command
-  // that failed, or answered "ok" and did nothing, leaves the record true.
-  // Omarchy's layout is up to date by the time its command returns.
+  // shell.json), only on a click (CLAUDE.md rule 1). What Transom put in the
+  // drawer carries a mark on its entry there (Hosting.MARK, set by
+  // Omarchy's setBarWidget once the layout shows the widget arrived), and
+  // only a marked entry is ever taken out: the proof sits on the entry, so a
+  // copy the user put there, or one in a shell.json from another machine,
+  // is never Transom's. Omarchy's layout is up to date by the time its
+  // command returns, so it's what's judged, never the command's answer
+  // ("ok" also comes when Omarchy did nothing, as with a clone on its bar).
   function putInDrawer(id) {
     if (!root.widgetNeedsDrawer(id)) return
     console.log("transom: putting " + id + " in the top bar's drawer, so Omarchy builds it (omarchy-shell shell putBarWidget)")
     root.shellCall(["omarchy-shell", "shell", "putBarWidget", id, JSON.stringify({ section: "tray", index: 0 })], function() {
       var added = root.topBarPlace(id) === "drawer"
       root.notAdded = Hosting.withId(root.notAdded, id, !added)
-      if (added) root.recordDrawer(id, true)
-      else console.warn("transom: Omarchy didn't put " + id + " in the top bar's drawer (is a clone of it on the top bar?)")
+      if (!added) {
+        console.warn("transom: Omarchy didn't put " + id + " in the top bar's drawer (is a clone of it on the top bar?)")
+        return
+      }
+      root.shellCall(["omarchy-shell", "shell", "setBarWidget", id, Hosting.MARK, JSON.stringify(Hosting.OWN_ID), JSON.stringify({ section: "tray" })])
     })
   }
 
-  // Only one that's on record, and only while the drawer has the only copy:
-  // moved onto the bar, or taken off it, it's the user's from then on.
+  // Only a marked entry, and only while the drawer has the only copy: moved
+  // onto the bar, it's the user's from then on (Omarchy would take the first
+  // copy it finds).
   function takeFromDrawer(id) {
-    if (root.settings.drawerWidgets.indexOf(id) < 0) return
-    var settle = function() { if (root.topBarPlace(id) !== "drawer") root.recordDrawer(id, false) }
-    if (root.topBarPlace(id) !== "drawer") return settle()
+    if (!Hosting.placedHere(root.topBarLayout, id)) return
     console.log("transom: taking " + id + " out of the top bar's drawer (omarchy-shell shell setPluginEnabled)")
-    root.shellCall(["omarchy-shell", "shell", "setPluginEnabled", id, "false"], settle)
-  }
-
-  function recordDrawer(id, on) {
-    root.updateWidget("bar", { drawerWidgets: Settings.listEdit(root.barSettingsSpec, "drawerWidgets", function(list) {
-      var next = Hosting.withId(list, id, on)
-      return next.length > 0 ? next : undefined
-    }) })
+    root.shellCall(["omarchy-shell", "shell", "setPluginEnabled", id, "false"])
   }
 
   // Omarchy hands over its widget catalogue a moment after the plugin
@@ -282,7 +280,10 @@ Item {
     var key = String(id || "")
     if (Object.prototype.hasOwnProperty.call(root.widgets, key)) return Qt.resolvedUrl(root.widgets[key])
     if (root.isOmarchyWidget(key)) return Qt.resolvedUrl("widgets/OmarchyWidget.qml")
-    if (root.catalogueSettled && !(key in root.unknownWidgetsSaid)) {
+    if (Hosting.NOT_HOSTED.indexOf(key) >= 0 && !(key in root.unknownWidgetsSaid)) {
+      root.unknownWidgetsSaid[key] = true
+      console.warn("transom: " + key + " isn't hosted here: its copy would run its own usage updates with this bar's settings, not the top bar's provider choices")
+    } else if (root.catalogueSettled && !(key in root.unknownWidgetsSaid)) {
       root.unknownWidgetsSaid[key] = true
       console.warn("transom: no widget called \"" + key + "\" (known: " + Object.keys(root.widgets).join(", ") + ", and Omarchy's)")
     }
@@ -361,9 +362,6 @@ Item {
     },
     // Names (any part of an app id or name, any case) whose icons stay in color.
     iconStyleExceptions: { default: [] },
-    // Omarchy's widgets Transom put in the top bar's drawer, to take out
-    // only those (toggleOmarchyWidget keeps it; not for editing).
-    drawerWidgets: { default: [] },
     // Windows' "Automatically hide the taskbar": hidden until the pointer
     // reaches the bottom edge, and windows get the space back.
     autohide: { default: false },
@@ -844,17 +842,19 @@ Item {
   }
 
   property var queuedEdits: []
-  // "read" (the file read afresh), "check" (the write read back), or "".
+  // "read" (the file read afresh), "write" (swapped in), or "".
   property string saveStep: ""
   readonly property bool saveBusy: root.saveStep !== ""
   property var saveTaking: []
-  // The write being checked: { text, layout, base } (what was written, as
-  // text and layout, and what was read before it).
+  // The write going on: { text, layout, base } (what's written, as text
+  // and layout, and what was read before it).
   property var inFlight: null
-  property bool writeFailed: false
   // A save's read that was too slow or couldn't read is tried once more, as
   // the watcher's is; a second failure loses the changes, and says so.
   property bool saveRetried: false
+  // The same for a save that found the file changed under it: read again
+  // and reapplied once (another program's save is kept, then built on).
+  property bool changeRetried: false
   Timer {
     id: saveRetry
     interval: 3000
@@ -892,7 +892,6 @@ Item {
     root.saveTaking = root.queuedEdits
     root.queuedEdits = []
     root.saveStep = "read"
-    saveRead.makePrivate = false
     saveRead.read()
   }
 
@@ -901,23 +900,23 @@ Item {
     path: root.configPath
     cap: root.configCap
     script: root.readScript
-    onDone: function(state, text) {
-      if (root.saveStep === "read") root.saveAfterRead(state, text)
-      else if (root.saveStep === "check") root.saveAfterCheck(state, text)
+    digest: true
+    onDone: function(state, text, digest) {
+      if (root.saveStep === "read") root.saveAfterRead(state, text, digest)
     }
   }
 
-  // Writes only; never reads (rule 23). Blocking: saved or saveFailed has
-  // run when setText returns, so a later save's read finds this write.
-  FileView {
-    id: writer
-    preload: false
-    blockWrites: true
-    printErrors: false
-    onSaveFailed: root.writeFailed = true
+  // The only writer (rule 19): write-swap replaces the file in one step,
+  // only if it still holds what the save read.
+  CappedWrite {
+    id: saveWrite
+    path: root.configPath
+    cap: root.configCap
+    script: root.pluginDir + "/src/write-swap"
+    onDone: function(state) { if (root.saveStep === "write") root.saveAfterWrite(state) }
   }
 
-  function saveAfterRead(state, text) {
+  function saveAfterRead(state, text, digest) {
     var exists = state !== "missing"
     var base = null
     var problem = ""
@@ -974,7 +973,7 @@ Item {
       root.saveDone(true, base)
       return
     }
-    var text = JSON.stringify(next, null, 2) + "\n"
+    var text = Settings.toText(next)
     // Never write what read-capped couldn't read back (rule 23's cap):
     // pretty-printed, a compact file under the cap can grow past it, and the
     // next read would then refuse the file Transom wrote, pausing saving for
@@ -986,46 +985,46 @@ Item {
       return
     }
     root.inFlight = { text: text, layout: next, base: base }
-    // Quickshell skips a write of the text it last wrote, even after the
-    // file changed or that write failed: point it at the path afresh.
-    writer.path = ""
-    writer.path = root.configPath
-    root.writeFailed = false
-    writer.setText(root.inFlight.text)
-    if (root.writeFailed) {
-      root.saveError = "it couldn't be saved (is it, or its folder, read-only?)"
-      root.saveDone(false, base)
-      return
-    }
-    // The read-back first makes the file private to the user's account
-    // (read-capped --private), as Omarchy's own shell.json is: it lists
-    // their apps. After each write, so a file an older version made is
-    // tightened too; no run of its own.
-    root.saveStep = "check"
-    saveRead.makePrivate = true
-    saveRead.read()
+    root.saveStep = "write"
+    saveWrite.write(exists ? digest : "-", text)
   }
 
-  // The write, read back: only text equal to what was written counts as
-  // saved (a full disk's atomic write reports success with the file
-  // unchanged). A read-back that was only too slow counts as saved: the
-  // write reported success, and the read for the bar that follows shows
-  // what's there.
-  function saveAfterCheck(state, text) {
+  // The write's answer. Saved: the file holds exactly this text, private to
+  // the user's account (write-swap makes it 0600, as Omarchy's own
+  // shell.json is: it lists their apps). Changed: another program saved
+  // between the read and the swap, and its version was kept: read again and
+  // apply the same changes to it, once. Anything else wrote nothing, or
+  // isn't known to have written (past the deadline): never counted as
+  // saved, and said until a save works.
+  function saveAfterWrite(state) {
     var w = root.inFlight
     root.inFlight = null
-    if ((state === "ok" && text === w.text) || state === "slow") {
+    if (state === "saved") {
+      root.changeRetried = false
       root.saveError = ""
       root.settingsError = ""
       root.shownAnyway = false
       root.userConfigExists = true
-      root.layoutText = state === "ok" ? w.text : ""
+      root.layoutText = w.text
       root.saveDone(true, w.layout)
       return
     }
-    root.saveError = "it wasn't saved: the file isn't what was written (is the disk full?)"
-    var now = state === "ok" ? Settings.readLayout(text, root.sections).layout : state === "missing" ? root.defaultLayout : null
-    root.saveDone(false, now || w.base)
+    if (state === "changed" && !root.changeRetried) {
+      root.changeRetried = true
+      console.log("transom: " + root.configPath + " changed while it was being saved; the change goes on top of the new version")
+      root.queuedEdits = root.saveTaking.concat(root.queuedEdits)
+      root.saveTaking = []
+      root.saveStep = ""
+      root.startSave()
+      return
+    }
+    root.changeRetried = false
+    root.saveError = state === "changed" ? "it wasn't saved: the file kept changing while it was being saved"
+      : state === "noswap" ? "it wasn't saved: this disk can't replace the file safely (no atomic exchange)"
+      : state === "slow" ? "it may not have been saved (the save didn't finish in time)"
+      : "it couldn't be saved (is it, or its folder, read-only, or the disk full?)"
+    console.warn("transom: not saved: " + root.configPath + ": " + root.saveError)
+    root.saveDone(false, w.base)
   }
 
   // A save's end: memory shows what's on disk (or, when the file can't be
@@ -1517,6 +1516,7 @@ Item {
           bottomBar: !!entry && entry.enabled !== false,
           topBar: root.topBarPlace(widget.id) !== "",
           drawer: root.topBarPlace(widget.id) === "drawer",
+          placedByTransom: Hosting.placedHere(root.topBarLayout, widget.id),
           blank: !!entry && entry.enabled !== false && root.widgetNeedsDrawer(widget.id)
         }
       }), null, 2)

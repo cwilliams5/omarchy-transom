@@ -18,7 +18,8 @@ is for Omarchy 4.6 (tested with 4.6.1 and Hyprland 0.57.2): that fix; a
 clear bar that reads the wallpaper as Omarchy's does (its text color, or
 the mist); `barHidden` and `sessionLocked` for hosted widgets; no more
 false "no widget called" warnings; Omarchy's widgets shown again on 4.6,
-through the top bar's drawer. At its release the request's target
+through the top bar's drawer; saves that never lose another program's
+save (an atomic exchange); only still pictures sampled for a clear bar. At its release the request's target
 commit moves to it (`docs/PLAN.md`, 0.3.1). Until that's approved the listing
 stays on 0.2.0 (`0c6072e`, omacom/omarchy-plugin-marketplace#15885,
 approved-and-verified 2026-12-03; the first listing was #15342 at
@@ -166,12 +167,15 @@ src/                  the code (QML and JS; the paths below and elsewhere
   Hosting.js            which of Omarchy's widgets the bottom bar hosts
   Defaults.js           the release layout (widgets and sections only)
   CappedRead.qml        reads a small file through read-capped (rule 23)
+  CappedWrite.qml       writes transom.json through write-swap (rule 19)
   WallpaperSample.qml   asks Omarchy which text color reads on the wallpaper
                         under the bar (a clear bar), or for the mist
   Look.js               that answer, checked; a theme color as #rrggbb
   Runner.qml            runs short helpers one at a time, under a deadline,
                         never detached (rule 24)
   read-capped           prints a regular file under a cap, or says why not
+  write-swap            swaps new text in for a file, only if it's still
+                        what was read (mv --exchange; rule 19)
   Settings.js           reads transom.json (readLayout: problems pause saving)
                         and checks an entry against a widget's spec
   TasksModel.js         taskbar settings spec + pure logic (which windows,
@@ -211,8 +215,8 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 
 ## Rules that must not be broken (and why)
 
-1. **Only ever write `~/.config/omarchy/transom.json`** (and set it private
-   to the user's account, rule 19). Never `shell.json`,
+1. **Only ever write `~/.config/omarchy/transom.json`** (private to the
+   user's account, rule 19). Never `shell.json`,
    Hyprland config or anything else. Two exceptions, each on a click only
    and by Omarchy's own `omarchy-shell shell` commands (Omarchy writes its
    own file, as when a widget is dragged):
@@ -220,16 +224,20 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
      bar after it was dragged off (`putBarWidget`), so the taskbar can
      always bring the widget back as the widget brings back the taskbar;
    - ticking one of Omarchy's widgets that 4.6 hasn't built puts it first
-     in the top bar's drawer (`putBarWidget`); unticking takes it out
-     (`setPluginEnabled <id> false`), only if Transom put it there (the bar
-     option `drawerWidgets`) and the drawer has the only copy: Omarchy
-     removes the first copy it finds (`Service.toggleOmarchyWidget`). The
-     record is made from what the top bar's layout shows once the command
-     is over, never from the asking or its exit code: recorded first, a
-     command that failed left Transom's copy in the drawer for good, and
-     one that answered "ok" and did nothing (a clone on the bar) made a
-     copy the user added later count as Transom's. Never at start-up or on
-     an update: a widget that went blank offers the click in its row.
+     in the top bar's drawer (`putBarWidget`), then, once the top bar's
+     layout shows it there, marks that entry as Transom's (`setBarWidget
+     <id> placedBy '"io.github.cwilliams5.transom"'`); unticking takes it
+     out (`setPluginEnabled <id> false`) only if the drawer has the only
+     copy and it carries the mark (`Hosting.placedHere`;
+     `Service.toggleOmarchyWidget`). The proof sits on the entry: one the
+     user put there has no mark, whatever any other record says, and
+     Omarchy removes the first copy it finds, so a copy on show is never
+     risked. What's judged is the layout once a command is over, never its
+     answer: "ok" also comes when Omarchy did nothing (a clone of the
+     widget on its bar). (A first version kept a list in transom.json: a
+     failed command or a hand re-add made it wrong in both directions.)
+     Never at start-up or on an update: a widget that went blank offers
+     the click in its row.
 
    Users trust a plugin that keeps to its
    own file, the README promises it, and the marketplace review checks what
@@ -358,8 +366,9 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 19. **Never save over a settings file Transom couldn't fully read.** Every
     change goes through `Service.saveChange`: it shows at once (memory),
     and is queued; the file is read afresh (`saveRead`, rule 23), every
-    queued change is applied to what was read, and the result is written
-    once, then read back and compared. A missing file starts from the
+    queued change is applied to what was read, and the result is swapped
+    in for the file by `src/write-swap` (`CappedWrite.qml`), only if the
+    file still holds what was read (below). A missing file starts from the
     defaults (`Defaults.js`); one that's there but can't be read, isn't a
     regular file, is over the cap, or that `Settings.readLayout` finds a
     problem in (invalid JSON, a section that isn't a list, entries without
@@ -380,18 +389,27 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     and the replies say so (`set` answers "saving: ...", show and hide
     "(saving)"). While a save runs the watcher doesn't read (the save reads
     for the bar at its end): a click costs three short helper runs (the
-    fresh read, the read-back, the read for the bar; one that moves a
-    widget in or out of the top bar's drawer saves twice). Writes block (`blockWrites`), and the
-    writer is pointed at the path afresh before each one: Quickshell skips
-    a write of the text it last wrote, even after the file changed or that
-    write failed (R5-L1). Only a write that reads back as written counts as
-    saved: a full disk's atomic write reports success with the file
-    unchanged, so it's now said (`saveError`), not missed. A read-back
-    that was only too slow counts as saved (the write reported success;
-    the read for the bar shows what's there). After each write that lands,
-    the read-back first makes the file private to the user's account
-    (`read-capped --private`: `chmod 600`, as Omarchy's own `shell.json`
-    is; no run of its own): it lists their apps. A list setting
+    fresh read, the write, the read for the bar).
+    **The write never loses another program's save** (an editor, a dotfile
+    manager; the README invites hand edits). The save's read gives the
+    digest of what it read (`read-capped --digest`); `write-swap` writes
+    the new text (on its stdin, never its command line) to a private
+    temporary file beside the file (beside its target, for a link: the
+    link stays a link), checks it's whole (a full disk cuts it short:
+    nothing written), swaps the two in one step (`mv --exchange`, Linux's
+    atomic exchange), then checks what came out against the digest. If
+    another program saved in between, the two swap back, its version
+    stays, and the service reads again and applies the same changes on
+    top, once; a second time it gives up and says so. A version caught
+    between two other saves is kept as `transom.json.conflict-<time>`,
+    never deleted. Where the disk can't swap files, nothing is written:
+    a check followed by a plain replace could still lose a save (the
+    marketplace reviewer's #18192, #18281, #18327: they pass only the
+    exchange). A write past its deadline isn't known to have landed, so
+    it's never counted as saved (`saveError` says it may not have been).
+    The temporary file is private (0600, `mktemp`), so the file is after
+    every save, as Omarchy's own `shell.json` is: it lists the user's
+    apps. A list setting
     (tray pins, hidden names and order, quick launch's apps) changes as a
     function of the list as read (`updateWidget(id, { key: function })`,
     `Settings.listEdit`): pin and unpin (which one is decided at the
@@ -469,7 +487,8 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     `timeout -k 1 2` (`CappedRead.qml`): a regular file of at most a cap
     (256 KB, 2 MB, 256 bytes), and what it prints is the snapshot the shell
     parses, never reopened. A watch-only `FileView` (`preload: false`) says
-    when to read again; the only other `FileView` writes. A pipe, a device
+    when to read again, and there's no other `FileView` (writes go through
+    `write-swap`, rule 19). A pipe, a device
     or a huge file there is a problem the menus show, never a stall of the
     whole desktop shell. NUL bytes become `\001` before the byte count
     (bash would drop them, shrinking the count): such a file is never
@@ -553,8 +572,9 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
   (rule 19). `Settings.parse` checks each entry against its widget's spec;
   bad values fall back to defaults and are logged. Menus save through
   `updateWidget` (or `moveWidget`) → `saveChange`, which queues the
-  change, reads the file afresh (read-capped) and writes it whole with
-  every queued change, then reads it back; `layoutText` stops our own write
+  change, reads the file afresh (read-capped) and swaps in the whole file
+  with every queued change (write-swap, only if the file is still what was
+  read); `layoutText` stops our own write
   coming back through the file watcher as a second rebuild.
 - **Widgets** are loaded by `WidgetSlot` (BarWindow.qml) from the `widgets`
   map in Service.qml, or `widgets/OmarchyWidget.qml` for an Omarchy widget
@@ -578,7 +598,9 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
   app's own click, and steps in only if the app did nothing. App menus are
   drawn by Transom: Qt's native menus can't open in Omarchy's shell.
 - **Omarchy's own widgets** come from `barWidgetRegistry` (injected by the
-  host a moment after load). Omarchy 4.6 builds one only while its own bar
+  host a moment after load). Not Agents (`Hosting.NOT_HOSTED`): each copy
+  runs its own usage updates with its own settings, so one here would ask
+  every AI provider, whatever the top bar's copy switched off. Omarchy 4.6 builds one only while its own bar
   has it, so the bar menu's page (`Service.toggleOmarchyWidget`,
   `Hosting.needsDrawer`) also puts it in the top bar's drawer; where the top
   bar has each comes from the live `shell.barConfig`. They get `ui/OmarchyBarApi.qml` as their `bar`;
@@ -836,17 +858,19 @@ there and on a virtual second monitor).
 
 - **Tests:** `tests/run` before every commit (about three minutes, nothing on
   screen, nothing written outside temp folders):
-  - `node tests/run.js` (153 tests): every pure `.js` file but `CaptureCache.js`
+  - `node tests/run.js` (156 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (39 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (51 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
     cap, unreadable and a stalled read (rule 23), static checks over the
     code (every `timeout` has `-k` and wraps its pipeline, every collected
-    output is capped, no `FileView` reads), and `check-async-icons.py` over
+    output is capped, no `FileView` reads), `write-swap` (a save, a file
+    changed since its read, missing then made, cut short, a symlink, a
+    disk that can't swap, a save landing mid-swap), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (216 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (229 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -872,7 +896,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about thirteen hours: over three minutes a mutant) plants each of the 245 entries in
+    test, about thirteen hours: over three minutes a mutant) plants each of the 260 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

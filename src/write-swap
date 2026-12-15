@@ -1,0 +1,77 @@
+#!/bin/bash
+# write-swap <file> <digest|-> <bytes> <cap>: replaces <file> with the text
+# on stdin (<bytes> long), but only if <file> still holds what the save read
+# (<digest>, from read-capped --digest; "-": it was missing, so it must still
+# be). The shell never writes Transom's settings itself (CLAUDE.md, rule 19).
+#
+# The new text goes to a private temporary file beside the file (beside its
+# target, for a link: the link stays a link), then the two swap places in
+# one step (mv --exchange: Linux's atomic exchange). Whatever came out is
+# then checked: if it isn't what the save read, another program saved in
+# between, so the two swap back and its version stays. Nothing anyone saved
+# is ever deleted: a version that can't be put back is kept beside the file
+# as <file>.conflict-<time>. Where the disk can't swap files, nothing is
+# written (a plain replace could lose another program's save).
+#
+# The caller runs it under `timeout -k`.
+#
+# Exit: 0 saved; 7 the file changed since it was read (nothing written over
+# it: read again and retry); 8 this disk can't swap files (nothing written);
+# 6 couldn't write (a read-only folder, a full disk: nothing written);
+# 2 bad arguments.
+export LC_ALL=C
+set -o pipefail
+umask 077
+file=${1-}
+want=${2-}
+bytes=${3-}
+cap=${4-}
+[[ -n $file && ( $want == - || $want =~ ^[0-9a-f]{64}$ ) && $bytes =~ ^[0-9]+$ && $cap =~ ^[0-9]+$ ]] || exit 2
+
+# The digest read-capped gives: its snapshot's bytes, each NUL as \001.
+digest() { head -c $((cap + 1)) -- "$1" | tr '\000' '\001' | sha256sum | cut -c1-64; }
+
+target=$file
+if [ -L "$file" ]; then
+  # Re-pointed or broken since the read: it changed.
+  target=$(readlink -e -- "$file") || exit 7
+fi
+# A folder, a pipe or a device where the file was: it changed.
+if [ -e "$target" ] && [ ! -f "$target" ]; then exit 7; fi
+
+tmp=$(mktemp -p "$(dirname -- "$target")" ".$(basename -- "$target").XXXXXX") || exit 6
+# Until the swap, the temporary file holds only the new text: never left
+# behind. After it, it may hold someone's version, so it's never removed
+# unchecked.
+trap 'rm -f -- "$tmp"' EXIT
+head -c $((cap + 1)) > "$tmp" || exit 6
+# Short, or over the cap: a full disk, or a write cut off.
+[ "$(stat -c %s -- "$tmp")" = "$bytes" ] && [ "$bytes" -le "$cap" ] || exit 6
+mine=$(digest "$tmp") || exit 6
+
+if [ "$want" = - ]; then
+  # Made only if it's still missing: a link can't replace a name.
+  if ln -T -- "$tmp" "$target" 2>/dev/null; then exit 0; fi
+  [ -e "$target" ] || [ -L "$target" ] && exit 7
+  exit 6
+fi
+
+if ! mv --exchange -T -- "$tmp" "$target" 2>/dev/null; then
+  [ -e "$target" ] || exit 7
+  exit 8
+fi
+trap - EXIT
+# The temporary name now holds what was there.
+if [ "$(digest "$tmp")" = "$want" ]; then
+  rm -f -- "$tmp"
+  exit 0
+fi
+# Another program saved between the read and the swap: theirs goes back.
+if mv --exchange -T -- "$tmp" "$target" 2>/dev/null && [ "$(digest "$tmp")" = "$mine" ]; then
+  rm -f -- "$tmp"
+  exit 7
+fi
+# A third save landed meanwhile, or the swap back failed: whatever the
+# temporary name holds now is someone's version. Kept.
+mv -n -T -- "$tmp" "$target.conflict-$(date +%Y%m%d-%H%M%S)" 2>/dev/null
+exit 7

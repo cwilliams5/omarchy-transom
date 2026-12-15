@@ -12,12 +12,19 @@ var OWN_ID = "io.github.cwilliams5.transom"
 // offered in the menu; typed into transom.json they still load.
 var NEEDS_BAR_SERVICES = ["omarchy.media", "omarchy.indicators"]
 
+// Omarchy widgets never hosted, not even typed into transom.json: each copy
+// of Agents runs its own usage updates (requests to the AI providers it's
+// signed in to), with the providers its own settings switch off. A copy
+// here would have Transom's entry for settings, not the choices made on
+// the top bar's, and would ask every provider.
+var NOT_HOSTED = ["omarchy.agents"]
+
 // Whether an id in transom.json may be loaded as a hosted widget. Never
 // Transom's own: on its own bar it would hide with the taskbar it's the
 // way back to.
 function canHost(id, widgets) {
   var key = String(id || "")
-  if (key === OWN_ID || !widgets) return false
+  if (key === OWN_ID || !widgets || NOT_HOSTED.indexOf(key) >= 0) return false
   return Object.prototype.hasOwnProperty.call(widgets, key) && !!widgets[key]
 }
 
@@ -73,6 +80,24 @@ function needsDrawer(id, widgets, layout) {
   return canHost(id, widgets) && !widgets[String(id)].component && topBarPlace(layout, id) === ""
 }
 
+// The key Transom sets, with Omarchy's own setBarWidget, on an entry it put
+// in the top bar's drawer: the proof that it's Transom's to take out again.
+// An entry without it is the user's, however it got there (by hand, or a
+// shell.json from another machine).
+var MARK = "placedBy"
+
+// Whether the top bar's drawer has the only copy of a widget, and it's one
+// Transom put there (it carries the mark).
+function placedHere(layout, id) {
+  if (topBarPlace(layout, id) !== "drawer") return false
+  var entries = layout.tray
+  for (var i = 0; i < entries.length; i++) {
+    var entry = entries[i]
+    if (entry && typeof entry === "object" && entry.id === String(id)) return entry[MARK] === OWN_ID
+  }
+  return false
+}
+
 // What a row of the bar menu's "Omarchy widgets" page adds to the name.
 // here: ticked (on this bar). needs: needsDrawer. notAdded: Omarchy was
 // asked, and didn't add it. place: topBarPlace.
@@ -106,6 +131,6 @@ function argvPayload(id, payloadJson) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { OWN_ID: OWN_ID, NEEDS_BAR_SERVICES: NEEDS_BAR_SERVICES, canHost: canHost, menuList: menuList, argvPayload: argvPayload,
+  module.exports = { OWN_ID: OWN_ID, NEEDS_BAR_SERVICES: NEEDS_BAR_SERVICES, NOT_HOSTED: NOT_HOSTED, MARK: MARK, placedHere: placedHere, canHost: canHost, menuList: menuList, argvPayload: argvPayload,
     topBarPlace: topBarPlace, needsDrawer: needsDrawer, rowNote: rowNote, withId: withId }
 }

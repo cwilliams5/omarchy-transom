@@ -11,7 +11,9 @@ import Quickshell.Io
 // (`again`), so the last change is always read. done(state, text) says how
 // it went: "ok" (text is the file), "missing", "notfile" (a pipe, socket,
 // device or folder, or a link to one), "large" (over the cap),
-// "unreadable", or "slow" (past the deadline, or it never started).
+// "unreadable", or "slow" (past the deadline, or it never started); with
+// `digest`, the SHA-256 of what was read (for write-swap: a save checks the
+// file still holds it), else "".
 Item {
   id: reader
   visible: false
@@ -19,9 +21,9 @@ Item {
   property string path: ""
   property int cap: 262144
   property string script: ""
-  // The next read first makes the file private (read-capped --private).
-  property bool makePrivate: false
-  signal done(string state, string text)
+  // Each read also gives the digest of what it read (read-capped --digest).
+  property bool digest: false
+  signal done(string state, string text, string digest)
 
   property bool again: false
   property bool waiting: false
@@ -33,7 +35,7 @@ Item {
     if (reader.path === "" || reader.script === "") return
     if (reader.waiting) { reader.again = true; return }
     reader.waiting = true
-    proc.command = ["timeout", "-k", "1", "2", reader.script].concat(reader.makePrivate ? ["--private"] : [], [reader.path, String(reader.cap)])
+    proc.command = ["timeout", "-k", "1", "2", reader.script].concat(reader.digest ? ["--digest"] : [], [reader.path, String(reader.cap)])
     proc.running = true
     backstop.restart()
   }
@@ -81,7 +83,16 @@ Item {
     if (!reader.waiting) return
     reader.waiting = false
     var state = reader.stateOf(code, killed)
-    reader.done(state, state === "ok" ? String(out.text) : "")
+    var text = state === "ok" ? String(out.text) : ""
+    var sum = ""
+    if (state === "ok" && reader.digest) {
+      // The first line is the digest; a run that printed none is no read.
+      var line = text.indexOf("\n")
+      sum = line === 64 ? text.slice(0, 64) : ""
+      if (!/^[0-9a-f]{64}$/.test(sum)) state = "unreadable"
+      text = state === "ok" ? text.slice(65) : ""
+    }
+    reader.done(state, text, sum)
     if (reader.again) {
       reader.again = false
       reader.read()

@@ -9,8 +9,15 @@ import "Look.js" as Look
 // One run at a time: a question asked meanwhile is asked once more when the
 // run ends, so the last change always gets an answer and an older question's
 // answer is never used. The deadline wraps the whole pipeline, and the
-// output is cut at the source (CLAUDE.md rule 20); the helper bounds its own
-// image work (ImageMagick's time and memory limits).
+// output is cut at the source (CLAUDE.md rule 20).
+//
+// Only a still picture is asked about: Omarchy's current wallpaper, if it's
+// a regular file of at most 64 MB that starts as a JPEG, PNG or WebP does
+// (by its bytes, as ImageMagick goes by content, not by the name), handed to
+// the helper by path. A video wallpaper (Omarchy can set one) or anything
+// else gets no answer, so the text keeps the theme's color. The helper
+// bounds ImageMagick's memory, disk, time and threads and reads one frame;
+// its width, height and area limits are set here.
 //
 // ask(question) asks (question: what the caller asks about, handed back);
 // answered(answer, question) gives Look.clearAnswer's result ("" when the
@@ -24,6 +31,11 @@ Item {
   property color text: "white"
   property color contrast: "black"
   signal answered(string answer, string question)
+
+  readonly property string script: 'bg=$(readlink -e -- "$HOME/.local/state/omarchy/current/background") && [ -f "$bg" ] '
+    + '&& [ "$(stat -c %s -- "$bg")" -le 67108864 ] || exit 0\n'
+    + 'case $(head -c 12 -- "$bg" | od -An -tx1 | tr -d " \\n") in ffd8ff*|89504e470d0a1a0a*|52494646????????57454250) ;; *) exit 0 ;; esac\n'
+    + 'MAGICK_WIDTH_LIMIT=16384 MAGICK_HEIGHT_LIMIT=16384 MAGICK_AREA_LIMIT=128MP "$@" --background "$bg" | head -c 64'
 
   property bool waiting: false
   property bool again: false
@@ -42,7 +54,7 @@ Item {
     }
     sampler.waiting = true
     sampler.asked = sampler.latest
-    proc.command = ["timeout", "-k", "1", "8", "bash", "-c", "\"$@\" | head -c 64", "sample",
+    proc.command = ["timeout", "-k", "1", "8", "bash", "-c", sampler.script, "sample",
       "omarchy-bar-text-color", "bottom", String(sampler.barSize), Look.hex(sampler.text), Look.hex(sampler.contrast)]
     proc.running = true
     backstop.restart()
