@@ -185,7 +185,7 @@ function toText(layout) {
 
 // Qt's JSON.stringify leaves a lone surrogate (from an escaped one in the
 // file, like "\ud800") as it is, and UTF-8 can't hold it: written out, it
-// would become U+FFFD, a different value. Escaped again, it stays what it
+// would be dropped (Qt's write leaves it out), a different value. Escaped again, it stays what it
 // was. One can only be inside a string, where an escape is valid JSON.
 function escapeLoneSurrogates(text) {
   var s = String(text)

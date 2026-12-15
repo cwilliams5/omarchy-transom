@@ -10,7 +10,9 @@ import "Settings.js" as Settings
 //
 // write(digest, text) starts it (one at a time: the save waits for it).
 // done(state) says how it went: "saved"; "changed" (another program saved
-// since the read: nothing was written over it); "noswap" (this disk can't
+// since the read: nothing was written over it); "kept" (the same, and a
+// version caught between two other saves was kept beside the file);
+// "noswap" (this disk can't
 // swap files: nothing written); "failed" (a read-only folder, a full disk:
 // nothing written); "slow" (past the deadline, or it never started: not
 // known).
@@ -74,6 +76,7 @@ Item {
     if (killed || code === 124 || code === 137 || code < 0) return "slow"
     if (code === 0) return "saved"
     if (code === 7) return "changed"
+    if (code === 9) return "kept"
     if (code === 8) return "noswap"
     return "failed"
   }

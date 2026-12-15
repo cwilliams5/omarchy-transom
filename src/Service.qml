@@ -234,8 +234,9 @@ Item {
   // drawer carries a mark on its entry there (Hosting.MARK, set by
   // Omarchy's setBarWidget once the layout shows the widget arrived), and
   // only a marked entry is ever taken out: the proof sits on the entry, so a
-  // copy the user put there, or one in a shell.json from another machine,
-  // is never Transom's. Omarchy's layout is up to date by the time its
+  // copy the user put there (without the mark) is never Transom's. (The mark
+  // goes where Omarchy moves the entry, so Transom's entry dragged out and
+  // back is still Transom's.) Omarchy's layout is up to date by the time its
   // command returns, so it's what's judged, never the command's answer
   // ("ok" also comes when Omarchy did nothing, as with a clone on its bar).
   function putInDrawer(id) {
@@ -720,8 +721,9 @@ Item {
   // saveChange (rule 19): it shows at once and is queued; the file is read
   // afresh; every queued change is applied to what was read (a missing
   // file starts from the defaults; one with a problem is never written);
-  // the result is written once, then read back and compared, since a full
-  // disk otherwise reads as saved. Memory (layout) goes back to what's on
+  // the result is swapped in by write-swap, only if the file is still what
+  // was read (another program's save is never written over). Memory
+  // (layout) goes back to what's on
   // disk when a change couldn't be saved; showing the taskbar, the way
   // back, is kept apart (shownAnyway).
 
@@ -1000,7 +1002,6 @@ Item {
     var w = root.inFlight
     root.inFlight = null
     if (state === "saved") {
-      root.changeRetried = false
       root.saveError = ""
       root.settingsError = ""
       root.shownAnyway = false
@@ -1008,6 +1009,14 @@ Item {
       root.layoutText = w.text
       root.saveDone(true, w.layout)
       return
+    }
+    if (state === "kept") {
+      // Two other saves met Transom's: the version that would have been
+      // lost was kept beside the file. Said once, then as "changed".
+      console.warn("transom: " + root.configPath + " was saved by two other programs at the same moment as Transom's save; a version was kept beside it as a .conflict- file")
+      notices.run(["notify-send", "-a", "Transom", "Transom kept a copy of its settings file",
+        "Other programs saved " + root.configPath + " at the same moment as Transom. A version that would have been lost is kept beside it (a .conflict- file)."], { deadline: 5 })
+      state = "changed"
     }
     if (state === "changed" && !root.changeRetried) {
       root.changeRetried = true
@@ -1018,9 +1027,8 @@ Item {
       root.startSave()
       return
     }
-    root.changeRetried = false
     root.saveError = state === "changed" ? "it wasn't saved: the file kept changing while it was being saved"
-      : state === "noswap" ? "it wasn't saved: this disk can't replace the file safely (no atomic exchange)"
+      : state === "noswap" ? "it wasn't saved: the file can't be swapped safely there (no atomic exchange on that disk?)"
       : state === "slow" ? "it may not have been saved (the save didn't finish in time)"
       : "it couldn't be saved (is it, or its folder, read-only, or the disk full?)"
     console.warn("transom: not saved: " + root.configPath + ": " + root.saveError)
@@ -1035,6 +1043,8 @@ Item {
     var taken = root.saveTaking
     root.saveTaking = []
     root.saveStep = ""
+    // However this save ended, the next one may retry a change once more.
+    root.changeRetried = false
     if (saved && disk) root.lastGood = disk
     var shown = disk ? JSON.parse(JSON.stringify(disk)) : root.fallbackLayout()
     for (var q = 0; q < root.queuedEdits.length; q++) {

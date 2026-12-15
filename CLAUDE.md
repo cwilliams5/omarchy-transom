@@ -216,7 +216,9 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 ## Rules that must not be broken (and why)
 
 1. **Only ever write `~/.config/omarchy/transom.json`** (private to the
-   user's account, rule 19). Never `shell.json`,
+   user's account, rule 19; while a save runs, a hidden temporary file
+   beside it, and, only if two other programs save at the same moment as
+   Transom, a `transom.json.conflict-*` copy kept rather than lost). Never `shell.json`,
    Hyprland config or anything else. Two exceptions, each on a click only
    and by Omarchy's own `omarchy-shell shell` commands (Omarchy writes its
    own file, as when a widget is dragged):
@@ -230,9 +232,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
      out (`setPluginEnabled <id> false`) only if the drawer has the only
      copy and it carries the mark (`Hosting.placedHere`;
      `Service.toggleOmarchyWidget`). The proof sits on the entry: one the
-     user put there has no mark, whatever any other record says, and
-     Omarchy removes the first copy it finds, so a copy on show is never
-     risked. What's judged is the layout once a command is over, never its
+     user added has no mark, and Omarchy removes the first copy it finds,
+     so a copy on show is never risked. (The mark goes where Omarchy moves
+     the entry: Transom's entry, dragged out of the drawer and back, is
+     still Transom's.) What's judged is the layout once a command is over, never its
      answer: "ok" also comes when Omarchy did nothing (a clone of the
      widget on its bar). (A first version kept a list in transom.json: a
      failed command or a hand re-add made it wrong in both directions.)
@@ -396,13 +399,22 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     the new text (on its stdin, never its command line) to a private
     temporary file beside the file (beside its target, for a link: the
     link stays a link), checks it's whole (a full disk cuts it short:
-    nothing written), swaps the two in one step (`mv --exchange`, Linux's
-    atomic exchange), then checks what came out against the digest. If
-    another program saved in between, the two swap back, its version
-    stays, and the service reads again and applies the same changes on
-    top, once; a second time it gives up and says so. A version caught
-    between two other saves is kept as `transom.json.conflict-<time>`,
-    never deleted. Where the disk can't swap files, nothing is written:
+    nothing written), syncs it to disk (the writer it replaced, Qt's
+    `QSaveFile`, did; the kernel's flush on a plain rename doesn't come
+    with an exchange), swaps the two in one step (`mv --exchange`, Linux's
+    atomic exchange), then checks what came out against the digest, and
+    that the name still leads where it did (a link re-pointed, a file
+    turned into a link). If another program changed it in between, the
+    two swap back, its version stays, and the service reads again and
+    applies the same changes on top, once; a second time it gives up and
+    says so. Should yet another program save during that same instant,
+    the version that would be lost is kept beside the file as
+    `transom.json.conflict-<time>-<random>` and the user is told (a
+    notification). A read-only file isn't written (someone made it so).
+    Stopped by its deadline before the swap, the helper removes its
+    temporary file; after it, it ignores the stop until the check and
+    its clean-up are done (milliseconds; only the kill a second later
+    could cut that short). Where the disk can't swap files, nothing is written:
     a check followed by a plain replace could still lose a save (the
     marketplace reviewer's #18192, #18281, #18327: they pass only the
     exchange). A write past its deadline isn't known to have landed, so
@@ -860,7 +872,7 @@ there and on a virtual second monitor).
   screen, nothing written outside temp folders):
   - `node tests/run.js` (156 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (51 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (59 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
@@ -868,9 +880,10 @@ there and on a virtual second monitor).
     code (every `timeout` has `-k` and wraps its pipeline, every collected
     output is capped, no `FileView` reads), `write-swap` (a save, a file
     changed since its read, missing then made, cut short, a symlink, a
-    disk that can't swap, a save landing mid-swap), and `check-async-icons.py` over
+    disk that can't swap, a save landing mid-swap, a read-only file, a
+    pipe, a stop before and after the swap, a link re-pointed), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (229 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (232 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -896,7 +909,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about thirteen hours: over three minutes a mutant) plants each of the 260 entries in
+    test, about thirteen hours: over three minutes a mutant) plants each of the 272 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
@@ -918,8 +931,8 @@ there and on a virtual second monitor).
     (`Tray.qml` → `IconSource.trayIcon`, the launcher icon by id and
     title), the strip's budget (`Tasks.qml` → `hasLivePreview`); that the
     bars wait for the first read (only that a fresh install gets them);
-    and `CappedRead`'s backstop and stale exits (a helper that stalls past
-    5 s). The list changes' call sites (`Tray.qml`, `QuickLaunch.qml`,
+    and `CappedRead`'s and `CappedWrite`'s backstops and stale exits (a
+    helper that stalls past its deadline and the kill). The list changes' call sites (`Tray.qml`, `QuickLaunch.qml`,
     `BarMenu.qml`: the model functions are tested in node, and the service
     path with a pin and a hide shaped like Tray's), the agent watch's
     re-point once the file is found (the race it closes can't be made to

@@ -709,8 +709,8 @@
   {
     "name": "r5-failed-save-says-saved",
     "file": "src/Service.qml",
-    "find": "    if (state === \"saved\") {\n      root.changeRetried = false",
-    "replace": "    if (state === \"saved\" || state === \"failed\") {\n      root.changeRetried = false",
+    "find": "    if (state === \"saved\") {\n      root.saveError = \"\"",
+    "replace": "    if (state === \"saved\" || state === \"failed\") {\n      root.saveError = \"\"",
     "why": "a write that failed (a read-only folder) is counted as saved"
   },
   {
@@ -1024,8 +1024,8 @@
   {
     "name": "write-not-read-back",
     "file": "src/Service.qml",
-    "find": "    if (state === \"saved\") {\n      root.changeRetried = false",
-    "replace": "    if (state === \"saved\" || state === \"slow\") {\n      root.changeRetried = false",
+    "find": "    if (state === \"saved\") {\n      root.saveError = \"\"",
+    "replace": "    if (state === \"saved\" || state === \"slow\") {\n      root.saveError = \"\"",
     "why": "a write past its deadline, not known to have landed, is counted as saved"
   },
   {
@@ -1696,21 +1696,21 @@
   {
     "name": "swap-any-displaced",
     "file": "src/write-swap",
-    "find": "if [ \"$(digest \"$tmp\")\" = \"$want\" ]; then\n  rm -f -- \"$tmp\"\n  exit 0",
-    "replace": "if true; then\n  rm -f -- \"$tmp\"\n  exit 0",
+    "find": "if [ -f \"$tmp\" ] && [ ! -L \"$tmp\" ] && [ \"$(digest \"$tmp\")\" = \"$want\" ] \\\n",
+    "replace": "if [ -f \"$tmp\" ] && [ ! -L \"$tmp\" ] \\\n",
     "why": "another program's save between the read and the swap is deleted"
   },
   {
     "name": "swap-never-back",
     "file": "src/write-swap",
-    "find": "if mv --exchange -T -- \"$tmp\" \"$target\" 2>/dev/null && [ \"$(digest \"$tmp\")\" = \"$mine\" ]; then",
+    "find": "if mv --exchange -T -- \"$tmp\" \"$target\" 2>/dev/null && [ -f \"$tmp\" ] && [ ! -L \"$tmp\" ] && [ \"$(digest \"$tmp\")\" = \"$mine\" ]; then",
     "replace": "if true; then",
     "why": "on a conflict, the other program's version is deleted, not put back"
   },
   {
     "name": "swap-plain-fallback",
     "file": "src/write-swap",
-    "find": "if ! mv --exchange -T -- \"$tmp\" \"$target\" 2>/dev/null; then\n  [ -e \"$target\" ] || exit 7\n  exit 8\nfi",
+    "find": "if ! mv --exchange -T -- \"$tmp\" \"$target\" 2>/dev/null; then\n  rm -f -- \"$tmp\"\n  [ -e \"$target\" ] || exit 7\n  exit 8\nfi",
     "replace": "if ! mv --exchange -T -- \"$tmp\" \"$target\" 2>/dev/null; then\n  mv -T -- \"$tmp\" \"$target\" && exit 0\n  exit 8\nfi",
     "why": "where the disk can't swap, a plain replace (check-then-replace) can lose another program's save"
   },
@@ -1731,7 +1731,7 @@
   {
     "name": "swap-conflict-dropped",
     "file": "src/write-swap",
-    "find": "mv -n -T -- \"$tmp\" \"$target.conflict-$(date +%Y%m%d-%H%M%S)\" 2>/dev/null",
+    "find": "mv -n -T -- \"$tmp\" \"$target.conflict-$(date +%Y%m%d-%H%M%S)-${tmp##*.}\" 2>/dev/null",
     "replace": "rm -f -- \"$tmp\"",
     "why": "a version caught between two other saves is deleted, not kept beside the file"
   },
@@ -1766,15 +1766,15 @@
   {
     "name": "change-retried-forever",
     "file": "src/Service.qml",
-    "find": "      root.changeRetried = true\n",
-    "replace": "",
+    "find": "    if (state === \"changed\" && !root.changeRetried) {\n      root.changeRetried = true\n",
+    "replace": "    if (state === \"changed\" && !root.changeRetried) {\n",
     "why": "a file that keeps changing is saved over and over, never said"
   },
   {
     "name": "noswap-said-saved",
     "file": "src/Service.qml",
-    "find": "    if (state === \"saved\") {\n      root.changeRetried = false",
-    "replace": "    if (state === \"saved\" || state === \"noswap\") {\n      root.changeRetried = false",
+    "find": "    if (state === \"saved\") {\n      root.saveError = \"\"",
+    "replace": "    if (state === \"saved\" || state === \"noswap\") {\n      root.saveError = \"\"",
     "why": "on a disk that can't swap files, a change that wasn't written is counted as saved"
   },
   {
@@ -1818,5 +1818,89 @@
     "find": "\"$@\" --background \"$bg\" | head -c 64",
     "replace": "\"$@\" | head -c 64",
     "why": "the helper samples whatever the link points to by then, not the picture that was checked"
+  },
+  {
+    "name": "swap-not-synced",
+    "file": "src/write-swap",
+    "find": "sync -d -- \"$tmp\" || exit 6\n",
+    "replace": "",
+    "why": "the new text isn't on the disk before it replaces the old file: a crash just after a click can leave it empty"
+  },
+  {
+    "name": "swap-read-only-written",
+    "file": "src/write-swap",
+    "find": "if [ -e \"$target\" ] && [ ! -w \"$target\" ]; then exit 6; fi\n",
+    "replace": "",
+    "why": "a read-only settings file (someone pinned it) is rewritten and made writable"
+  },
+  {
+    "name": "swap-pipe-swapped",
+    "file": "src/write-swap",
+    "find": "if [ -e \"$target\" ] && [ ! -f \"$target\" ]; then exit 7; fi\n",
+    "replace": "",
+    "why": "a pipe where the file was is swapped out for a plain file, and the save hangs reading it"
+  },
+  {
+    "name": "swap-stop-leaves-temp",
+    "file": "src/write-swap",
+    "find": "trap 'exit 6' TERM INT HUP\n",
+    "replace": "",
+    "why": "a save stopped by its deadline before the swap leaves its temporary file behind"
+  },
+  {
+    "name": "swap-stop-mid-check",
+    "file": "src/write-swap",
+    "find": "trap '' TERM INT HUP\ntrap - EXIT\n",
+    "replace": "trap - EXIT\n",
+    "why": "a save stopped by its deadline just after the swap leaves a version half-handled in a hidden file"
+  },
+  {
+    "name": "swap-link-unchecked",
+    "file": "src/write-swap",
+    "find": "  && { [ -z \"$was_link\" ] || [ \"$(readlink -e -- \"$file\")\" = \"$target\" ]; }; then",
+    "replace": "  ; then",
+    "why": "a link re-pointed during a save is reported saved while the change lands in the old file"
+  },
+  {
+    "name": "swap-displaced-link-kept",
+    "file": "src/write-swap",
+    "find": "if [ -f \"$tmp\" ] && [ ! -L \"$tmp\" ] && [ \"$(digest \"$tmp\")\" = \"$want\" ] \\\n",
+    "replace": "if [ \"$(digest \"$tmp\")\" = \"$want\" ] \\\n",
+    "why": "a file turned into a link during a save (a dotfile manager adopting it) loses the link"
+  },
+  {
+    "name": "swap-conflict-same-name",
+    "file": "src/write-swap",
+    "find": "\"$target.conflict-$(date +%Y%m%d-%H%M%S)-${tmp##*.}\"",
+    "replace": "\"$target.conflict-$(date +%Y%m%d-%H%M%S)\"",
+    "why": "a second conflict in the same second is left as a hidden temporary file"
+  },
+  {
+    "name": "kept-not-said",
+    "file": "src/Service.qml",
+    "find": "      notices.run([\"notify-send\", \"-a\", \"Transom\", \"Transom kept a copy of its settings file\",",
+    "replace": "      if (false) notices.run([\"notify-send\", \"-a\", \"Transom\", \"Transom kept a copy of its settings file\",",
+    "why": "a version kept beside the file is never mentioned to the user"
+  },
+  {
+    "name": "kept-not-retried",
+    "file": "src/Service.qml",
+    "find": "      state = \"changed\"\n    }\n    if (state === \"changed\" && !root.changeRetried) {",
+    "replace": "    }\n    if (state === \"changed\" && !root.changeRetried) {",
+    "why": "after two other saves met Transom's, its change is dropped instead of applied on top"
+  },
+  {
+    "name": "retry-flag-stuck",
+    "file": "src/Service.qml",
+    "find": "    // However this save ended, the next one may retry a change once more.\n    root.changeRetried = false\n",
+    "replace": "",
+    "why": "after one collision, every later one is given up at once"
+  },
+  {
+    "name": "bytes-as-units",
+    "file": "src/CappedWrite.qml",
+    "find": "String(Settings.utf8Length(text))",
+    "replace": "String(text.length)",
+    "why": "a save holding any non-ASCII text is refused as cut short"
   }
 ]

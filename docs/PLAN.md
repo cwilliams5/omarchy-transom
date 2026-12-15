@@ -540,9 +540,10 @@ a live check, the full mutation check on the final commit, and one push.
   - `Hosting.js`: `topBarPlace` (on show, in the drawer, nowhere; two copies
     count as on show), `needsDrawer`, `rowNote`.
   - `Service.toggleOmarchyWidget`: ticked on, or ticked but blank, asks
-    Omarchy to put it first in the drawer; unticked takes it out, only if
-    Transom put it there (bar option `drawerWidgets`) and the drawer has the
-    only copy. Where the top bar has a widget comes from the live
+    Omarchy to put it first in the drawer; unticked takes it out only if
+    Transom put it there and the drawer has the only copy (first a list in
+    transom.json, then, after the reviewer prediction below, a mark on the
+    entry: P2). Where the top bar has a widget comes from the live
     `shell.barConfig`, not a file read.
   - `BarMenu.qml`: each row says which; a note under the rows says why while
     any isn't built; the main page's "Omarchy widgets" row counts the blank
@@ -553,9 +554,8 @@ a live check, the full mutation check on the final commit, and one push.
     set, so never: taken out.
   - Unticking is safe for widgets with another kind (`omarchy.menu` is also
     the menu): Omarchy only drops the bar entry (`PluginRegistry.setEnabled`).
-  - Accepted: a widget Transom placed, that the user took out of the drawer
-    and later put back there by hand, still counts as Transom's; a copy
-    shows in the drawer, and a widget's shortcut opens the first copy.
+  - Accepted: a copy shows in the drawer, and a widget's shortcut opens the
+    first copy.
   - Rejected: compiling Omarchy's widget files in Transom (works around 4.6's
     design and its scoping); only asking upstream (Cody doubts it'd land).
 - [x] **R11, one fresh review of the drawer change** (`5b5b004..a7955b9`,
@@ -634,8 +634,42 @@ a live check, the full mutation check on the final commit, and one push.
     P10.
   - For Cody: GitHub's private vulnerability reporting is off on the repo;
     the reviewer asks for it before sending a confidential note.
-- [ ] R12, one fresh review of the night's changes.
-- [ ] The full mutation check on the final commit (260 entries, about 17 h).
+- [x] **R12, a fresh review of those changes** (`78a2e98..5a55d01`,
+  `transom-review12-delta.md`, 2026-12-15). No critical or high; the
+  stdin path measured whole (250 KB of multibyte text through
+  `Process.write`), the digest the same on both sides, every failure path
+  closed. Fixed, each with a check:
+  - **R12-M1 No sync before the swap**: Qt's `QSaveFile` synced before its
+    rename, and the kernel's flush on a plain rename isn't in the exchange
+    path, so a crash just after a click could leave the file empty with
+    the old version gone. `sync -d` on the temp file first.
+  - R12-L2 a read-only `transom.json` was rewritten (an exchange checks the
+    folder, not the file): left alone now, as the old writer did.
+  - R12-L3 a deadline stop just after the swap could leave a version in a
+    hidden file: the helper ignores the stop from the swap until its check
+    and clean-up are done; before the swap a stop removes the temp file.
+  - R12-L4 `changeRetried` stayed set when a retried save ended another way:
+    reset at every save's end (`saveDone`).
+  - R12-L5 a link re-pointed, or a file turned into a link, during a save:
+    the name must still lead where it did after the swap, and the
+    displaced one must be a plain file, else it's swapped back.
+  - R12-L6 a version kept between two other saves wasn't said, and a second
+    in the same second was left hidden: exit 9, a notification, and the
+    temp file's random part in the name.
+  - Claims: the comments on the read-back and "another machine's"
+    `shell.json`, rule 1 (temp and conflict files; the mark moves with the
+    entry), the README's conflict wording and its "What it changes", the
+    no-exchange message, the lone-surrogate comment, this plan's record
+    text.
+  - Tests: a stop before and after the swap, a FIFO, a read-only file, the
+    sync before the exchange, a re-pointed link, a file turned into a link,
+    two conflicts in one second (scripts); a kept copy said, the retry
+    counted in the log, text beyond ASCII saved whole, the old read-back
+    check renamed (widget). Twelve mutations.
+  - Accepted: a kill (not the polite stop) mid-check; `CappedWrite`'s
+    backstop and stale exits untested, as `CappedRead`'s; WebP and a
+    FIFO wallpaper checked by reading.
+- [ ] The full mutation check on the final commit (272 entries, about 18 h).
 - [ ] Release 0.3.1, the target commit of #17761 updated, the reply (a
   holding reply went out 2026-12-14: requests close after 7 days' silence).
 

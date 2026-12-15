@@ -70,6 +70,7 @@ cat > "$dir/repo/src/write-swap" <<WRAP
 #!/bin/bash
 if [ -e "$dir/race" ]; then sed "s/__N__/\$(date +%N)/" "$dir/race" > "\$1"; [ -e "$dir/raceall" ] || rm "$dir/race"; fi
 [ -e "$dir/noexchange" ] && export PATH="$dir/noxbin:\$PATH"
+[ -e "$dir/keep" ] && export PATH="$dir/keepbin:\$PATH"
 [ -e "$dir/hangwrite" ] && sleep 7
 if [ -e "$dir/full" ]; then head -c 10 | "$dir/repo/src/write-swap.real" "\$@"; exit; fi
 exec "$dir/repo/src/write-swap.real" "\$@"
@@ -841,7 +842,7 @@ check "no icon came out as Quickshell's 'missing' picture" "$(grep -c 'Could not
 # never asks. As on Omarchy's bar, what's drawn on the bar takes the answer
 # (barForeground) while cards and hosted widgets' panels keep the theme's
 # text color (foreground).
-btcs() { wc -l < "$dir/btc.log" 2>/dev/null || echo 0; }
+btcs() { { wc -l < "$dir/btc.log"; } 2>/dev/null || echo 0; }
 wallpaper() { ln -nsf "$home/.local/state/omarchy/current/theme/backgrounds/$1.png" "$home/.local/state/omarchy/current/background"; }
 check "an opaque bar never asks about the wallpaper" "$(btcs),$(st .mist),$(st '.barFg == .themeText'),$(st '.inverse == .themeBg')" "0,false,true,true"
 printf '#123456' > "$dir/btc"; wt look none >/dev/null; waitst .barFg "#123456"
@@ -1115,9 +1116,10 @@ ipc transom set bar '{"autohide": true}' >/dev/null; sleep 1.2
 check "another program's save between the read and the write is kept, and the change goes on top" \
   "$(file '[._edit, .bar.autohide]' | tr -d ' '),$(st .problem),$(grep -c 'changed while it was being saved' "$dir/log.txt")" '["byhand",true],,1'
 printf '{ "_edit": "again", "_n": "__N__", "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/race"; touch "$dir/raceall"
+n=$(grep -c 'changed while it was being saved' "$dir/log.txt")
 ipc transom set bar '{"autohide": false}' >/dev/null; sleep 1.6; rm -f "$dir/race" "$dir/raceall"
-check "...one that keeps changing: the other program's version stays, and it's said" \
-  "$(file '[._edit, .bar.autohide]' | tr -d ' '),$(st '.problem | test("kept changing")')" '["again",null],true'
+check "...one that keeps changing: tried once more, then the other program's version stays, and it's said" \
+  "$(file '[._edit, .bar.autohide]' | tr -d ' '),$(st '.problem | test("kept changing")'),$(( $(grep -c 'changed while it was being saved' "$dir/log.txt") - n ))" '["again",null],true,1'
 ipc transom set bar '{"autohide": false}' >/dev/null; sleep 0.8
 check "...the next save clears it" "$(st .problem),$(file '[._edit, .bar.autohide]' | tr -d ' ')" ',["again",false]'
 # A disk that can't swap files: nothing written (a plain replace could lose
@@ -1125,13 +1127,22 @@ check "...the next save clears it" "$(st .problem),$(file '[._edit, .bar.autohid
 cp "$cfgfile" "$dir/before-nox.json"; touch "$dir/noexchange"
 ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.8; rm "$dir/noexchange"
 check "a disk that can't swap files: nothing written, and said" \
-  "$(cmp -s "$dir/before-nox.json" "$cfgfile" && echo same),$(st '.problem | test("replace the file safely")')" "same,true"
+  "$(cmp -s "$dir/before-nox.json" "$cfgfile" && echo same),$(st '.problem | test("swapped safely")')" "same,true"
 ipc transom set bar '{"autohide": false}' >/dev/null; sleep 0.8
 # A write past its deadline: not known to have landed, so never counted as
 # saved, and said.
 touch "$dir/hangwrite"; ipc transom set bar '{"autohide": true}' >/dev/null; sleep 6.5; rm "$dir/hangwrite"
 check "a write past its deadline isn't counted as saved, and it's said" "$(st '.problem | test("may not have been saved")')" "true"
 ipc transom set bar '{"autohide": false}' >/dev/null; sleep 0.8
+# Two other programs saving during the same instant as Transom: the
+# version caught between is kept beside the file, and it's said.
+mkdir -p "$dir/keepbin"
+printf '#!/bin/sh\nn=$(( $(cat "%s/mvkeep" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvkeep"\n[ $n = 2 ] && printf "{ \\"_third\\": true }\\n" > "%s"\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$cfgfile" > "$dir/keepbin/mv"; chmod +x "$dir/keepbin/mv"
+rm -f "$dir/mvkeep"; touch "$dir/keep"; printf '{ "_edit": "first", "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/race"
+: > "$dir/calls.txt"; ipc transom set bar '{"locked": true}' >/dev/null; sleep 1.6; rm -f "$dir/keep"
+check "two other programs' saves meeting Transom's: the one caught between kept beside the file, said, and the change on top" \
+  "$(cat "$home"/.config/omarchy/transom.json.conflict-* 2>/dev/null | tr -d ' \n'),$(grep -c '^notify-send .*kept a copy' "$dir/calls.txt"),$(file '[._edit, .bar.locked]' | tr -d ' ')" '{"_third":true},1,["first",true]'
+rm -f "$home"/.config/omarchy/transom.json.conflict-*; ipc transom set bar '{"locked": null}' >/dev/null; sleep 0.8
 check "...nothing left beside the file by any of them" "$(ls -A "$home/.config/omarchy" | grep -c -E '^\.transom\.json\.|conflict')" "0"
 # A file the save can't use that the watcher never saw (behind a replaced
 # symlink): the save's own read refuses it, and nothing is written over.
@@ -1161,10 +1172,14 @@ check "...and still said once the file reads fine (it wasn't the file)" "$(st '.
 ipc transom set bar '{"autohide": false}' >/dev/null; sleep 0.8
 check "...until a save works" "$(st .problem),$(file .bar.autohide)" ",false"
 
-# A read-back that's only too slow counts as saved: the write reported
-# success, and the read for the bar shows what's there.
+# The read for the bar after a save, only too slow: the save stands (it
+# was written), and that read is tried again.
 rm -f "$dir/slowcount"; echo 2 > "$dir/slowat"; ipc transom set bar '{"autohide": true}' >/dev/null; sleep 3.5; rm -f "$dir/slowat"; sleep 0.5
-check "a save whose read-back was only too slow isn't said to have failed" "$(st .problem),$(file .bar.autohide)" ",true"
+check "a save whose following read for the bar was too slow isn't said to have failed" "$(st .problem),$(file .bar.autohide)" ",true"
+# Text beyond ASCII is written whole (its length counted in bytes).
+ipc transom set bar "$(printf '{"_note": "caf\xc3\xa9 \xe2\x9c\x93 \xf0\x9f\x98\x80"}')" >/dev/null; sleep 0.8
+check "text beyond ASCII is saved whole" "$(st .problem),$(file ._note),$(file .bar._note)" ",null,\"café ✓ 😀\""
+ipc transom set bar '{"_note": null}' >/dev/null; sleep 0.8
 
 # The asynchronous save's promises: a change shows at once; one made while
 # a save runs shows at once too, stays shown when the first save ends, and
