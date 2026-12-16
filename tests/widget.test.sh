@@ -110,7 +110,7 @@ Item {
 EOF
 
 # Every command Transom runs, logged instead of run.
-for c in omarchy omarchy-shell omarchy-launch-tui uwsm-app gtk-launch xdg-terminal-exec notify-send; do
+for c in omarchy omarchy-shell omarchy-launch-tui omarchy-launch-editor uwsm-app gtk-launch xdg-terminal-exec notify-send; do
   printf '#!/bin/sh\necho "%s $*" >> "%s/calls.txt"\n' "$c" "$dir" > "$dir/bin/$c"
   chmod +x "$dir/bin/$c"
 done
@@ -425,6 +425,7 @@ ShellRoot {
       return "ok"
     }
     function launch(id: string): string { svc.launchEntry({ id: id, runInTerminal: false }); return "ok" }
+    function openFile(): string { svc.openSettingsFile(); return "ok" }
     function setIcon(on: bool): string { svc.setTopBarIconShown(on); return "ok" }
     function layout(on: bool): string { fakeShell.widgetOnLayout = on; return String(svc.widgetOnBar) }
     // Several changes in one tick, as a script or a fast hand could make.
@@ -1339,6 +1340,11 @@ check "Omarchy's Agents widget is never hosted, even typed into the file, and th
 check "an app starts through gtk-launch, its id after \"--\"" "$(grep -c -- '^uwsm-app -- gtk-launch -- transom-test.desktop$' "$dir/calls.txt")" "1"
 
 check "no QML errors in the rest either" "$(qml_errors)" ""
+
+# "Transom settings…" opens the file in Omarchy's default editor, by a
+# command Omarchy has (4.6 dropped the one 4.5 had for config files).
+: > "$dir/calls.txt"; wt openFile >/dev/null; sleep 0.5
+check "the settings file opens in Omarchy's editor" "$(grep -c -x -F "omarchy-launch-editor $cfgfile" "$dir/calls.txt")" "1"
 
 [ $fail = 0 ] || { echo "--- shell log (last 30 lines)"; tail -30 "$dir/log.txt"; }
 exit $fail

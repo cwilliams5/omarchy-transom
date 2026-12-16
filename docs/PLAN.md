@@ -697,6 +697,14 @@ a live check, the full mutation check on the final commit, and one push.
 - [x] Those five, and every `write-swap` entry, run again on `9db7ec4`
   (2026-12-16): 17 of 17 killed. With the 267 above (the rest of the code
   unchanged since), every one of the 271 entries is killed.
+- [x] **"Transom settings…" opened nothing on Omarchy 4.6** (found by the
+  maintainer, 2026-12-16): it ran `omarchy launch config editor`, a
+  launcher 4.6 removed, detached, so the error went unseen. Now
+  `omarchy-launch-editor <path>` as an argument list (in 4.5 and 4.6). A
+  static check fails on any Omarchy command in the code that the installed
+  Omarchy lacks (it named this one on the old code); a widget check opens
+  the file through a stand-in; one mutation. Every other command checked:
+  all still there.
 - [ ] Release 0.3.1, the target commit of #17761 updated, the reply (a
   holding reply went out 2026-12-14: requests close after 7 days' silence).
 

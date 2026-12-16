@@ -1159,8 +1159,10 @@ Item {
 
   // Opens the user's settings file in the editor, creating it first.
   function openSettingsFile() {
+    // Omarchy's default editor (Omarchy 4.6 dropped the launcher 4.5 had for
+    // config files; this one is in both).
     // detached-ok: an editor window, which outlives what started it.
-    var open = function() { Util.execDetached("omarchy launch config editor " + Util.shellQuote(root.configPath)) }
+    var open = function() { Util.execArgv(["omarchy-launch-editor", root.configPath]) }
     if (root.userConfigExists) {
       open()
       return

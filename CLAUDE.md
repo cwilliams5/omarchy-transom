@@ -694,6 +694,13 @@ there and on a virtual second monitor).
     `pluginRegistry` (`shell.qml`, the service loader): in
     `Component.onCompleted` they're still unset, so anything keyed on them
     (a clear look) happens on their change, not at completion;
+  - `omarchy-launch-config-editor` (4.5's "open a config file" launcher,
+    which also posted a toast) is gone: `omarchy launch config editor`
+    answers "Unknown Omarchy command", and a detached run says nothing, so
+    the bar menu's "Transom settings…" opened nothing until 0.3.1.
+    `omarchy-launch-editor <path>` (in 4.5 too) opens the default editor.
+    `tests/scripts.test.sh` checks that every Omarchy command in the code
+    exists in the installed Omarchy;
   - Omarchy's Style reads its Hyprland options in one batched call
     (`hyprctl -j --batch getoption ...`);
   - every Lua call Transom's actions use still exists in Hyprland 0.57.2
@@ -872,7 +879,7 @@ there and on a virtual second monitor).
   screen, nothing written outside temp folders):
   - `node tests/run.js` (156 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (59 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (60 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
@@ -883,7 +890,7 @@ there and on a virtual second monitor).
     disk that can't swap, a save landing mid-swap, a read-only file, a
     pipe, a stop before and after the swap, a link re-pointed), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (232 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (233 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -909,7 +916,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about thirteen hours: over three minutes a mutant) plants each of the 271 entries in
+    test, about thirteen hours: over three minutes a mutant) plants each of the 272 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

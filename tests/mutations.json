@@ -1895,5 +1895,12 @@
     "find": "String(Settings.utf8Length(text))",
     "replace": "String(text.length)",
     "why": "a save holding any non-ASCII text is refused as cut short"
+  },
+  {
+    "name": "settings-opener-gone",
+    "file": "src/Service.qml",
+    "find": "    var open = function() { Util.execArgv([\"omarchy-launch-editor\", root.configPath]) }",
+    "replace": "    var open = function() { Util.execDetached(\"omarchy launch config editor \" + Util.shellQuote(root.configPath)) }",
+    "why": "\"Transom settings…\" runs a command Omarchy 4.6 no longer has: nothing opens"
   }
 ]

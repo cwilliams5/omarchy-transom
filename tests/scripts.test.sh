@@ -216,6 +216,38 @@ mkdir -p "$dir/qml"
 printf 'import QtQuick\nImage { asynchronous: true; source: "image://icon/x" }\n' > "$dir/qml/Bad.qml"
 check "...the check itself fails an asynchronous theme icon" "$(python3 "$repo/tests/check-async-icons.py" "$dir/qml" >/dev/null 2>&1; echo $?)" "1"
 
+# Every Omarchy command Transom runs exists in the Omarchy installed here:
+# Omarchy 4.6 dropped omarchy-launch-config-editor, and the bar menu's
+# "Transom settings…" opened nothing, silently (a detached run). Both forms:
+# a script name ("omarchy-launch-tui ...", ["omarchy-agent", ...]) and the
+# dispatcher's words ("omarchy launch or focus tui btop", resolved as
+# Omarchy does, the longest run of words that names a script).
+missing=$(python3 - "$repo/src" "${OMARCHY_PATH:-/usr/share/omarchy}/bin" <<'CMDCHECK'
+import os, re, sys
+src, bindir = sys.argv[1], sys.argv[2]
+have = set(os.listdir(bindir))
+# Layer-shell namespaces, not commands.
+names = {"omarchy-bar", "omarchy-bar-mist"}
+out = []
+for root, _, files in os.walk(src):
+    for f in sorted(files):
+        if not f.endswith((".qml", ".js")):
+            continue
+        for n, line in enumerate(open(os.path.join(root, f), encoding="utf-8"), 1):
+            if line.lstrip().startswith("//"):
+                continue
+            for m in re.finditer(r'"(omarchy-[a-z][a-z-]*)[" ]', line):
+                if m.group(1) not in names and m.group(1) not in have:
+                    out.append(f"{f}:{n} {m.group(1)}")
+            for m in re.finditer(r'"omarchy((?: [a-z][a-z0-9-]*)+)', line):
+                words = m.group(1).split()
+                if not any("omarchy-" + "-".join(words[:k]) in have for k in range(len(words), 0, -1)):
+                    out.append(f"{f}:{n} omarchy{m.group(1)}")
+print("\n".join(out))
+CMDCHECK
+)
+check "every Omarchy command Transom runs exists in the Omarchy installed here" "$missing" ""
+
 # read-capped --digest: the SHA-256 of what it prints comes first (NUL
 # bytes counted as the \001 it prints), the file as before after it.
 printf '{"d": 1}\n' > "$dir/dg.json"
