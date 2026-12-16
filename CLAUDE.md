@@ -412,7 +412,9 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     `transom.json.conflict-<time>-<random>` and the user is told (a
     notification). A read-only file isn't written (someone made it so).
     Stopped by its deadline before the swap, the helper removes its
-    temporary file (bash runs the EXIT trap on a stop too); after it, it
+    temporary file (its own TERM trap, which matters: GNU `timeout`
+    signals the script and then its process group, and under load bash
+    without one lost its EXIT trap, 3 leaks in 3 runs; 0 in 6 with it); after it, it
     ignores the stop until the check and its clean-up are done (milliseconds; only the kill a second later
     could cut that short). Where the disk can't swap files, nothing is written:
     a check followed by a plain replace could still lose a save (the

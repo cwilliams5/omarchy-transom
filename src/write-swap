@@ -49,9 +49,10 @@ if [ -e "$target" ] && [ ! -f "$target" ]; then exit 7; fi
 if [ -e "$target" ] && [ ! -w "$target" ]; then exit 6; fi
 
 tmp=$(mktemp -p "$(dirname -- "$target")" ".$(basename -- "$target").XXXXXX") || exit 6
-# Until the swap, the temporary file holds only the new text: an exit, or
-# a stop (bash runs its EXIT trap on TERM, INT and HUP too), removes it.
+# Until the swap, the temporary file holds only the new text: a stop
+# removes it. (Bash runs no EXIT trap for a signal it doesn't trap.)
 trap 'rm -f -- "$tmp"' EXIT
+trap 'exit 6' TERM INT HUP
 head -c $((cap + 1)) > "$tmp" || exit 6
 # Short, or over the cap: a full disk, or a write cut off.
 [ "$(stat -c %s -- "$tmp")" = "$bytes" ] && [ "$bytes" -le "$cap" ] || exit 6

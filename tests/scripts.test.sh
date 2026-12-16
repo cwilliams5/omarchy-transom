@@ -308,19 +308,21 @@ check "...a pipe where the file was: left alone at once, never swapped out even 
 rm "$w/fifo.json"
 # The new text reaches the disk before it replaces anything.
 mkdir -p "$dir/syncbin"
-printf '#!/bin/sh\necho "sync $*" >> "%s/order"\nexec /usr/bin/sync "$@"\n' "$dir" > "$dir/syncbin/sync"
+# (A logging stand-in: a real sync can take seconds on a busy disk, and the
+# stop checks below time the steps before the swap.)
+printf '#!/bin/sh\necho "sync $*" >> "%s/order"\n' "$dir" > "$dir/syncbin/sync"
 printf '#!/bin/sh\necho "mv $*" >> "%s/order"\nexec /usr/bin/mv "$@"\n' "$dir" > "$dir/syncbin/mv"; chmod +x "$dir/syncbin/sync" "$dir/syncbin/mv"
 : > "$dir/order"; printf '{"s": 1}\n' > "$w/t.json"
 PATH="$dir/syncbin:$PATH" ws '{"s": 2}' "$w/t.json" "$(sum "$w/t.json")" 8 1000 >/dev/null
 check "...the new text synced to disk before the swap" "$(cut -d' ' -f1,2 "$dir/order" | paste -sd'|')" "sync -d|mv --exchange"
 # Stopped by its deadline: before the swap, nothing written and nothing
 # left; after it, the check and its clean-up finish first.
-printf '#!/bin/sh\nn=$(( $(cat "%s/shacount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/shacount"\n[ $n = "$(cat "%s/shaslow")" ] && sleep 1.5\nexec /usr/bin/sha256sum "$@"\n' "$dir" "$dir" "$dir" > "$dir/syncbin/sha256sum"; chmod +x "$dir/syncbin/sha256sum"
+printf '#!/bin/sh\nn=$(( $(cat "%s/shacount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/shacount"\n[ $n = "$(cat "%s/shaslow")" ] && sleep 3\nexec /usr/bin/sha256sum "$@"\n' "$dir" "$dir" "$dir" > "$dir/syncbin/sha256sum"; chmod +x "$dir/syncbin/sha256sum"
 rm -f "$dir/shacount"; echo 1 > "$dir/shaslow"; printf '{"k": 1}\n' > "$w/t.json"; d=$(sum "$w/t.json")
-code=$(printf '{"k": 2}\n' | PATH="$dir/syncbin:$PATH" timeout -k 3 1 "$repo/src/write-swap" "$w/t.json" "$d" 9 1000; echo $?)
+code=$(printf '{"k": 2}\n' | PATH="$dir/syncbin:$PATH" timeout -k 4 2 "$repo/src/write-swap" "$w/t.json" "$d" 9 1000; echo $?)
 check "...stopped before the swap: nothing written, nothing left beside the file" "$code,$(cat "$w/t.json"),$(left "$w")" '124,{"k": 1},0'
 rm -f "$dir/shacount"; echo 2 > "$dir/shaslow"
-code=$(printf '{"k": 3}\n' | PATH="$dir/syncbin:$PATH" timeout -k 3 1 "$repo/src/write-swap" "$w/t.json" "$d" 9 1000; echo $?)
+code=$(printf '{"k": 3}\n' | PATH="$dir/syncbin:$PATH" timeout -k 4 2 "$repo/src/write-swap" "$w/t.json" "$d" 9 1000; echo $?)
 check "...stopped after the swap: the check finishes, the old version goes, nothing left" "$(cat "$w/t.json"),$(left "$w")" '{"k": 3},0'
 # The name no longer leading where it did: swapped back.
 printf '{"A": 1}\n' > "$w/real/a.json"; printf '{"B": 1}\n' > "$w/real/b.json"; ln -sfn real/a.json "$w/link.json"; d=$(sum "$w/link.json")

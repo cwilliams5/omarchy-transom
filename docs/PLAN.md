@@ -609,7 +609,7 @@ a live check, the full mutation check on the final commit, and one push.
     reapplied once; a version caught between two saves kept as
     `transom.json.conflict-<time>`; no exchange: nothing written; a write
     past its deadline isn't counted as saved. Replaces the writer
-    `FileView`, the read-back and `read-capped --private` (mktemp makes the
+    `FileView`, the read-back and `read-capped --private` (the temp file's 0600 makes the
     file 0600).
   - **P2 (Medium/Low) What unticking removes wasn't proved Transom's**: an
     id list in transom.json (a synced file; a hand re-add fooled it;
@@ -681,9 +681,9 @@ a live check, the full mutation check on the final commit, and one push.
   to 16, in two parts around a charger break): 267 killed. Not killed, and
   what was done:
   - `swap-link-replaced` didn't parse (an empty `then`): re-planted.
-  - `swap-stop-leaves-temp` was equivalent: bash runs its EXIT trap on a
-    TERM it doesn't trap (measured), so the stop trap before the swap did
-    nothing. It's gone, with its comment that said otherwise.
+  - `swap-stop-leaves-temp` looked equivalent (bash runs its EXIT trap on a
+    TERM it doesn't trap, measured idle), so the trap was taken out; under
+    load it isn't (below), and the trap is back.
   - `swap-pipe-swapped` was equivalent too (the check after the swap also
     catches a pipe), but the check before the swap stays: it never swaps a
     pipe or folder out even for a moment. The test now proves it (no `mv`
@@ -697,6 +697,17 @@ a live check, the full mutation check on the final commit, and one push.
 - [x] Those five, and every `write-swap` entry, run again on `9db7ec4`
   (2026-12-16): 17 of 17 killed. With the 267 above (the rest of the code
   unchanged since), every one of the 271 entries is killed.
+- [x] **The stop trap in write-swap is needed after all** (2026-12-16): a
+  mutation run's baseline failed during a shell restart, then the "stopped
+  before the swap" check failed under full CPU load. Without `trap 'exit 6'
+  TERM INT HUP`, 3 of 3 loaded runs left the temp file; with it, 0 of 6.
+  Likely why: GNU `timeout` signals the script, then its process group, and
+  under load bash can act on the first and be killed by the second before
+  its EXIT trap removes the file. So the "equivalent" mutant above was
+  equivalent only on an idle machine: `write-swap` is back as reviewed at
+  `b23716f`, and that mutant is dropped (no plain run can kill it; the
+  measurement is the reason the trap stays). The stop checks also no longer
+  time a real `sync` (seconds on a busy disk) and have 2 s of room.
 - [x] **"Transom settings…" opened nothing on Omarchy 4.6** (found by the
   maintainer, 2026-12-16): it ran `omarchy launch config editor`, a
   launcher 4.6 removed, detached, so the error went unseen. Now
