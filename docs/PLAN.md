@@ -694,8 +694,9 @@ a live check, the full mutation check on the final commit, and one push.
   - `backstop-never-armed` (older, killed only when timing fell one way):
     the test's hang (12 s) ended inside the check's own window (about
     14 s); it's now 30 s.
-- [ ] Those five, and every `write-swap` entry, run again on the final
-  commit.
+- [x] Those five, and every `write-swap` entry, run again on `9db7ec4`
+  (2026-12-16): 17 of 17 killed. With the 267 above (the rest of the code
+  unchanged since), every one of the 271 entries is killed.
 - [ ] Release 0.3.1, the target commit of #17761 updated, the reply (a
   holding reply went out 2026-12-14: requests close after 7 days' silence).
 
