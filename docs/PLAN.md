@@ -677,9 +677,25 @@ a live check, the full mutation check on the final commit, and one push.
   unmarked drawer entry (Tailscale, the user's) left in place, Agents gone
   from the page; 0600 kept, no temporary or conflict file left, no errors,
   no crash.
-- [ ] The full mutation check on the final commit (272 entries, about 20 h;
-  the first 86 all killed on 2026-12-15 before the charger came off, the
-  other 186 resumed the same day).
+- [x] **The full mutation check** on `b23716f` (272 entries, 2026-12-15
+  to 16, in two parts around a charger break): 267 killed. Not killed, and
+  what was done:
+  - `swap-link-replaced` didn't parse (an empty `then`): re-planted.
+  - `swap-stop-leaves-temp` was equivalent: bash runs its EXIT trap on a
+    TERM it doesn't trap (measured), so the stop trap before the swap did
+    nothing. It's gone, with its comment that said otherwise.
+  - `swap-pipe-swapped` was equivalent too (the check after the swap also
+    catches a pipe), but the check before the swap stays: it never swaps a
+    pipe or folder out even for a moment. The test now proves it (no `mv`
+    runs for a pipe).
+  - `agent-folder-unwatched` (older, surviving since the agent test began
+    making the folder before the file): a fresh install's folder and file
+    made together is now checked (the second test Quickshell).
+  - `backstop-never-armed` (older, killed only when timing fell one way):
+    the test's hang (12 s) ended inside the check's own window (about
+    14 s); it's now 30 s.
+- [ ] Those five, and every `write-swap` entry, run again on the final
+  commit.
 - [ ] Release 0.3.1, the target commit of #17761 updated, the reply (a
   holding reply went out 2026-12-14: requests close after 7 days' silence).
 

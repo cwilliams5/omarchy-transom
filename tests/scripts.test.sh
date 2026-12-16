@@ -269,8 +269,10 @@ printf '{"ro": 1}\n' > "$w/ro.json"; chmod 444 "$w/ro.json"
 check "...a read-only file: nothing written, its mode kept" "$(ws '{"ro": 2}' "$w/ro.json" "$(sum "$w/ro.json")" 9 1000),$(cat "$w/ro.json"),$(stat -c %a "$w/ro.json")" '6,{"ro": 1},444'
 chmod 644 "$w/ro.json"; rm "$w/ro.json"
 # A pipe where the file was: left alone at once (read, it would hang).
-mkfifo "$w/fifo.json"; start=$(date +%s%N)
-check "...a pipe where the file was: left alone, at once" "$(ws '{}' "$w/fifo.json" "$d" 2 1000),$(( ($(date +%s%N) - start) / 1000000 < 1500 )),$([ -p "$w/fifo.json" ] && echo pipe)" '7,1,pipe'
+mkdir -p "$dir/fifobin"; printf '#!/bin/sh\necho "mv $*" >> "%s/fifomv"\nexec /usr/bin/mv "$@"\n' "$dir" > "$dir/fifobin/mv"; chmod +x "$dir/fifobin/mv"
+mkfifo "$w/fifo.json"; start=$(date +%s%N); : > "$dir/fifomv"
+check "...a pipe where the file was: left alone at once, never swapped out even for a moment" \
+  "$(PATH="$dir/fifobin:$PATH" ws '{}' "$w/fifo.json" "$d" 2 1000),$(( ($(date +%s%N) - start) / 1000000 < 1500 )),$([ -p "$w/fifo.json" ] && echo pipe),$(wc -l < "$dir/fifomv")" '7,1,pipe,0'
 rm "$w/fifo.json"
 # The new text reaches the disk before it replaces anything.
 mkdir -p "$dir/syncbin"

@@ -412,8 +412,8 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     `transom.json.conflict-<time>-<random>` and the user is told (a
     notification). A read-only file isn't written (someone made it so).
     Stopped by its deadline before the swap, the helper removes its
-    temporary file; after it, it ignores the stop until the check and
-    its clean-up are done (milliseconds; only the kill a second later
+    temporary file (bash runs the EXIT trap on a stop too); after it, it
+    ignores the stop until the check and its clean-up are done (milliseconds; only the kill a second later
     could cut that short). Where the disk can't swap files, nothing is written:
     a check followed by a plain replace could still lose a save (the
     marketplace reviewer's #18192, #18281, #18327: they pass only the
@@ -909,7 +909,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about thirteen hours: over three minutes a mutant) plants each of the 272 entries in
+    test, about thirteen hours: over three minutes a mutant) plants each of the 271 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

@@ -1739,7 +1739,7 @@
     "name": "swap-link-replaced",
     "file": "src/write-swap",
     "find": "  target=$(readlink -e -- \"$file\") || exit 7\n",
-    "replace": "",
+    "replace": "  :\n",
     "why": "a symlinked settings file (a dotfile manager's) is replaced by a plain file"
   },
   {
@@ -1839,13 +1839,6 @@
     "find": "if [ -e \"$target\" ] && [ ! -f \"$target\" ]; then exit 7; fi\n",
     "replace": "",
     "why": "a pipe where the file was is swapped out for a plain file, and the save hangs reading it"
-  },
-  {
-    "name": "swap-stop-leaves-temp",
-    "file": "src/write-swap",
-    "find": "trap 'exit 6' TERM INT HUP\n",
-    "replace": "",
-    "why": "a save stopped by its deadline before the swap leaves its temporary file behind"
   },
   {
     "name": "swap-stop-mid-check",

@@ -154,7 +154,7 @@ chmod +x "$dir/bin/trun"
 # While $dir/hang exists, a read-capped run hangs without even its deadline
 # (as if the helper never got going): only CappedRead's backstop ends it.
 # A Runner's run of trun-hang does the same: only Runner's backstop ends it.
-printf '#!/bin/sh\ncase "$4" in *read-capped) echo "timeout $*" ;; *) echo "timeout $1 $2 $3 $4" ;; esac >> "%s/calls.txt"\ncase "$4" in *read-capped) [ -e "%s/hang" ] && exec sleep 12 ;; trun-hang) exec sleep 20 ;; esac\nexec /usr/bin/timeout "$@"\n' "$dir" "$dir" > "$dir/bin/timeout"
+printf '#!/bin/sh\ncase "$4" in *read-capped) echo "timeout $*" ;; *) echo "timeout $1 $2 $3 $4" ;; esac >> "%s/calls.txt"\ncase "$4" in *read-capped) [ -e "%s/hang" ] && exec sleep 30 ;; trun-hang) exec sleep 20 ;; esac\nexec /usr/bin/timeout "$@"\n' "$dir" "$dir" > "$dir/bin/timeout"
 chmod +x "$dir/bin/timeout"
 
 # Omarchy's state folder as it is: current/theme is the theme's folder, and
@@ -1041,6 +1041,12 @@ check "a fresh install (no settings file): the bars come up after the first read
 for _ in $(seq 40); do [ "$(st2 .barFg)" = "#abcdef" ] && break; sleep 0.2; done
 check "...and one that starts on a clear bar, its shell handed over after it's made, asks about the wallpaper at start" "$(st2 .barFg)" "#abcdef"
 check "...and its Quickshell is sealed too" "$(sealed_problems "$qs2_pid" "$home2" "$bus")" ""
+# An agent picked when Omarchy's defaults folder didn't exist yet: the
+# folder and the file appear together, so it's read when the folder arrives
+# (a watch pointed at a file that's already there reports nothing more).
+mkdir -p "$home2/.config/omarchy/defaults" && printf 'codex\n' > "$home2/.config/omarchy/defaults/agent"
+for _ in $(seq 40); do [ "$(st2 .agent)" = "codex" ] && break; sleep 0.2; done
+check "an agent picked on a fresh install (its folder and file made together) is read" "$(st2 .agent)" "codex"
 kill "$qs2_pid" 2>/dev/null; qs2_pid=""
 
 # The seals, read from the running Quickshell itself: a private bus that
