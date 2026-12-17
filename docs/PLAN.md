@@ -697,23 +697,24 @@ a live check, the full mutation check on the final commit, and one push.
 - [x] Those five, and every `write-swap` entry, run again on `9db7ec4`
   (2026-12-16): 17 of 17 killed. With the 267 above (the rest of the code
   unchanged since), every one of the 271 entries is killed.
-- [ ] **MUST before the push: the 2 s wait can save a click into a
-  replaced file** (found by a side agent, 2026-12-17; confirmed by
-  reading). While changes wait for the quiet moment (`saveQuiet`), no save
-  runs, so `takeUserRead` takes the watcher's reads: a file replaced in
-  that window (an editor's rename-save, `chezmoi apply`, a re-pointed
-  link) becomes `viewFile`, and the waiting click is then saved into it,
-  the very thing the reviewer refused on Overherd (#18670). Also the read
-  shows the file without the waiting change, so the click vanishes from
-  the bar until saved. Fix: in `takeUserRead`, while `queuedEdits` is
-  non-empty, a read of another file than `viewFile` calls
-  `dropPending(movedError)` (it re-reads and shows the new file); a read
-  of the same file re-applies the queued edits over `read.layout` for the
-  bar. Test with `saveDelay 1500`: the file replaced by a new inode during
-  the wait drops the click and says so (the new file untouched); an edit
-  in place during the wait keeps the click, shown, then saved on top. One
-  mutation each. (The tests run with the wait off; this is why they missed
-  it.)
+- [x] **The 2 s wait could save a click into a replaced file** (found by a
+  side agent, 2026-12-17; fixed the same night). While changes waited for
+  the quiet moment no save ran, so the watcher's reads were taken: a file
+  replaced then (an editor's rename-save, `chezmoi apply`, a re-pointed
+  link) became `viewFile`, and the waiting click was saved into it, the
+  very thing the reviewer refused on Overherd (#18670); the read also hid
+  the waiting click until it was saved. Now `takeUserRead`, while changes
+  wait, drops them on a read of another file (`dropPending(movedError)`:
+  said, the new file shown and untouched) and shows them on top of a read
+  of the same file, present or missing (`withQueued`, shared with
+  `saveDone`). Widget checks with the wait on (1.5 s): replaced by a new
+  inode (on the old code: written into, nothing said), edited in place
+  (shown, then saved on top), missing and read again (shown, then made).
+  Mutations `wait-read-other-file-taken`, `wait-edits-hidden-by-read`,
+  `wait-edits-hidden-missing`; `r4-failed-save-not-rolled-back` and
+  `settingsread-only-on-ok` re-pointed. Seen while writing it: an earlier
+  test reset (`rm` + `cp` + a click) is itself refused as another file,
+  rightly; the new checks set up their own file.
 - [ ] Live check (Cody): saves leave `.transom.json.kept-*` (one per quiet
   burst); the drawer; all four drags (the drop's frame: taskbar buttons,
   quick launch, tray icons, whole widgets); a ghost: open and close a web
@@ -724,8 +725,11 @@ a live check, the full mutation check on the final commit, and one push.
   note: its last finding was in the fix's own new code), before
   re-targeting #17761.
 - [ ] The full mutation check on the final commit (about 290 entries).
-- [ ] Then a note for Latch's session on ghost windows (its Alt+Tab reads
-  the same Quickshell list), once the live check validates option B.
+- [ ] A note for Latch's session on ghost windows: written 2026-12-16
+  (`!scratch/testfixes/4.6 fixes/latch.md`, last section; Latch's Alt+Tab
+  list comes from Hyprland's Lua, only its Workspaces view reads
+  Quickshell's list). Left: one line there once the live check validates
+  option B.
 - [ ] The #17761 reply draft (`~/Work/transom-review/reply-17761-0.3.1.md`)
   updated: kept versions, exit 10 never retried, the folder binding,
   batching, output only after a clean exit.

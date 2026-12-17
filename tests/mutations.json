@@ -667,8 +667,8 @@
   {
     "name": "r4-failed-save-not-rolled-back",
     "file": "src/Service.qml",
-    "find": "    root.layout = shown\n    for (var a = 0;",
-    "replace": "    if (saved) root.layout = shown\n    for (var a = 0;",
+    "find": "    root.layout = root.withQueued(disk)\n    for (var a = 0;",
+    "replace": "    if (saved) root.layout = root.withQueued(disk)\n    for (var a = 0;",
     "why": "R4-T: after a failed save the bar shows a change that isn't on disk"
   },
   {
@@ -1080,8 +1080,8 @@
   {
     "name": "settingsread-only-on-ok",
     "file": "src/Service.qml",
-    "find": "    root.readRetried = false\n    root.settingsRead = true\n    var file = root.readFile(state, digest)\n    if (file !== null) root.viewFile = file\n    if (state === \"ok\") {\n      root.userConfigExists = true\n",
-    "replace": "    root.readRetried = false\n    var file = root.readFile(state, digest)\n    if (file !== null) root.viewFile = file\n    if (state === \"ok\") {\n      root.settingsRead = true\n      root.userConfigExists = true\n",
+    "find": "    root.readRetried = false\n    root.settingsRead = true\n    var file = root.readFile(state, digest)\n    if (root.queuedEdits.length > 0 && root.viewFile !== \"\" && file !== null && file !== root.viewFile) {\n      root.dropPending(root.movedError)\n      return\n    }\n    if (file !== null) root.viewFile = file\n    if (state === \"ok\") {\n      root.userConfigExists = true\n",
+    "replace": "    root.readRetried = false\n    var file = root.readFile(state, digest)\n    if (root.queuedEdits.length > 0 && root.viewFile !== \"\" && file !== null && file !== root.viewFile) {\n      root.dropPending(root.movedError)\n      return\n    }\n    if (file !== null) root.viewFile = file\n    if (state === \"ok\") {\n      root.settingsRead = true\n      root.userConfigExists = true\n",
     "why": "a fresh install (no settings file) never shows the taskbar"
   },
   {
@@ -2000,5 +2000,26 @@
     "find": "\"set -o pipefail; hyprctl -j clients | head -c 4194304\"",
     "replace": "\"hyprctl -j clients | head -c 4194304\"",
     "why": "a hyprctl that failed after printing a list counts as a clean answer"
+  },
+  {
+    "name": "wait-read-other-file-taken",
+    "file": "src/Service.qml",
+    "find": "    if (root.queuedEdits.length > 0 && root.viewFile !== \"\" && file !== null && file !== root.viewFile) {\n      root.dropPending(root.movedError)\n      return\n    }\n",
+    "replace": "",
+    "why": "a click waiting for its quiet moment is saved into a file that replaced the one it was made on (#18670)"
+  },
+  {
+    "name": "wait-edits-hidden-by-read",
+    "file": "src/Service.qml",
+    "find": "      if (root.applyUserText(text) && root.settingsError === \"\" && root.queuedEdits.length > 0)\n        root.layout = root.withQueued(root.layout)\n",
+    "replace": "      root.applyUserText(text)\n",
+    "why": "a click waiting to be saved vanishes from the bar when the file is read meanwhile"
+  },
+  {
+    "name": "wait-edits-hidden-missing",
+    "file": "src/Service.qml",
+    "find": "      root.layout = root.withQueued(root.defaultLayout)\n",
+    "replace": "      root.layout = root.defaultLayout\n",
+    "why": "a first click on a fresh install vanishes from the bar when the missing file is read again meanwhile"
   }
 ]

@@ -432,6 +432,8 @@ ShellRoot {
     function launch(id: string): string { svc.launchEntry({ id: id, runInTerminal: false }); return "ok" }
     function openFile(): string { svc.openSettingsFile(); return "ok" }
     function saveDelay(ms: int): string { svc.saveDelayMs = ms; return "ok" }
+    // The watcher's read of a file still missing from the same folder.
+    function missingRead(): string { svc.takeUserRead("missing", "", svc.viewFile); return "ok" }
     function settleStart(json64: string, key: string): string {
       var seen = Object.create(null), given = JSON.parse(Qt.atob(json64))
       for (var k in given) seen[k] = given[k]
@@ -1193,6 +1195,39 @@ mid=$(wc -l < "$dir/writes"); shown=$(st '.autohide'); sleep 1.6
 check "a burst of changes is written once, after a quiet moment, and the last one is what's saved" \
   "$mid,$(wc -l < "$dir/writes"),$(file .bar.autohideDelay)" "0,1,50"
 wt saveDelay 0 >/dev/null; ipc transom set bar '{"autohideDelay": null}' >/dev/null; sleep 0.8
+# The file replaced while a click waits for its quiet moment (an editor's
+# rename-save, a dotfile manager): the watcher reads the new file then, but
+# the click was made on the file the bar showed, so it's dropped and said,
+# and the new file is shown and left untouched (#18670's rule; the wait
+# opened this, found 2026-12-17).
+jq 'del(.bar.autohide)' "$cfgfile" > "$dir/before-wait.json"; cp "$dir/before-wait.json" "$cfgfile"; sleep 0.8
+check "a file without the change to come (for the two checks below)" "$(file .bar.autohide),$(st .autohide)" "null,false"
+wt saveDelay 1500 >/dev/null; : > "$dir/writes"
+ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.3
+jq '._new = "replaced"' "$cfgfile" > "$cfgfile.new"; mv "$cfgfile.new" "$cfgfile"; r0=$(cat "$cfgfile"); sleep 2.2
+check "the file replaced while a click waits to be saved: the click dropped, the new file untouched, and it's said" \
+  "$(wc -l < "$dir/writes"),$([ "$(cat "$cfgfile")" = "$r0" ] && echo same),$(st '.problem | test("another file now")')" "0,same,true"
+check "...the bar shows the file that's there now" "$(st .autohide)" "false"
+# Edited in place while a click waits (the same file, other bytes; one
+# write, no truncation): the click stays shown over what was read, then is
+# saved on top of the edit.
+cp "$dir/before-wait.json" "$cfgfile"; sleep 0.8
+jq '._inplace = "kept"' "$cfgfile" > "$dir/inplace.json"
+check "...(the file without the change again)" "$(file .bar.autohide),$(st .autohide)" "null,false"
+ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.3
+dd if="$dir/inplace.json" of="$cfgfile" conv=notrunc status=none; sleep 0.5
+shown=$(st .autohide); sleep 1.8
+check "the file edited in place while a click waits: the click still shown, then saved on top of the edit" \
+  "$shown,$(file '[._inplace, .bar.autohide]' | tr -d ' \n'),$(st .problem)" 'true,["kept",true],'
+# Missing while a click waits (a fresh install's first change), and read
+# again meanwhile: the click still shows, then the save makes the file.
+wt saveDelay 0 >/dev/null; rm "$cfgfile"; sleep 0.8
+check "...(no file now)" "$(st .autohide),$([ -e "$cfgfile" ] || echo none)" "false,none"
+wt saveDelay 1500 >/dev/null; ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.2
+wt missingRead >/dev/null; shown=$(st .autohide); sleep 2
+check "the file missing while a click waits: a read meanwhile still shows the click, then the save makes the file" \
+  "$shown,$(file .bar.autohide)" "true,true"
+wt saveDelay 0 >/dev/null; cp "$dir/before-wait.json" "$cfgfile"; sleep 0.8
 # A file the save can't use that the watcher never saw (behind a replaced
 # symlink): the save's own read refuses it, and nothing is written over.
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/target3.json"

@@ -445,7 +445,12 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     - **A click is bound to the file the bar showed** (`viewFile`, the
       identity of the read the bar's settings came from, or of the file the
       last save made: `write-swap` prints it). A save whose own fresh read
-      finds another file drops the changes the same way.
+      finds another file drops the changes the same way, and so does the
+      watcher's read of another file while changes wait for their quiet
+      moment (below: an editor's rename-save then would otherwise become
+      the file shown, and the waiting click be saved into it). A read of
+      the same file meanwhile shows the waiting changes on top of it
+      (`withQueued`).
     - **Saves wait for a quiet moment** (`saveDelayMs`, 2 s after the last
       change), so a burst of clicks (stepping through the clock's formats)
       is one write and one kept version; changes show at once. A change
@@ -951,7 +956,7 @@ there and on a virtual second monitor).
     disk that can't swap, a save landing mid-swap, a read-only file, a
     pipe, a stop before and after the swap, a link re-pointed), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (249 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (256 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -977,7 +982,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about a day: over three minutes a mutant) plants each of the 286 entries in
+    test, about a day: over three minutes a mutant) plants each of the 289 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
@@ -1004,7 +1009,8 @@ there and on a virtual second monitor).
     filter on every reader and its trigger on window events (no Hyprland
     offscreen; checked by reading and live; `checkWindows` itself is tested
     with given addresses against a stand-in `hyprctl`), and the batching's
-    `now` path (the tests save without the wait, but for the burst check). The list changes' call sites (`Tray.qml`, `QuickLaunch.qml`,
+    `now` path (the tests save without the wait, but for the burst check and
+    the file replaced, edited or missing during the wait). The list changes' call sites (`Tray.qml`, `QuickLaunch.qml`,
     `BarMenu.qml`: the model functions are tested in node, and the service
     path with a pin and a hide shaped like Tray's), the agent watch's
     re-point once the file is found (the race it closes can't be made to

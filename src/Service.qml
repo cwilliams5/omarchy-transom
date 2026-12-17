@@ -811,6 +811,13 @@ Item {
 
   // The watcher's read, for the bar to draw. A read that finishes while a
   // save runs is dropped: the save reads again when it's done.
+  //
+  // Changes waiting for their quiet moment (saveQuiet) were made on the
+  // file the bar showed (viewFile). A read of another file then (an
+  // editor's rename-save, a dotfile manager, a link re-pointed) drops them,
+  // as a save's own read would: they're never applied to the new file, and
+  // the bar shows it (the reviewer's #18670). A read of the same file shows
+  // them on top of what it read, as they'll be saved.
   function takeUserRead(state, text, digest) {
     if (root.saveBusy) return
     if ((state === "slow" || state === "unreadable") && !root.readRetried) {
@@ -821,10 +828,15 @@ Item {
     root.readRetried = false
     root.settingsRead = true
     var file = root.readFile(state, digest)
+    if (root.queuedEdits.length > 0 && root.viewFile !== "" && file !== null && file !== root.viewFile) {
+      root.dropPending(root.movedError)
+      return
+    }
     if (file !== null) root.viewFile = file
     if (state === "ok") {
       root.userConfigExists = true
-      root.applyUserText(text)
+      if (root.applyUserText(text) && root.settingsError === "" && root.queuedEdits.length > 0)
+        root.layout = root.withQueued(root.layout)
       return
     }
     root.layoutText = ""
@@ -832,7 +844,7 @@ Item {
       root.userConfigExists = false
       root.settingsError = ""
       root.shownAnyway = false
-      root.layout = root.defaultLayout
+      root.layout = root.withQueued(root.defaultLayout)
       return
     }
     // There but unusable, like invalid JSON: said, and the bar runs on what
@@ -842,16 +854,17 @@ Item {
     root.layout = root.fallbackLayout()
   }
 
-  // The file's text, for the bar to draw.
+  // The file's text, for the bar to draw. True when the layout was set
+  // from it (false: the same text, already shown).
   function applyUserText(text) {
-    if (text === root.layoutText && root.settingsError === "") return
+    if (text === root.layoutText && root.settingsError === "") return false
     var changed = text !== root.layoutText
     var read = Settings.readLayout(text, root.sections)
     root.layoutText = text
     if (read.problems.length > 0) {
       root.settingsError = read.problems.join("; ")
       root.layout = read.layout || root.fallbackLayout()
-      return
+      return true
     }
     root.settingsError = ""
     // Only a file that changed ends the way back: the same text read again
@@ -859,6 +872,19 @@ Item {
     if (changed) root.shownAnyway = false
     root.lastGood = read.layout
     root.layout = read.layout
+    return true
+  }
+
+  // A layout with the changes still waiting applied on top, for the bar:
+  // what the next save will write (each change is a function of the file
+  // as read, so this is what saving it gives).
+  function withQueued(base) {
+    var shown = base ? JSON.parse(JSON.stringify(base)) : root.fallbackLayout()
+    for (var q = 0; q < root.queuedEdits.length; q++) {
+      var out = root.queuedEdits[q].edit(JSON.parse(JSON.stringify(shown)), root.userConfigExists)
+      if (out) shown = out
+    }
+    return shown
   }
 
   property var queuedEdits: []
@@ -1127,12 +1153,7 @@ Item {
     // However this save ended, the next one may retry a change once more.
     root.changeRetried = false
     if (saved && disk) root.lastGood = disk
-    var shown = disk ? JSON.parse(JSON.stringify(disk)) : root.fallbackLayout()
-    for (var q = 0; q < root.queuedEdits.length; q++) {
-      var out = root.queuedEdits[q].edit(JSON.parse(JSON.stringify(shown)), root.userConfigExists)
-      if (out) shown = out
-    }
-    root.layout = shown
+    root.layout = root.withQueued(disk)
     for (var a = 0; a < taken.length; a++) if (taken[a].after) taken[a].after(saved)
     if (root.queuedEdits.length > 0) root.saveSoon()
     else watchRead.read()
