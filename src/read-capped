@@ -12,6 +12,10 @@
 # The caller runs it under `timeout -k`: a pipe swapped in after the check
 # below only makes head wait, and the deadline ends that, never the shell.
 #
+# With --digest a missing file (3) prints "-@<dev>:<inode>": the folder it
+# was missing from (wherever a link led), so a save makes it only there; a
+# missing folder prints nothing.
+#
 # Exit: 0 printed; 3 missing; 4 not a regular file (a pipe, socket, device,
 # folder, or a link to one); 5 over the cap; 6 couldn't be read; 2 bad
 # arguments. Anything printed with another exit is not the file.
@@ -24,7 +28,13 @@ cap=${2-}
 [[ -n $file && $cap =~ ^[0-9]+$ ]] || exit 2
 # A link that leads nowhere (dangling, or a loop) is no file to start
 # afresh: a save would replace the link itself.
-if [ ! -e "$file" ]; then [ -L "$file" ] && exit 4; exit 3; fi
+if [ ! -e "$file" ]; then
+  [ -L "$file" ] && exit 4
+  if [ -n "$digest" ] && dir=$(readlink -e -- "$(dirname -- "$file")") && [ -d "$dir" ]; then
+    printf -- '-@%s\n' "$(stat -c '%d:%i' -- "$dir")"
+  fi
+  exit 3
+fi
 [ -f "$file" ] || exit 4
 # The trailing x keeps trailing newlines through the substitution;
 # LC_ALL=C makes ${#text} count bytes. Bash drops NUL bytes from a

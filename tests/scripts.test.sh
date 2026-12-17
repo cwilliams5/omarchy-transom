@@ -211,6 +211,19 @@ detached=$(for f in "$repo"/src/*.qml "$repo"/src/*/*.qml; do
 done)
 check "nothing runs detached but an app starting, each saying why (detached-ok)" "$detached" ""
 
+# A capped pipeline reports its first command's failure (pipefail): without
+# it, a helper that failed after printing an answer looked like a clean run,
+# and its output was used (the marketplace reviewer: output only after a
+# clean exit). Every QML file with one sets pipefail.
+nopf=$(grep -l -E "\| head -c" "$repo"/src/*.qml "$repo"/src/*/*.qml | while read -r f; do grep -q 'set -o pipefail' "$f" || echo "$(basename "$f")"; done)
+check "every capped pipeline reports its first command's failure (pipefail)" "$nopf" ""
+
+# A helper's output is used only after a clean exit (the marketplace
+# reviewer's rule): a collector only keeps the text when it arrives, and
+# the run's exit decides. So no onStreamFinished does more than store it.
+eager=$(grep -n 'onStreamFinished' "$repo"/src/*.qml "$repo"/src/*/*.qml | grep -v -E 'onStreamFinished: [A-Za-z]+\.[A-Za-z]+ = text(\.trim\(\))? \}$')
+check "a helper's output is only kept when it arrives, and used after a clean exit" "$eager" ""
+
 # ...and the check still sees one: a check gone blind would pass the above.
 mkdir -p "$dir/qml"
 printf 'import QtQuick\nImage { asynchronous: true; source: "image://icon/x" }\n' > "$dir/qml/Bad.qml"
@@ -257,63 +270,94 @@ printf 'a\000b' > "$dir/dgnul.json"
 check "...NUL bytes counted as the \\001 it prints" "$(rc --digest "$dir/dgnul.json" 100 | head -1 | cut -d@ -f1)" "$(printf 'a\001b' | sha256sum | cut -c1-64)"
 mkdir -p "$dir/dglink"; printf '{}' > "$dir/dglink/real.json"; ln -s real.json "$dir/dglink/l.json"
 check "...through a link, the file it leads to" "$(rc --digest "$dir/dglink/l.json" 100 | head -1 | cut -d@ -f2)" "$(stat -c '%d:%i' "$dir/dglink/real.json")"
+check "...a missing file: the folder it's missing from, and exit 3" "$(rc --digest "$dir/dglink/none.json" 100 | tr '\n' '~')" "-@$(stat -c '%d:%i' "$dir/dglink")~|3~"
+check "...a missing folder too: nothing" "$(rc --digest "$dir/dglink/no/none.json" 100)" "|3"
 
 # ------------------------------------------------------------- write-swap
 # The only way Transom writes its settings (rule 19): the new text swapped
-# in for the file in one step (mv --exchange), only if the file still holds
-# what the save read; another program's save is never lost.
-ws() { local text=$1; shift; printf '%s' "$text" | timeout -k 1 5 "$repo/src/write-swap" "$@" 2>/dev/null; echo "$?"; }
+# in for the file in one step (mv --exchange), only into the very file the
+# save read, holding what it read. Another program's save is never lost,
+# nothing it replaces is ever deleted, and "another file now" (exit 10) is
+# told apart from "the same file, other bytes" (exit 7).
+ws() { local text=$1; shift; printf '%s' "$text" | timeout -k 1 5 "$repo/src/write-swap" "$@" >/dev/null 2>&1; echo "$?"; }
 sum() { "$repo/src/read-capped" --digest "$1" 1000 | head -1; }
-left() { ls -A "$1" | grep -c -v -E '^(t|new)\.json$|^real$|^link\.json$'; }
+# Stray temporary files (.<name>.XXXXXX) beside the files, and kept versions.
+left() { ls -A "$1" | grep -cE '^\.[A-Za-z0-9_-]+\.json\.[A-Za-z0-9]{6}$'; }
+kept() { ls -A "$1" | grep -c '\.kept-'; }
 mkdir -p "$dir/ws"; w="$dir/ws"
 printf '{"a": 1}\n' > "$w/t.json"; chmod 644 "$w/t.json"; d=$(sum "$w/t.json")
-check "write-swap: saved, the file made private, nothing left beside it" \
+check "write-swap: saved, the file made private, nothing stray left" \
   "$(ws '{"a": 2}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(stat -c %a "$w/t.json"),$(left "$w")" '0,{"a": 2},600,0'
-check "...the file changed since it was read (another program's save): left as it is, nothing beside it" \
-  "$(ws '{"a": 3}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(left "$w")" '7,{"a": 2},0'
-check "...missing when read: made, private" "$(ws '{"n": 1}' "$w/new.json" - 8 1000),$(cat "$w/new.json"),$(stat -c %a "$w/new.json"),$(left "$w")" '0,{"n": 1},600,0'
-check "...missing when read, there now: left as it is" "$(ws '{"n": 2}' "$w/new.json" - 8 1000),$(cat "$w/new.json"),$(left "$w")" '7,{"n": 1},0'
+check "...and the version it replaced kept beside it, never deleted" "$(kept "$w"),$(cat "$w"/.t.json.kept-*)" '1,{"a": 1}'
+# (A save makes a new file: read it again, then another program saves it in place.)
+d=$(sum "$w/t.json"); printf '{"a": "theirs"}\n' > "$w/t.json"
+check "...the same file changed since it was read (another program saved it in place): left as it is (7)" \
+  "$(ws '{"a": 3}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(left "$w")" '7,{"a": "theirs"},0'
+printf '{"a": 2}\n' > "$w/t.json"
+# It says which file it made: the caller's next "file read".
+printf '{"i": 1}\n' > "$w/i.json"; out=$(printf '{"i": 2}' | "$repo/src/write-swap" "$w/i.json" "$(sum "$w/i.json")" 8 1000)
+check "...it prints the identity of the file it made, and nothing else" "$out" "$(stat -c '%d:%i' "$w/i.json")"
+# Missing: made only if it's still missing, and only in the folder it was
+# missing from.
+check "...missing when read: made, private" "$(ws '{"n": 1}' "$w/new.json" "$(sum "$w/new.json")" 8 1000),$(cat "$w/new.json"),$(stat -c %a "$w/new.json"),$(left "$w")" '0,{"n": 1},600,0'
+check "...missing when read, there now: another file (10), left as it is" "$(ws '{"n": 2}' "$w/new.json" - 8 1000),$(cat "$w/new.json"),$(left "$w")" '10,{"n": 1},0'
+mkdir -p "$w/d1" "$w/d2"; ln -sfn d1 "$w/dir"; dm=$(sum "$w/dir/m.json"); ln -sfn d2 "$w/dir"
+check "...missing from one folder, the folder's link re-pointed since: another file (10), nothing made" \
+  "$(ws '{"m": 1}' "$w/dir/m.json" "$dm" 8 1000),$(ls "$w/d1" "$w/d2" | grep -c m.json)" '10,0'
 d=$(sum "$w/t.json")
 check "...a write cut short (a full disk): nothing written, nothing left beside it" "$(ws '{"a"' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(left "$w")" '6,{"a": 2},0'
 check "...past the cap: nothing written" "$(ws '{"a": 22}' "$w/t.json" "$d" 9 8),$(cat "$w/t.json")" '6,{"a": 2}'
 mkdir -p "$w/real"; printf '{"l": 1}\n' > "$w/real/x.json"; ln -s real/x.json "$w/link.json"
-check "...a symlinked file: the link stays a link, its file holds the save" \
-  "$(ws '{"l": 2}' "$w/link.json" "$(sum "$w/link.json")" 8 1000),$(readlink "$w/link.json"),$(cat "$w/real/x.json"),$(ls -A "$w/real" | wc -l)" '0,real/x.json,{"l": 2},1'
+check "...a symlinked file: the link stays a link, its file holds the save, the old version kept beside it" \
+  "$(ws '{"l": 2}' "$w/link.json" "$(sum "$w/link.json")" 8 1000),$(readlink "$w/link.json"),$(cat "$w/real/x.json"),$(kept "$w/real")" '0,real/x.json,{"l": 2},1'
 mkdir "$w/dir.json"
-check "...a folder where the file was: left alone" "$(ws '{}' "$w/dir.json" "$d" 2 1000),$(left "$w")" '7,1'
+check "...a folder where the file was: another file (10), left alone" "$(ws '{}' "$w/dir.json" "$d" 2 1000),$(left "$w")" '10,0'
 rmdir "$w/dir.json"
+# An editor that opened the file before the save and writes after it: its
+# write lands in the kept version (the same file, renamed), never lost.
+printf '{"e": 1}\n' > "$w/e.json"; d=$(sum "$w/e.json"); exec 9<>"$w/e.json"
+ws '{"e": 2}' "$w/e.json" "$d" 8 1000 >/dev/null; printf '{"e": "editor"}\n' >&9; exec 9>&-
+check "...an editor still writing into the version it replaced: its write is in the kept version" \
+  "$(cat "$w/e.json"),$(cat "$w"/.e.json.kept-*)" '{"e": 2},{"e": "editor"}'
 # A disk that can't swap files (no RENAME_EXCHANGE): nothing written, not
 # even a plain replace, which could lose another program's save.
 mkdir -p "$dir/noxbin"; printf '#!/bin/sh\nfor a; do [ "$a" = --exchange ] && exit 1; done\nexec /usr/bin/mv "$@"\n' > "$dir/noxbin/mv"; chmod +x "$dir/noxbin/mv"
 d=$(sum "$w/t.json")
 check "...a disk that can't swap files: nothing written, nothing left beside it" \
   "$(PATH="$dir/noxbin:$PATH" ws '{"a": 4}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(left "$w")" '8,{"a": 2},0'
+# Another program's save in place between the read and the swap (the stand-in
+# writes into the file just before the first exchange): theirs goes back,
+# and this save's text, in place for that moment, is kept beside it.
+mkdir -p "$w/c"; printf '{"c": 1}\n' > "$w/c/t.json"; d=$(sum "$w/c/t.json")
+printf '#!/bin/sh\nn=$(( $(cat "%s/mvcount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvcount"\n[ $n = 1 ] && printf "{\\"c\\": \\"theirs\\"}\\n" > "%s/c/t.json"\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$w" > "$dir/noxbin/mv"; rm -f "$dir/mvcount"
+check "...another program's save just before the swap: theirs in place (7), this save's text kept beside it" \
+  "$(PATH="$dir/noxbin:$PATH" ws '{"c": 2}' "$w/c/t.json" "$d" 8 1000),$(cat "$w/c/t.json"),$(cat "$w"/c/.t.json.kept-*),$(left "$w/c")" '7,{"c": "theirs"},{"c": 2},0'
 # A save that lands between the swap and the swap back: whatever came out
 # is kept beside the file, never deleted.
-printf '#!/bin/sh\nn=$(( $(cat "%s/mvcount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvcount"\n[ $n = 2 ] && printf third > "%s/t.json"\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$w" > "$dir/noxbin/mv"
-printf '{"a": 5}\n' > "$w/t.json"
+printf '#!/bin/sh\nn=$(( $(cat "%s/mvcount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvcount"\n[ $n = 2 ] && printf third > "%s/t.json"\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$w" > "$dir/noxbin/mv"; rm -f "$dir/mvcount"
+printf '{"a": 5}\n' > "$w/t.json"; d=$(sum "$w/t.json"); printf '{"a": 55}\n' > "$w/t.json"
 check "...another save while it swaps back: theirs in place, the one in between kept beside it (said: 9)" \
-  "$(PATH="$dir/noxbin:$PATH" ws '{"a": 6}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(cat "$w"/t.json.conflict-* 2>/dev/null),$(left "$w")" '9,{"a": 5},third,1'
-rm -f "$dir/mvcount"; printf '{"a": 5}\n' > "$w/t.json"
+  "$(PATH="$dir/noxbin:$PATH" ws '{"a": 6}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(cat "$w"/t.json.conflict-* 2>/dev/null),$(left "$w")" '9,{"a": 55},third,0'
+rm -f "$dir/mvcount"; printf '{"a": 5}\n' > "$w/t.json"; d=$(sum "$w/t.json"); printf '{"a": 55}\n' > "$w/t.json"
 check "...and a second one in the same second gets a name of its own, nothing hidden left" \
-  "$(PATH="$dir/noxbin:$PATH" ws '{"a": 6}' "$w/t.json" "$d" 8 1000),$(ls "$w" | grep -c '^t\.json\.conflict-'),$(ls -A "$w" | grep -c '^\.t\.json\.')" '9,2,0'
+  "$(PATH="$dir/noxbin:$PATH" ws '{"a": 6}' "$w/t.json" "$d" 8 1000),$(ls "$w" | grep -c '^t\.json\.conflict-'),$(left "$w")" '9,2,0'
 rm -f "$w"/t.json.conflict-* "$dir/mvcount"
 # Not the file the save read, even holding the same bytes (the
 # marketplace reviewer's #18670): a link re-pointed after the read, or the
-# file replaced. Refused, and the other file never touched.
+# file replaced. Refused as another file (10), the other file never touched.
 printf '{"same": 1}\n' > "$w/real/s1.json"; printf '{"same": 1}\n' > "$w/real/s2.json"; ln -sfn real/s1.json "$w/link.json"; d=$(sum "$w/link.json")
 ln -sfn real/s2.json "$w/link.json"; c0=$(stat -c %z "$w/real/s2.json")
-check "...a link re-pointed after the read to a file with the same bytes: neither written" \
-  "$(ws '{"same": 2}' "$w/link.json" "$d" 11 1000),$(cat "$w/real/s1.json"),$(cat "$w/real/s2.json")" '7,{"same": 1},{"same": 1}'
+check "...a link re-pointed after the read to a file with the same bytes: another file (10), neither written" \
+  "$(ws '{"same": 2}' "$w/link.json" "$d" 11 1000),$(cat "$w/real/s1.json"),$(cat "$w/real/s2.json")" '10,{"same": 1},{"same": 1}'
 check "...and that other file isn't touched at all (not even swapped in and back)" "$(stat -c %z "$w/real/s2.json")" "$c0"
 printf '{"p": 1}\n' > "$w/t.json"; d=$(sum "$w/t.json"); printf '{"p": 1}\n' > "$w/t2.json"; mv "$w/t2.json" "$w/t.json"
-check "...a file replaced after the read by one with the same bytes: not written" "$(ws '{"p": 2}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json")" '7,{"p": 1}'
+check "...a file replaced after the read by one with the same bytes: another file (10), not written" "$(ws '{"p": 2}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json")" '10,{"p": 1}'
 # Replaced by an identical copy just before the swap (between the check
 # before it and the exchange): the check after the exchange catches it.
 printf '{"q": 1}\n' > "$w/t.json"; d=$(sum "$w/t.json")
 printf '#!/bin/sh\nn=$(( $(cat "%s/mvcount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvcount"\n[ $n = 1 ] && cp "%s/t.json" "%s/t.copy" && /usr/bin/mv "%s/t.copy" "%s/t.json"\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$w" "$w" "$w" "$w" > "$dir/noxbin/mv"; rm -f "$dir/mvcount"
-check "...a file replaced by an identical copy just before the swap: swapped back, not written, nothing left" \
-  "$(PATH="$dir/noxbin:$PATH" ws '{"q": 2}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(left "$w")" '7,{"q": 1},0'
+check "...a file replaced by an identical copy just before the swap: another file (10), swapped back, not written" \
+  "$(PATH="$dir/noxbin:$PATH" ws '{"q": 2}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(left "$w")" '10,{"q": 1},0'
 check "...and a digest without the file's identity is refused outright" "$(ws '{"q": 2}' "$w/t.json" "${d%@*}" 8 1000),$(cat "$w/t.json")" '2,{"q": 1}'
 # A read-only file (someone made it so): left as it is, mode and all.
 printf '{"ro": 1}\n' > "$w/ro.json"; chmod 444 "$w/ro.json"
@@ -322,8 +366,8 @@ chmod 644 "$w/ro.json"; rm "$w/ro.json"
 # A pipe where the file was: left alone at once (read, it would hang).
 mkdir -p "$dir/fifobin"; printf '#!/bin/sh\necho "mv $*" >> "%s/fifomv"\nexec /usr/bin/mv "$@"\n' "$dir" > "$dir/fifobin/mv"; chmod +x "$dir/fifobin/mv"
 mkfifo "$w/fifo.json"; start=$(date +%s%N); : > "$dir/fifomv"
-check "...a pipe where the file was: left alone at once, never swapped out even for a moment" \
-  "$(PATH="$dir/fifobin:$PATH" ws '{}' "$w/fifo.json" "$d" 2 1000),$(( ($(date +%s%N) - start) / 1000000 < 1500 )),$([ -p "$w/fifo.json" ] && echo pipe),$(wc -l < "$dir/fifomv")" '7,1,pipe,0'
+check "...a pipe where the file was: another file (10), left alone at once, never swapped out" \
+  "$(PATH="$dir/fifobin:$PATH" ws '{}' "$w/fifo.json" "$d" 2 1000),$(( ($(date +%s%N) - start) / 1000000 < 1500 )),$([ -p "$w/fifo.json" ] && echo pipe),$(wc -l < "$dir/fifomv")" '10,1,pipe,0'
 rm "$w/fifo.json"
 # The new text reaches the disk before it replaces anything.
 mkdir -p "$dir/syncbin"
@@ -333,26 +377,33 @@ printf '#!/bin/sh\necho "sync $*" >> "%s/order"\n' "$dir" > "$dir/syncbin/sync"
 printf '#!/bin/sh\necho "mv $*" >> "%s/order"\nexec /usr/bin/mv "$@"\n' "$dir" > "$dir/syncbin/mv"; chmod +x "$dir/syncbin/sync" "$dir/syncbin/mv"
 : > "$dir/order"; printf '{"s": 1}\n' > "$w/t.json"
 PATH="$dir/syncbin:$PATH" ws '{"s": 2}' "$w/t.json" "$(sum "$w/t.json")" 8 1000 >/dev/null
-check "...the new text synced to disk before the swap" "$(cut -d' ' -f1,2 "$dir/order" | paste -sd'|')" "sync -d|mv --exchange"
+check "...the new text synced to disk before the swap" "$(cut -d' ' -f1,2 "$dir/order" | head -2 | paste -sd'|')" "sync -d|mv --exchange"
 # Stopped by its deadline: before the swap, nothing written and nothing
 # left; after it, the check and its clean-up finish first.
 printf '#!/bin/sh\nn=$(( $(cat "%s/shacount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/shacount"\n[ $n = "$(cat "%s/shaslow")" ] && sleep 3\nexec /usr/bin/sha256sum "$@"\n' "$dir" "$dir" "$dir" > "$dir/syncbin/sha256sum"; chmod +x "$dir/syncbin/sha256sum"
-rm -f "$dir/shacount"; echo 1 > "$dir/shaslow"; printf '{"k": 1}\n' > "$w/t.json"; d=$(sum "$w/t.json")
-code=$(printf '{"k": 2}\n' | PATH="$dir/syncbin:$PATH" timeout -k 4 2 "$repo/src/write-swap" "$w/t.json" "$d" 9 1000; echo $?)
-check "...stopped before the swap: nothing written, nothing left beside the file" "$code,$(cat "$w/t.json"),$(left "$w")" '124,{"k": 1},0'
+mkdir -p "$w/k"; rm -f "$dir/shacount"; echo 1 > "$dir/shaslow"; printf '{"k": 1}\n' > "$w/k/t.json"; d=$(sum "$w/k/t.json")
+code=$(printf '{"k": 2}\n' | PATH="$dir/syncbin:$PATH" timeout -k 4 2 "$repo/src/write-swap" "$w/k/t.json" "$d" 9 1000 >/dev/null; echo $?)
+check "...stopped before the swap: nothing written, nothing left beside the file" "$code,$(cat "$w/k/t.json"),$(left "$w/k"),$(kept "$w/k")" '124,{"k": 1},0,0'
 rm -f "$dir/shacount"; echo 2 > "$dir/shaslow"
-code=$(printf '{"k": 3}\n' | PATH="$dir/syncbin:$PATH" timeout -k 4 2 "$repo/src/write-swap" "$w/t.json" "$d" 9 1000; echo $?)
-check "...stopped after the swap: the check finishes, the old version goes, nothing left" "$(cat "$w/t.json"),$(left "$w")" '{"k": 3},0'
-# The name no longer leading where it did: swapped back.
+code=$(printf '{"k": 3}\n' | PATH="$dir/syncbin:$PATH" timeout -k 4 2 "$repo/src/write-swap" "$w/k/t.json" "$d" 9 1000 >/dev/null; echo $?)
+check "...stopped after the swap: the check finishes, the old version kept, nothing stray" "$(cat "$w/k/t.json"),$(left "$w/k"),$(kept "$w/k")" '{"k": 3},0,1'
+# The name no longer leading where it did: another file (10), swapped back.
 printf '{"A": 1}\n' > "$w/real/a.json"; printf '{"B": 1}\n' > "$w/real/b.json"; ln -sfn real/a.json "$w/link.json"; d=$(sum "$w/link.json")
 printf '#!/bin/sh\nn=$(( $(cat "%s/mvcount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvcount"\n[ $n = 1 ] && ln -sfn real/b.json "%s/link.json"\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$w" > "$dir/noxbin/mv"; rm -f "$dir/mvcount"
-check "...a link re-pointed during the save: both files left as they were" \
-  "$(PATH="$dir/noxbin:$PATH" ws '{"A": 2}' "$w/link.json" "$d" 8 1000),$(cat "$w/real/a.json"),$(cat "$w/real/b.json"),$(readlink "$w/link.json")" '7,{"A": 1},{"B": 1},real/b.json'
+check "...a link re-pointed during the save: another file (10), both files as they were" \
+  "$(PATH="$dir/noxbin:$PATH" ws '{"A": 2}' "$w/link.json" "$d" 8 1000),$(cat "$w/real/a.json"),$(cat "$w/real/b.json"),$(readlink "$w/link.json")" '10,{"A": 1},{"B": 1},real/b.json'
 printf '{"P": 1}\n' > "$w/t.json"; d=$(sum "$w/t.json"); printf '{"P": 1}\n' > "$w/real/p.json"
 printf '#!/bin/sh\nn=$(( $(cat "%s/mvcount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvcount"\n[ $n = 1 ] && ln -sfn real/p.json "%s/t.json"\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$w" > "$dir/noxbin/mv"; rm -f "$dir/mvcount"
-check "...a file turned into a link during the save (a dotfile manager adopting it): the link stays" \
-  "$(PATH="$dir/noxbin:$PATH" ws '{"P": 2}' "$w/t.json" "$d" 8 1000),$(readlink "$w/t.json"),$(cat "$w/real/p.json")" '7,real/p.json,{"P": 1}'
+check "...a file turned into a link during the save (a dotfile manager adopting it): another file (10), the link stays" \
+  "$(PATH="$dir/noxbin:$PATH" ws '{"P": 2}' "$w/t.json" "$d" 8 1000),$(readlink "$w/t.json"),$(cat "$w/real/p.json")" '10,real/p.json,{"P": 1}'
 rm -f "$w/t.json"
-check "...and it says nothing but its exit code: no output for the shell to collect" "$(printf x | "$repo/src/write-swap" "$w/zz.json" - 1 1000 | wc -c)" "0"
+# From the swap on, nothing is deleted (#18670): the only deletions allowed
+# are of the temporary file before any swap (the stop trap, and an exchange
+# that failed, which swapped nothing).
+hits=$(awk '/(^|[^a-z])(rm|unlink|shred)[ (]/ {
+    ok = ($0 ~ /^trap .rm -f -- "\$tmp". EXIT$/) || (prev ~ /^if ! mv --exchange -T -- "\$tmp" "\$target"/ && $0 ~ /^  rm -f -- "\$tmp"$/)
+    if (!ok) print FILENAME ":" FNR ": " $0 }
+  { prev = $0 }' "$repo/src/write-swap")
+check "nothing deleted after write-swap's swap (only its own temporary file before one)" "$hits" ""
 
 exit $fail

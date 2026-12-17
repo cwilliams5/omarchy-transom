@@ -226,7 +226,7 @@ Item {
       if (!saved || root.widgetEnabled(id) !== on) return
       if (on) root.putInDrawer(id)
       else root.takeFromDrawer(id)
-    })
+    }, true)
   }
 
   // Omarchy changes its own top bar, by its own commands (it writes its own
@@ -772,7 +772,23 @@ Item {
     path: root.configPath
     cap: root.configCap
     script: root.readScript
-    onDone: function(state, text) { root.takeUserRead(state, text) }
+    digest: true
+    onDone: function(state, text, digest) { root.takeUserRead(state, text, digest) }
+  }
+
+  // The file the bar's settings were last read from (<dev>:<inode>, or
+  // "missing"), which a click was made against: a save goes only to that
+  // file. "" until it's known (and after a save refused for it: the next
+  // click is the user's decision about the file there now).
+  property string viewFile: ""
+  // A read's file, from its digest: <dev>:<inode> for a file read; for a
+  // missing one, the folder it was missing from (-@<dev>:<inode>, or "-");
+  // null for a read that found neither.
+  function readFile(state, digest) {
+    var d = String(digest || "")
+    if (state === "missing") return /^-@[0-9]+:[0-9]+$/.test(d) ? d : "-"
+    var m = state === "ok" ? /^[0-9a-f]{64}@([0-9]+:[0-9]+)$/.exec(d) : null
+    return m ? m[1] : null
   }
 
   // Points the watch at the path afresh: after a change it missed (its
@@ -795,7 +811,7 @@ Item {
 
   // The watcher's read, for the bar to draw. A read that finishes while a
   // save runs is dropped: the save reads again when it's done.
-  function takeUserRead(state, text) {
+  function takeUserRead(state, text, digest) {
     if (root.saveBusy) return
     if ((state === "slow" || state === "unreadable") && !root.readRetried) {
       root.readRetried = true
@@ -804,6 +820,8 @@ Item {
     }
     root.readRetried = false
     root.settingsRead = true
+    var file = root.readFile(state, digest)
+    if (file !== null) root.viewFile = file
     if (state === "ok") {
       root.userConfigExists = true
       root.applyUserText(text)
@@ -875,7 +893,15 @@ Item {
   // next change goes through: the problem flag is never what stops saving
   // for good (rule 19). after(saved), if given, runs once the change was
   // written or given up.
-  function saveChange(edit, after) {
+  //
+  // A save waits for a quiet moment (saveDelayMs after the last change):
+  // a burst of clicks (stepping through the clock's formats, flipping an
+  // option back and forth) is one write, and so one version kept beside
+  // the file (write-swap never deletes one). The change shows at once
+  // anyway. `now` writes without waiting: a change something else waits on
+  // (a widget going into the top bar's drawer, the file opened in an
+  // editor).
+  function saveChange(edit, after, now) {
     if (root.settingsError !== "") {
       console.warn("transom: not saved: " + root.configPath + ": " + root.settingsError)
       root.rewatch()
@@ -885,12 +911,32 @@ Item {
     var shown = edit(JSON.parse(JSON.stringify(root.layout)), root.userConfigExists)
     if (shown) root.layout = shown
     root.queuedEdits = root.queuedEdits.concat([{ edit: edit, after: after || null }])
-    if (!root.saveBusy) root.startSave()
+    if (now === true) root.saveNow = true
+    if (!root.saveBusy) root.saveSoon()
     return true
+  }
+
+  // How long a save waits for more changes (ms). The tests set it lower.
+  property int saveDelayMs: 2000
+  // A change asked to be written at once is waiting.
+  property bool saveNow: false
+  function saveSoon() {
+    if (root.saveNow) {
+      saveQuiet.stop()
+      root.startSave()
+    } else {
+      saveQuiet.restart()
+    }
+  }
+  Timer {
+    id: saveQuiet
+    interval: root.saveDelayMs
+    onTriggered: if (!root.saveBusy) root.startSave()
   }
 
   function startSave() {
     if (root.queuedEdits.length === 0) return
+    root.saveNow = false
     root.saveTaking = root.queuedEdits
     root.queuedEdits = []
     root.saveStep = "read"
@@ -915,7 +961,7 @@ Item {
     path: root.configPath
     cap: root.configCap
     script: root.pluginDir + "/src/write-swap"
-    onDone: function(state) { if (root.saveStep === "write") root.saveAfterWrite(state) }
+    onDone: function(state, identity) { if (root.saveStep === "write") root.saveAfterWrite(state, identity) }
   }
 
   function saveAfterRead(state, text, digest) {
@@ -957,6 +1003,14 @@ Item {
       return
     }
     root.saveRetried = false
+    // Not the file the bar showed (a link re-pointed, the file replaced,
+    // made or removed since): the change was made against another file, so
+    // it isn't applied to this one. Said; the next click is the user's.
+    var file = root.readFile(state, digest)
+    if (root.viewFile !== "" && file !== null && file !== root.viewFile) {
+      root.dropPending(root.movedError)
+      return
+    }
     var next = JSON.parse(JSON.stringify(base))
     var changed = false
     for (var i = 0; i < root.saveTaking.length; i++) {
@@ -988,7 +1042,7 @@ Item {
     }
     root.inFlight = { text: text, layout: next, base: base }
     root.saveStep = "write"
-    saveWrite.write(exists ? digest : "-", text)
+    saveWrite.write(exists ? digest : root.readFile(state, digest), text)
   }
 
   // The write's answer. Saved: the file holds exactly this text, private to
@@ -998,10 +1052,15 @@ Item {
   // apply the same changes to it, once. Anything else wrote nothing, or
   // isn't known to have written (past the deadline): never counted as
   // saved, and said until a save works.
-  function saveAfterWrite(state) {
+  function saveAfterWrite(state, identity) {
     var w = root.inFlight
     root.inFlight = null
+    if (state === "moved") {
+      root.dropPending(root.movedError)
+      return
+    }
     if (state === "saved") {
+      root.viewFile = identity
       root.saveError = ""
       root.settingsError = ""
       root.shownAnyway = false
@@ -1012,11 +1071,13 @@ Item {
     }
     if (state === "kept") {
       // Two other saves met Transom's: the version that would have been
-      // lost was kept beside the file. Said once, then as "changed".
+      // lost was kept beside the file. Said, and never retried: the change
+      // was made on a file that two programs have since changed.
       console.warn("transom: " + root.configPath + " was saved by two other programs at the same moment as Transom's save; a version was kept beside it as a .conflict- file")
       notices.run(["notify-send", "-a", "Transom", "Transom kept a copy of its settings file",
         "Other programs saved " + root.configPath + " at the same moment as Transom. A version that would have been lost is kept beside it (a .conflict- file)."], { deadline: 5 })
-      state = "changed"
+      root.dropPending("it wasn't saved: other programs saved transom.json at the same moment; nothing was changed in it")
+      return
     }
     if (state === "changed" && !root.changeRetried) {
       root.changeRetried = true
@@ -1033,6 +1094,26 @@ Item {
       : "it couldn't be saved (is it, or its folder, read-only, or the disk full?)"
     console.warn("transom: not saved: " + root.configPath + ": " + root.saveError)
     root.saveDone(false, w.base)
+  }
+
+  // The file is another one now (a link re-pointed, the file replaced,
+  // made or removed) since the bar read it, or since the save read it:
+  // nothing was written to it, and no change still waiting is applied to it
+  // either (each was made against the old file). The bar reads the file
+  // that's there and shows it; the next click is the user's decision about
+  // it (the marketplace reviewer's #18670).
+  readonly property string movedError: "it wasn't saved: transom.json is another file now (a link re-pointed, or the file replaced, made or removed); nothing was changed in it. Click again to change the file that's there"
+  function dropPending(why) {
+    var dropped = root.queuedEdits
+    root.queuedEdits = []
+    saveQuiet.stop()
+    root.saveNow = false
+    root.viewFile = ""
+    root.saveError = why
+    console.warn("transom: not saved: " + root.configPath + ": " + why)
+    root.rewatch()
+    root.saveDone(false, root.lastGood)
+    for (var d = 0; d < dropped.length; d++) if (dropped[d].after) dropped[d].after(false)
   }
 
   // A save's end: memory shows what's on disk (or, when the file can't be
@@ -1053,7 +1134,7 @@ Item {
     }
     root.layout = shown
     for (var a = 0; a < taken.length; a++) if (taken[a].after) taken[a].after(saved)
-    if (root.queuedEdits.length > 0) root.startSave()
+    if (root.queuedEdits.length > 0) root.saveSoon()
     else watchRead.read()
   }
 
@@ -1075,7 +1156,7 @@ Item {
   // (saveChange). A change to undefined removes that key; a function gets
   // the key's value as the file has it and returns the new one. A widget
   // missing from the file is added to its home section.
-  function updateWidget(id, changes, after) {
+  function updateWidget(id, changes, after, now) {
     if (typeof id !== "string" || id === "") return false
     // Keys only: values can be app lists and names (the log is no place for them).
     console.log("transom: setting " + id + " " + Object.keys(changes || {}).join(" "))
@@ -1107,7 +1188,7 @@ Item {
       }
       return next
     }
-    return root.saveChange(edit, after)
+    return root.saveChange(edit, after, now)
   }
 
   // Omarchy's own widgets (the start button, network, battery...) are
@@ -1169,7 +1250,7 @@ Item {
     }
     // Created first, from the defaults (unless the save's own read finds
     // it there after all), then opened.
-    if (!root.saveChange(function(layout, exists) { return exists ? null : layout }, open)) open()
+    if (!root.saveChange(function(layout, exists) { return exists ? null : layout }, open, true)) open()
   }
 
   // Omarchy's "Activity" (Super+Shift+T), its task manager.
@@ -1255,7 +1336,7 @@ Item {
   // A window's last snapshot (lastIpcObject), by address, or null.
   function ipcOf(address) {
     var wanted = TasksModel.normalizeAddress(address)
-    var list = Hyprland.toplevels.values
+    var list = root.toplevels
     for (var i = 0; i < list.length; i++) {
       if (TasksModel.normalizeAddress(list[i].address) === wanted) return list[i].lastIpcObject || null
     }
@@ -1417,6 +1498,98 @@ Item {
       var name = event ? String(event.name) : ""
       var activeWasHidden = name === "activewindowv2" && TasksModel.hiddenOrGrouped(root.ipcOf(event.data))
       if (TasksModel.startsRefresh(name, refreshTimer.running, activeWasHidden)) refreshTimer.start()
+      // A window opened or closed: once the burst settles, ask Hyprland
+      // which windows it has (ghosts, above).
+      if (name === "openwindow" || name === "closewindow") windowCheckSoon.restart()
+    }
+  }
+
+  // ------------------------------------------- windows Hyprland doesn't have
+  //
+  // Quickshell can keep a window after it closed, for good (TasksModel.ghosts
+  // says how): a button for a window that isn't there, that nothing closes,
+  // until the shell restarts. Seen after a web app opened and closed within
+  // a moment. So after a burst of windows opening or closing, Hyprland's own
+  // list is asked once (a 20-window list is about 20 KB, 20 ms), and any
+  // window Quickshell had when it asked that the answer doesn't list is
+  // left out everywhere (`toplevels`). Only Hyprland's answer hides one: a
+  // failed or late one changes nothing, so a real window never loses its
+  // button to this.
+  property var ghostWindows: Object.create(null)
+  // Quickshell's windows, minus those: what every part of the bar reads.
+  readonly property var toplevels: {
+    var gone = root.ghostWindows
+    var list = Hyprland.toplevels.values
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      if (!(TasksModel.normalizeAddress(list[i].address).toLowerCase() in gone)) out.push(list[i])
+    }
+    return out
+  }
+  Timer {
+    id: windowCheckSoon
+    interval: 1500
+    onTriggered: root.checkWindows()
+  }
+  property bool windowCheckBusy: false
+  property bool windowCheckAgain: false
+  property var windowCheckBefore: []
+  property int windowCheckStale: 0
+  // before: the addresses to judge (the tests give their own).
+  function checkWindows(before) {
+    if (root.windowCheckBusy) {
+      root.windowCheckAgain = true
+      return
+    }
+    var list = Hyprland.toplevels.values
+    var asked = []
+    if (before !== undefined) asked = before
+    else for (var i = 0; i < list.length; i++) asked.push(list[i].address)
+    root.windowCheckBefore = asked
+    root.windowCheckBusy = true
+    windowCheck.running = true
+    windowCheckBackstop.restart()
+  }
+  Process {
+    id: windowCheck
+    // The deadline wraps the whole pipeline; the list is cut at 4 MB (a
+    // list cut short isn't JSON, so it's no answer); pipefail, so a hyprctl
+    // that failed after printing fails the run.
+    command: ["timeout", "-k", "1", "2", "bash", "-c", "set -o pipefail; hyprctl -j clients | head -c 4194304"]
+    stdout: StdioCollector { id: windowCheckOut }
+    onExited: function(code, status) {
+      if (root.windowCheckStale > 0) {
+        root.windowCheckStale--
+        return
+      }
+      windowCheckBackstop.stop()
+      Qt.callLater(root.windowCheckDone, code === 0 && status === 0)
+    }
+  }
+  // A Process that can't start sends no exit: give up on it after its
+  // deadline and the kill.
+  Timer {
+    id: windowCheckBackstop
+    interval: 5000
+    onTriggered: {
+      if (windowCheck.running) root.windowCheckStale++
+      windowCheck.running = false
+      root.windowCheckDone(false)
+    }
+  }
+  function windowCheckDone(ok) {
+    if (!root.windowCheckBusy) return
+    root.windowCheckBusy = false
+    var found = ok ? TasksModel.ghosts(root.windowCheckBefore, String(windowCheckOut.text)) : null
+    if (found !== null) {
+      var gone = Object.create(null)
+      for (var i = 0; i < found.length; i++) gone[found[i].toLowerCase()] = true
+      if (found.length > 0) console.log("transom: " + found.length + " window(s) Quickshell lists aren't in Hyprland's list; left off the bar")
+      root.ghostWindows = gone
+    }
+    if (root.windowCheckAgain) {
+      root.windowCheckAgain = false
+      root.checkWindows()
     }
   }
 
@@ -1466,6 +1639,7 @@ Item {
         window.title = String(toplevel.title || "")
         window.tagsType = Object.prototype.toString.call(ipc.tags) + (Array.isArray(ipc.tags) ? " (array)" : " (not an array)")
         window.minimizedFrom = TasksModel.minimizedFrom(window.tags)
+        window.ghost = window.address.toLowerCase() in root.ghostWindows
         window.onTaskbarOf = monitors.filter(function(monitor) {
           return TasksModel.belongsTo(window, monitor.view)
         }).map(function(monitor) { return monitor.name })

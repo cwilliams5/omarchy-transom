@@ -9,9 +9,12 @@ import "Settings.js" as Settings
 // goes on the helper's stdin, never its command line.
 //
 // write(digest, text) starts it (one at a time: the save waits for it).
-// done(state) says how it went: "saved"; "changed" (another program saved
-// since the read: nothing was written over it); "kept" (the same, and a
-// version caught between two other saves was kept beside the file);
+// done(state, identity) says how it went: "saved" (identity: the file it
+// made, <dev>:<inode>, or "" if it didn't say); "changed" (another program
+// saved the same file since the read: nothing was written over it); "moved"
+// (it's a different file now: a link re-pointed, the file replaced or
+// removed; nothing written); "kept" (like "changed", and a version caught
+// between two other saves was kept beside the file);
 // "noswap" (this disk can't
 // swap files: nothing written); "failed" (a read-only folder, a full disk:
 // nothing written); "slow" (past the deadline, or it never started: not
@@ -23,7 +26,7 @@ Item {
   property string path: ""
   property int cap: 262144
   property string script: ""
-  signal done(string state)
+  signal done(string state, string identity)
 
   property bool waiting: false
   property string text: ""
@@ -35,7 +38,10 @@ Item {
     writer.waiting = true
     writer.text = text
     proc.stdinEnabled = true
-    proc.command = ["timeout", "-k", "1", "5", writer.script, writer.path, String(digest), String(Settings.utf8Length(text)), String(writer.cap)]
+    // The deadline wraps the whole pipeline; its one line of output is cut
+    // at the source (rule 20). Its stdin reaches the helper.
+    proc.command = ["timeout", "-k", "1", "5", "bash", "-c", "set -o pipefail; \"$@\" | head -c 64", "write-swap",
+      writer.script, writer.path, String(digest), String(Settings.utf8Length(text)), String(writer.cap)]
     proc.running = true
     backstop.restart()
     return true
@@ -55,6 +61,7 @@ Item {
 
   Process {
     id: proc
+    stdout: StdioCollector { id: out }
     // The whole text, then end of input.
     onStarted: {
       proc.write(writer.text)
@@ -77,6 +84,7 @@ Item {
     if (code === 0) return "saved"
     if (code === 7) return "changed"
     if (code === 9) return "kept"
+    if (code === 10) return "moved"
     if (code === 8) return "noswap"
     return "failed"
   }
@@ -85,6 +93,8 @@ Item {
     if (!writer.waiting) return
     writer.waiting = false
     writer.text = ""
-    writer.done(writer.stateOf(code, killed))
+    var state = writer.stateOf(code, killed)
+    var made = state === "saved" ? String(out.text).trim() : ""
+    writer.done(state, /^[0-9]+:[0-9]+$/.test(made) ? made : "")
   }
 }

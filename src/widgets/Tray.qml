@@ -186,7 +186,7 @@ Item {
     var names = TrayModel.iconNames(tray.iconOf(item))
     var classes = TrayModel.appClasses(tray.entryForIcon(item), names)
     // A loop, not map(): Quickshell's lists aren't JS arrays (rule 11).
-    var list = Hyprland.toplevels.values
+    var list = tray.bar ? tray.bar.toplevels : Hyprland.toplevels.values
     var windows = []
     for (var i = 0; i < list.length; i++) {
       var toplevel = list[i]

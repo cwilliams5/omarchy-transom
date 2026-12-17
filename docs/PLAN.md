@@ -697,6 +697,37 @@ a live check, the full mutation check on the final commit, and one push.
 - [x] Those five, and every `write-swap` entry, run again on `9db7ec4`
   (2026-12-16): 17 of 17 killed. With the 267 above (the rest of the code
   unchanged since), every one of the 271 entries is killed.
+- [x] **The save brought in line with Overherd 1.0.5, as the reviewer
+  accepted it** (2026-12-17; Overherd's notes in
+  `!scratch/testfixes/4.6 fixes/transom.md`). Overherd's settings writer
+  is Transom's `write-swap`; the reviewer took it through three more
+  Mediums on #18670 (a "moved" save retried onto the new file; a kept copy
+  deleted after a check at one instant; then never delete) before
+  approving it. `write-swap` is now that accepted writer (Transom keeps
+  0600): exit 10 "another file" apart from 7 "same file, other bytes", a
+  missing file bound to its folder, every replaced version kept beside the
+  file, never deleted (`.transom.json.kept-*`; the README's `rm` line:
+  Cody's choice), exit 9 never retried. The service binds a click to the
+  file shown (`viewFile`), drops every pending change on "another file",
+  and saves after a 2 s quiet moment (Cody's choice, so a burst of clicks
+  leaves one kept version; the drawer and the editor write at once). Also,
+  from section 8 of the plugin skill's marketplace digest: output used only
+  after a clean exit (the thumbnail privacy check acted on a printed
+  "false" before the exit status, and quick launch's lookups), and every
+  capped pipeline with `pipefail` (the wallpaper sampler had none). Static
+  checks for both, and for no deletion after the swap. Each new check
+  shown failing on the old code.
+- [x] **Ghost windows** (Cody saw one live, 2026-12-16: a Google Messages
+  web app opened and closed within a moment kept its button for good).
+  Quickshell's refresh never removes a window, events re-create closed
+  ones, and `openwindow` on Kumiko's renamed workspace 5 is dropped (read
+  in its source; platform facts). Transom now asks Hyprland's own list
+  after a burst of window events and leaves out what it doesn't have
+  (option B; option A, Quickshell's Wayland handle, could hide real
+  windows: chosen by the author, Cody deferred). Measured: 20 windows,
+  21 KB, 20 ms; on the live data it found exactly the ghost. Upstream:
+  Cody won't report to Quickshell. Next: a note for Latch's session
+  (its Alt+Tab reads the same list).
 - [x] **A save could write over a different file holding the same bytes**
   (2026-12-16; the marketplace reviewer's Medium on Overherd 1.0.2,
   #18670, whose writer is Transom's `write-swap` copied; passed on by

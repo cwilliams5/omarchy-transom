@@ -1,32 +1,55 @@
 #!/bin/bash
-# write-swap <file> <digest|-> <bytes> <cap>: replaces <file> with the text
-# on stdin (<bytes> long), but only if <file> is still the file the save
-# read, holding what it read (<digest>, <sha256>@<dev>:<inode> from
-# read-capped --digest; "-": it was missing, so it must still be). A link
-# re-pointed since the read, or the file replaced, is refused even when the
-# bytes match (the marketplace reviewer's #18670). The shell never writes Transom's settings itself (CLAUDE.md, rule 19).
+# write-swap <file> <digest|-> <bytes> <cap>: replaces <file> (Transom's
+# settings file) with the text on stdin (<bytes> long), but only if <file>
+# still leads to the very file the save read and it still holds what was
+# read (<digest>, "<SHA-256>@<device>:<inode>" as read-capped --digest gave
+# it; "-@<device>:<inode>": it was missing from that folder, so it must still
+# be, there; "-": missing, its folder too). A link re-pointed since the read
+# (the file's own or its folder's), or the file replaced, is refused even
+# when its bytes match, and said apart from an edit to the same file: the
+# shell retries only that, never a save meant for another file (the
+# marketplace reviewer's #18670). The shell never writes Transom's settings
+# itself (CLAUDE.md, rule 19). Overherd's settings writer is a copy of this
+# one; the two were brought back in step at Overherd 1.0.5, as the reviewer
+# accepted it.
 #
-# The new text goes to a private temporary file beside the file (beside its
-# target, for a link: the link stays a link), then the two swap places in
-# one step (mv --exchange: Linux's atomic exchange). Whatever came out is
-# then checked: if it isn't what the save read, or the name no longer leads
-# where it did (a link re-pointed, a file turned into a link), another
-# program changed it in between, so the two swap back and its version
-# stays. The new text reaches the disk before the swap (an old version is
-# never replaced by one a crash could leave empty). Nothing anyone saved is
-# deleted: should yet another program save during that same instant, the
-# version that would be lost is kept beside the file (beside the link's
-# target, for a link) as <file>.conflict-<time>-<random>. Where the disk
-# can't swap files, nothing is written (a plain replace could lose another
-# program's save). A read-only file isn't written either.
+# Every link on the way is resolved first (the file's own, its folders'):
+# all that follows works on that one path. The new text goes to a private
+# temporary file beside it (a link stays a link), reaches the disk, then the
+# two swap places in one step (mv --exchange: Linux's atomic exchange).
+# Whatever came out is then checked: if it isn't the file the save read,
+# holding what it read, or the name no longer leads to it, another program
+# changed it in between, so the two swap back and its version stays.
+#
+# From the swap on, nothing is ever deleted: a program that opened a version
+# before (or while) it was in place may still be writing into it (an editor
+# saving in place), so every version the name no longer holds is kept
+# beside the file (keep_version), for the user to remove when they like
+# (the README says how; #18670: no deletion behind a check at one instant).
+# Should yet another program save during that same instant, the version
+# that would be lost is kept beside the file as
+# <file>.conflict-<time>-<random>. Where the disk can't swap files, nothing
+# is written (a plain replace could lose another program's save). A
+# read-only file isn't written either. The file it makes is private (0600:
+# it lists the user's apps).
 #
 # The caller runs it under `timeout -k`. A stop before the swap removes the
-# temporary file; after it, the stop waits for the check and its clean-up
-# (a few milliseconds), so no version is left half-handled.
+# temporary file (its own TERM trap: GNU timeout signals the script, then
+# its process group, and under load bash without one lost its EXIT trap);
+# after it, the stop waits for the check and its clean-up (a few
+# milliseconds), so no version is left half-handled.
 #
-# Exit: 0 saved; 7 the file changed since it was read (nothing written over
-# it: read again and retry); 9 the same, and a version was kept beside it;
-# 8 this disk can't swap files (nothing written); 6 couldn't write (a
+# Prints the identity of the file it made ("<device>:<inode>") when it
+# saved: the caller's next "file read" (each save makes a new file).
+#
+# Exit: 0 saved; 7 the same file holds other bytes since it was read
+# (another program saved in place: nothing written over it; read again and
+# retry); 10 the name doesn't lead to the file the save read any more (a
+# link re-pointed or leading nowhere, the file replaced, removed or turned
+# into a folder, a pipe or a link; read missing, something there now):
+# nothing written, and never to be retried, since the save was meant for
+# another file (the user decides); 9 7 or 10, and a version was kept beside
+# it; 8 this disk can't swap files (nothing written); 6 couldn't write (a
 # read-only file or folder, a full disk: nothing written); 2 bad arguments.
 export LC_ALL=C
 set -o pipefail
@@ -35,52 +58,67 @@ file=${1-}
 want=${2-}
 bytes=${3-}
 cap=${4-}
-[[ -n $file && ( $want == - || $want =~ ^[0-9a-f]{64}@[0-9]+:[0-9]+$ ) && $bytes =~ ^[0-9]+$ && $cap =~ ^[0-9]+$ ]] || exit 2
-# What the save read, and the file it read it from.
-wantsum=${want%@*}
-wantid=${want#*@}
+[[ -n $file && ( $want == - || $want =~ ^-@[0-9]+:[0-9]+$ || $want =~ ^[0-9a-f]{64}@[0-9]+:[0-9]+$ ) && $bytes =~ ^[0-9]+$ && $cap =~ ^[0-9]+$ ]] || exit 2
+wantsum=${want%@*}                       # what the save read ("-": no file)
+wantid=${want#*@}                        # the file it read it from, or the folder it found none in (device:inode)
+[ "$want" = - ] && wantid=
+identity() { stat -L -c '%d:%i' -- "$1" 2>/dev/null; }
 
 # The digest read-capped gives: its snapshot's bytes, each NUL as \001.
 digest() { head -c $((cap + 1)) -- "$1" | tr '\000' '\001' | sha256sum | cut -c1-64; }
-# A file's device and inode (never through a link: each caller checks it
-# isn't one, or resolved it).
-identity() { stat -c '%d:%i' -- "$1" 2>/dev/null; }
 
-target=$file
-if [ -L "$file" ]; then
-  # Re-pointed or broken since the read: it changed.
-  target=$(readlink -e -- "$file") || exit 7
+if [ "$wantsum" = - ]; then
+  # Read as missing: it must still be (a link, even one leading nowhere,
+  # isn't), and from the folder it was missing from (a folder link
+  # re-pointed since: another folder). Made where the name leads, its
+  # folder resolved.
+  if [ -e "$file" ] || [ -L "$file" ]; then exit 10; fi
+  dir=$(readlink -e -- "$(dirname -- "$file")") || exit 6
+  [ -z "$wantid" ] || [ "$(identity "$dir")" = "$wantid" ] || exit 10
+  target=$dir/$(basename -- "$file")
+else
+  # Read from a file: the name must still lead to that very file, whatever
+  # it holds. Removed, a link leading nowhere, a folder, a pipe or a device
+  # where it was, another file (re-pointed, replaced): not the file read.
+  target=$(readlink -e -- "$file") || exit 10
+  [ "$(identity "$target")" = "$wantid" ] || exit 10
 fi
-# A folder, a pipe or a device where the file was: it changed.
-if [ -e "$target" ] && [ ! -f "$target" ]; then exit 7; fi
-# Not the file the save read (a link re-pointed, the file replaced), even
-# if it holds the same bytes: never swapped in, not even for a moment.
-if [ "$want" != - ] && [ "$(identity "$target")" != "$wantid" ]; then exit 7; fi
 # A read-only file stays as it is (someone made it so).
 if [ -e "$target" ] && [ ! -w "$target" ]; then exit 6; fi
 
 tmp=$(mktemp -p "$(dirname -- "$target")" ".$(basename -- "$target").XXXXXX") || exit 6
 # Until the swap, the temporary file holds only the new text: a stop
-# removes it. (Bash runs no EXIT trap for a signal it doesn't trap.)
+# removes it (the TERM trap matters: see the header).
 trap 'rm -f -- "$tmp"' EXIT
 trap 'exit 6' TERM INT HUP
 head -c $((cap + 1)) > "$tmp" || exit 6
 # Short, or over the cap: a full disk, or a write cut off.
 [ "$(stat -c %s -- "$tmp")" = "$bytes" ] && [ "$bytes" -le "$cap" ] || exit 6
 mine=$(digest "$tmp") || exit 6
+made=$(identity "$tmp") || exit 6         # the file this save makes
 # On the disk before it replaces anything.
 sync -d -- "$tmp" || exit 6
 
-if [ "$want" = - ]; then
+if [ "$wantsum" = - ]; then
   # Made only if it's still missing: a link can't replace a name.
-  if ln -T -- "$tmp" "$target" 2>/dev/null; then exit 0; fi
-  [ -e "$target" ] || [ -L "$target" ] && exit 7
+  if ln -T -- "$tmp" "$target" 2>/dev/null; then echo "$made"; exit 0; fi
+  [ -e "$target" ] || [ -L "$target" ] && exit 10
   exit 6
 fi
 
-# Where the name leads now, to compare after the swap.
-was_link=""
-[ -L "$file" ] && was_link=1
+# A version the name no longer holds (the one a clean swap moved out, or
+# this save's own text swapped back out after being in place): a program
+# that opened it while it was there may still be writing into it, so it's
+# kept, never deleted, beside the file (in its own folder, so on its own
+# disk: the rename can't fail for that) as .<name>.kept-<time>-<random>.
+# Renamed, not copied: the same file, so such a write lands in the kept
+# version. Nothing here removes one; the user does, when they like (the
+# README says how). Should the rename fail, it stays under the temporary
+# name: never deleted either.
+keep_version() {
+  mv -n -T -- "$tmp" "$(dirname -- "$target")/.$(basename -- "$target").kept-$(date +%Y%m%d-%H%M%S)-${tmp##*.}" 2>/dev/null
+}
+
 # From the swap on, the temporary name may hold someone's version: never
 # removed unchecked, and a stop waits for the check (signals ignored here
 # are ignored by what this runs, too).
@@ -88,21 +126,24 @@ trap '' TERM INT HUP
 trap - EXIT
 if ! mv --exchange -T -- "$tmp" "$target" 2>/dev/null; then
   rm -f -- "$tmp"
-  [ -e "$target" ] || exit 7
+  [ -e "$target" ] || exit 10               # gone meanwhile: not the file read
   exit 8
 fi
-# The temporary name now holds what was there. Saved if that's a plain file
-# holding what the save read, and the name still leads here.
-if [ -f "$tmp" ] && [ ! -L "$tmp" ] && [ "$(identity "$tmp")" = "$wantid" ] && [ "$(digest "$tmp")" = "$wantsum" ] \
-  && { [ -z "$was_link" ] || [ "$(readlink -e -- "$file")" = "$target" ]; }; then
-  rm -f -- "$tmp"
-  exit 0
+# The temporary name now holds what was there. Saved if that's the file the
+# save read (a plain file, not a link), holding what it read, and the name
+# still leads here. The same file holding other bytes: 7; anything else
+# (another file, or the name leading elsewhere now): 10.
+if [ -f "$tmp" ] && [ ! -L "$tmp" ] && [ "$(identity "$tmp")" = "$wantid" ] && [ "$(readlink -e -- "$file")" = "$target" ]; then
+  if [ "$(digest "$tmp")" = "$wantsum" ]; then keep_version; echo "$made"; exit 0; fi
+  why=7
+else
+  why=10
 fi
 # Another program saved (or moved things) between the read and the swap:
-# theirs goes back.
+# theirs goes back, and this save's text, in place for that moment, is kept.
 if mv --exchange -T -- "$tmp" "$target" 2>/dev/null && [ -f "$tmp" ] && [ ! -L "$tmp" ] && [ "$(digest "$tmp")" = "$mine" ]; then
-  rm -f -- "$tmp"
-  exit 7
+  keep_version
+  exit "$why"
 fi
 # A third save landed meanwhile, or the swap back failed: whatever the
 # temporary name holds now is someone's version. Kept, under a name of its

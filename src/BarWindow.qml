@@ -24,7 +24,7 @@ PanelWindow {
   readonly property bool underFullscreen: {
     var current = window.workspace
     if (!current) return false
-    var list = Hyprland.toplevels.values
+    var list = window.bar ? window.bar.toplevels : Hyprland.toplevels.values
     for (var i = 0; i < list.length; i++) {
       var toplevel = list[i]
       if (!toplevel || !toplevel.workspace || toplevel.workspace.id !== current.id) continue

@@ -105,27 +105,27 @@ Item {
     property string asked: ""
     property bool busy: false
     property double startedAt: 0
-    stdout: StdioCollector {
-      onStreamFinished: {
-        // Only "true" or "false" is an answer; anything else ("window not
-        // found", an error) isn't, and isn't remembered.
-        var answer = text.trim()
-        var known = answer === "true" || answer === "false"
-        if (known) CaptureCache.remember(privacy.asked, answer === "true")
-        privacy.busy = false
-        if (privacy.asked !== preview.cacheKey) return
-        preview.protectedWindow = answer === "true"
-        preview.unknown = !known
-        preview.checked = true
-      }
+    // The output, kept until the run has ended: an answer counts only from a
+    // run that exited cleanly (one that printed "false" and then failed is no
+    // answer, and nothing is captured).
+    property string answer: ""
+    stdout: StdioCollector { onStreamFinished: privacy.answer = text.trim() }
+    onStarted: privacy.answer = ""
+    onExited: function(code, status) {
+      // After the collector has the whole output.
+      Qt.callLater(privacy.settle, code === 0 && status === 0)
     }
-    onExited: function(code) {
-      if (code !== 0 && privacy.asked === preview.cacheKey) {
-        preview.unknown = true
-        preview.checked = true
-      }
-      // The answer is normally read first; if it never comes, free the check.
-      Qt.callLater(function() { privacy.busy = false })
+    function settle(clean) {
+      // Only "true" or "false" is an answer; anything else ("window not
+      // found", an error) isn't, and isn't remembered.
+      var answer = clean ? privacy.answer : ""
+      var known = answer === "true" || answer === "false"
+      if (known) CaptureCache.remember(privacy.asked, answer === "true")
+      privacy.busy = false
+      if (privacy.asked !== preview.cacheKey) return
+      preview.protectedWindow = answer === "true"
+      preview.unknown = !known
+      preview.checked = true
     }
   }
 

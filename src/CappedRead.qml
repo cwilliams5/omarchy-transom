@@ -14,7 +14,8 @@ import Quickshell.Io
 // "unreadable", or "slow" (past the deadline, or it never started); with
 // `digest`, the SHA-256 of what was read and the file it came from,
 // <sha256>@<dev>:<inode> (for write-swap: a save replaces only that file,
-// holding that), else "".
+// holding that); for a missing file the folder it was missing from,
+// -@<dev>:<inode> ("-" if its folder is missing too); else "".
 Item {
   id: reader
   visible: false
@@ -86,6 +87,10 @@ Item {
     var state = reader.stateOf(code, killed)
     var text = state === "ok" ? String(out.text) : ""
     var sum = ""
+    if (state === "missing" && reader.digest) {
+      var folder = String(out.text).trim()
+      sum = /^-@[0-9]+:[0-9]+$/.test(folder) ? folder : "-"
+    }
     if (state === "ok" && reader.digest) {
       // The first line is the digest; a run that printed none is no read.
       var line = text.indexOf("\n")

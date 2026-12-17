@@ -181,6 +181,40 @@ function normalizeAddress(address) {
   return value.indexOf("0x") === 0 ? value : "0x" + value
 }
 
+// Quickshell's windows that Hyprland no longer has, from Hyprland's own list
+// (`hyprctl -j clients`, the text of the reply). Quickshell can keep a
+// window for good after it closed: its refresh adds and updates windows and
+// never removes one, so a refresh asked just before a close and answered
+// just after it brings the closed window back (and a title or urgent event
+// after the close can make one too). before: the addresses Quickshell had
+// when Hyprland was asked, so a window that opened since isn't judged by an
+// answer older than it. Returns the addresses in before that the reply
+// doesn't list, or null when the reply isn't a list of windows (a failed
+// query is no answer, never "no windows").
+function ghosts(before, reply) {
+  var list
+  try {
+    list = JSON.parse(String(reply))
+  } catch (error) {
+    return null
+  }
+  if (!Array.isArray(list)) return null
+  var live = Object.create(null)
+  for (var i = 0; i < list.length; i++) {
+    var entry = list[i]
+    var address = entry && typeof entry.address === "string" ? normalizeAddress(entry.address) : ""
+    if (!/^0x[0-9a-fA-F]+$/.test(address)) return null
+    live[address.toLowerCase()] = true
+  }
+  var out = []
+  var asked = toList(before) || []
+  for (var j = 0; j < asked.length; j++) {
+    var known = normalizeAddress(asked[j])
+    if (known !== "" && !(known.toLowerCase() in live) && out.indexOf(known) < 0) out.push(known)
+  }
+  return out
+}
+
 // A plain-object view of a Quickshell HyprlandToplevel, the shape belongsTo
 // takes. Quickshell keeps workspace current on its own; lastIpcObject (tags,
 // mapped, hidden) is as of the last Hyprland.refreshToplevels().
@@ -429,6 +463,7 @@ function hasLivePreview(index) {
 
 if (typeof module !== "undefined") {
   module.exports = {
+    ghosts: ghosts,
     SETTINGS: SETTINGS,
     LIVE_PREVIEWS: LIVE_PREVIEWS,
     hasLivePreview: hasLivePreview,

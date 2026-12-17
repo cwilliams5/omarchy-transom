@@ -216,9 +216,11 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 ## Rules that must not be broken (and why)
 
 1. **Only ever write `~/.config/omarchy/transom.json`** (private to the
-   user's account, rule 19; while a save runs, a hidden temporary file
-   beside it, and, only if two other programs save at the same moment as
-   Transom, a `transom.json.conflict-*` copy kept rather than lost). Never `shell.json`,
+   user's account, rule 19; beside it, every version a save replaced, as
+   hidden `.transom.json.kept-*` files never deleted, a hidden temporary
+   file while a save runs, and, only if two other programs save at the
+   same moment as Transom, a `transom.json.conflict-*` copy kept rather
+   than lost). Never `shell.json`,
    Hyprland config or anything else. Two exceptions, each on a click only
    and by Omarchy's own `omarchy-shell shell` commands (Omarchy writes its
    own file, as when a widget is dragged):
@@ -393,40 +395,71 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     "(saving)"). While a save runs the watcher doesn't read (the save reads
     for the bar at its end): a click costs three short helper runs (the
     fresh read, the write, the read for the bar).
-    **The write never loses another program's save** (an editor, a dotfile
-    manager; the README invites hand edits). The save's read gives the
-    digest of what it read and the file it read it from, device and inode
-    from the descriptor it read (`read-capped --digest`:
-    `<sha256>@<dev>:<inode>`); `write-swap` refuses any other file, even
-    one holding the same bytes (a link re-pointed after the read, the file
-    replaced by a copy: the marketplace reviewer's finding on Overherd,
-    whose writer is this one, #18670), checked before the swap and after
-    it; it writes
-    the new text (on its stdin, never its command line) to a private
-    temporary file beside the file (beside its target, for a link: the
-    link stays a link), checks it's whole (a full disk cuts it short:
-    nothing written), syncs it to disk (the writer it replaced, Qt's
-    `QSaveFile`, did; the kernel's flush on a plain rename doesn't come
-    with an exchange), swaps the two in one step (`mv --exchange`, Linux's
-    atomic exchange), then checks what came out against the digest, and
-    that the name still leads where it did (a link re-pointed, a file
-    turned into a link). If another program changed it in between, the
-    two swap back, its version stays, and the service reads again and
-    applies the same changes on top, once; a second time it gives up and
-    says so. Should yet another program save during that same instant,
-    the version that would be lost is kept beside the file as
-    `transom.json.conflict-<time>-<random>` and the user is told (a
-    notification). A read-only file isn't written (someone made it so).
-    Stopped by its deadline before the swap, the helper removes its
-    temporary file (its own TERM trap, which matters: GNU `timeout`
-    signals the script and then its process group, and under load bash
-    without one lost its EXIT trap, 3 leaks in 3 runs; 0 in 6 with it); after it, it
-    ignores the stop until the check and its clean-up are done (milliseconds; only the kill a second later
-    could cut that short). Where the disk can't swap files, nothing is written:
-    a check followed by a plain replace could still lose a save (the
-    marketplace reviewer's #18192, #18281, #18327: they pass only the
-    exchange). A write past its deadline isn't known to have landed, so
-    it's never counted as saved (`saveError` says it may not have been).
+    **The write never loses another program's save, never deletes a
+    version, and never lands in a file the click wasn't made on** (an
+    editor, a dotfile manager; the README invites hand edits). Overherd's
+    settings writer is this one, and the marketplace reviewer took it
+    through four rounds on Overherd (#18670) before accepting it at
+    Overherd 1.0.5; `write-swap` is that accepted version (Transom keeps
+    the file 0600; Overherd keeps the file's mode). What it does:
+    - The save's read gives its digest and the file it read
+      (`read-capped --digest`: `<sha256>@<dev>:<inode>`, from the
+      descriptor read; for a missing file the folder it was missing from,
+      `-@<dev>:<inode>`). `write-swap` resolves every link on the way and
+      writes only into that very file (or, for a missing one, only into that
+      folder), holding what was read.
+    - The new text (on its stdin, never its command line) goes to a private
+      temporary file beside the file, must be whole (a full disk cuts it
+      short: nothing written), is synced to disk (Qt's `QSaveFile` did; an
+      exchange doesn't get the kernel's rename flush), then swaps in with
+      `mv --exchange` (Linux's atomic exchange) and what came out is
+      checked.
+    - Two kinds of "not what was read", told apart: the same file holding
+      other bytes (another program saved it in place: exit 7, "changed")
+      is retried once, the change applied on top of the file read again; a
+      different file (a link re-pointed, the file replaced, removed, made
+      where there was none, or turned into a folder, pipe or link: exit 10,
+      "moved") is never retried: every pending change is dropped, the bar
+      reads and shows the file that's there, and the next click is the
+      user's decision (`Service.dropPending`). The reviewer refused the
+      retry of a "moved" save: it replayed the click onto the new file.
+    - **Nothing is ever deleted after the swap**: every version the name no
+      longer holds (the one a save replaced, and a save's own text swapped
+      back after a refused swap) is kept beside the file as
+      `.transom.json.kept-<date>-<time>-<random>`, renamed, never copied,
+      so an editor still writing into it through a descriptor it opened
+      keeps its write. Nothing prunes them; the README gives the `rm` line
+      (Cody, 2026-12-17). The reviewer refused deleting one after a check
+      "at one instant" (Tracery #18687, Overherd 1.0.4). Only the
+      temporary file before any exchange may be deleted; a static check in
+      `tests/scripts.test.sh` fails on any other deletion.
+    - Should yet another program save during that same instant, the
+      version that would be lost is kept as
+      `transom.json.conflict-<time>-<random>`, the user is told (a
+      notification), and that save is dropped, never retried (exit 9,
+      "kept").
+    - Where the disk can't swap files, nothing is written (a check followed
+      by a plain replace could lose a save: #18192, #18281, #18327). A
+      read-only file isn't written. A write past its deadline isn't known
+      to have landed, so it's never counted as saved.
+    - Stopped by its deadline before the swap, the helper removes its
+      temporary file (its own TERM trap, which matters: GNU `timeout`
+      signals the script and then its process group, and under load bash
+      without one lost its EXIT trap, 3 leaks in 3 runs; 0 in 6 with it);
+      after it, it ignores the stop until the check and its clean-up are
+      done (milliseconds; only the kill a second later could cut that
+      short).
+    - **A click is bound to the file the bar showed** (`viewFile`, the
+      identity of the read the bar's settings came from, or of the file the
+      last save made: `write-swap` prints it). A save whose own fresh read
+      finds another file drops the changes the same way.
+    - **Saves wait for a quiet moment** (`saveDelayMs`, 2 s after the last
+      change), so a burst of clicks (stepping through the clock's formats)
+      is one write and one kept version; changes show at once. A change
+      something waits on (a widget going into the top bar's drawer, the
+      file opened in an editor) writes at once (`now`). A change in those
+      2 s is lost if the shell stops (Cody chose the batching,
+      2026-12-17).
     The temporary file is private (0600, `mktemp`), so the file is after
     every save, as Omarchy's own `shell.json` is: it lists the user's
     apps. A list setting
@@ -601,9 +634,23 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
   id. A widget can declare `bar`, `panel`, `settings`, `screenCenterX`, and
   `fills: true`; the slot fills them in. The README's "Adding a widget" has
   the recipe.
-- **Windows** come from Quickshell's `Hyprland.toplevels`, turned into plain
+- **Windows** come from Quickshell's `Hyprland.toplevels`, minus the ones
+  Hyprland no longer has (`Service.toplevels`, below), turned into plain
   objects by `TasksModel.describe`; `TasksModel.belongsTo` decides which
   taskbar shows each one (`windows`: workspace, monitor or all).
+- **Ghost windows:** Quickshell can keep a window after it closed, for
+  good (platform facts, "Quickshell's window list"): a button nothing
+  closes. About 1.5 s after a burst of windows opening or closing, the
+  service asks Hyprland's own list once (`hyprctl -j clients`, capped,
+  under a deadline, about 20 KB and 20 ms for 20 windows), and any window
+  Quickshell had when it asked that the answer doesn't list is left out
+  everywhere: the taskbar, the tray's window lookup, show desktop, the
+  bar's fullscreen check (`TasksModel.ghosts`, `Service.checkWindows`).
+  Only a clean answer counts: a failed or late one changes nothing, so a
+  real window never loses its button to this. Chosen over trusting
+  Quickshell's Wayland handle for each window (`HyprlandToplevel.wayland`),
+  which could hide a real window when that protocol is late.
+  `omarchy-shell transom windows` marks a ghost (`ghost: true`).
 - **Actions** are Hyprland Lua chunks run with `hyprctl repl` through the
   actions runner, one at a time (`Service.dispatch`, `Runner.qml`, rule 24;
   logged with the `transom:` prefix). Bringing a window forward is focus + `alter_zorder
@@ -865,6 +912,19 @@ there and on a virtual second monitor).
   (`/usr/share/omarchy/shell/plugins/dock/Dock.qml`).
 - **Tags a window rule set read back with a trailing `*`**
   (`skip-taskbar*`, `omarchy-minimized-from-3*`); match both forms.
+- **Quickshell's window list** (`Hyprland.toplevels`, read in its source at
+  `2b4501a`, `src/wayland/hyprland/ipc/connection.cpp`):
+  `refreshToplevels()` adds and updates the windows in Hyprland's reply and
+  never removes one missing from it, so a refresh asked just before a
+  window closes and answered just after brings it back for good;
+  `windowtitlev2`, `urgent` and `activewindowv2` events create a window
+  they don't know. And `openwindow` for a workspace name it doesn't track
+  is dropped: Hyprland 0.57 names a renamed workspace by its id there
+  ("5" for Kumiko's "Game"; logged as "Got openwindow for workspace "5"
+  which was not previously tracked"), so a window opened there appears
+  only through a refresh, the racy path. Seen live 2026-12-16: a web app
+  opened and closed within a moment left a button for good. Hence the
+  ghost check ("How it works").
 - **`lastIpcObject` is a snapshot** from the last `refreshToplevels()`;
   Quickshell keeps `workspace` and `title` current on its own.
 - **Hyprland 0.56.2 stacking bug:** floating windows stay drawn over a focused
@@ -885,9 +945,9 @@ there and on a virtual second monitor).
 
 - **Tests:** `tests/run` before every commit (about three minutes, nothing on
   screen, nothing written outside temp folders):
-  - `node tests/run.js` (156 tests): every pure `.js` file but `CaptureCache.js`
+  - `node tests/run.js` (157 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (66 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (75 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
@@ -898,7 +958,7 @@ there and on a virtual second monitor).
     disk that can't swap, a save landing mid-swap, a read-only file, a
     pipe, a stop before and after the swap, a link re-pointed), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (233 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (245 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -924,7 +984,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about thirteen hours: over three minutes a mutant) plants each of the 275 entries in
+    test, about thirteen hours: over three minutes a mutant) plants each of the 286 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
@@ -947,7 +1007,11 @@ there and on a virtual second monitor).
     title), the strip's budget (`Tasks.qml` → `hasLivePreview`); that the
     bars wait for the first read (only that a fresh install gets them);
     and `CappedRead`'s and `CappedWrite`'s backstops and stale exits (a
-    helper that stalls past its deadline and the kill). The list changes' call sites (`Tray.qml`, `QuickLaunch.qml`,
+    helper that stalls past its deadline and the kill). The ghost check's
+    filter on every reader and its trigger on window events (no Hyprland
+    offscreen; checked by reading and live; `checkWindows` itself is tested
+    with given addresses against a stand-in `hyprctl`), and the batching's
+    `now` path (the tests save without the wait, but for the burst check). The list changes' call sites (`Tray.qml`, `QuickLaunch.qml`,
     `BarMenu.qml`: the model functions are tested in node, and the service
     path with a pin and a hide shaped like Tray's), the agent watch's
     re-point once the file is found (the race it closes can't be made to

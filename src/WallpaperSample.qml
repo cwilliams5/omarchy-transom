@@ -32,7 +32,8 @@ Item {
   property color contrast: "black"
   signal answered(string answer, string question)
 
-  readonly property string script: 'bg=$(readlink -e -- "$HOME/.local/state/omarchy/current/background") && [ -f "$bg" ] '
+  readonly property string script: 'set -o pipefail\n'
+    + 'bg=$(readlink -e -- "$HOME/.local/state/omarchy/current/background") && [ -f "$bg" ] '
     + '&& [ "$(stat -c %s -- "$bg")" -le 67108864 ] || exit 0\n'
     + 'case $(head -c 12 -- "$bg" | od -An -tx1 | tr -d " \\n") in ffd8ff*|89504e470d0a1a0a*|52494646????????57454250) ;; *) exit 0 ;; esac\n'
     + 'MAGICK_WIDTH_LIMIT=16384 MAGICK_HEIGHT_LIMIT=16384 MAGICK_AREA_LIMIT=128MP "$@" --background "$bg" | head -c 64'

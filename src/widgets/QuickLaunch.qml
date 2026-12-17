@@ -54,16 +54,28 @@ Item {
   // Each whole pipeline under one deadline (the reader too), its answer cut
   // at 4 KB (the output is buffered whole); a longer one is no answer
   // (QuickLaunchModel.helperId).
+  // An answer counts only from a run that exited cleanly: the text is kept
+  // when it arrives, and used a tick after the exit.
   Process {
+    id: terminalLookup
+    property string text: ""
     command: ["timeout", "-k", "1", "2", "bash", "-c", "set -o pipefail; xdg-terminal-exec --print-id | head -c 4097"]
     running: true
-    stdout: StdioCollector { onStreamFinished: launcher.terminalId = QuickLaunchModel.helperId(text) }
+    stdout: StdioCollector { onStreamFinished: terminalLookup.text = text }
+    onExited: function(code, status) {
+      Qt.callLater(function() { if (code === 0 && status === 0) launcher.terminalId = QuickLaunchModel.helperId(terminalLookup.text) })
+    }
   }
 
   Process {
+    id: browserLookup
+    property string text: ""
     command: ["timeout", "-k", "1", "2", "bash", "-c", "set -o pipefail; omarchy-cmd-default-browser | head -c 4097"]
     running: true
-    stdout: StdioCollector { onStreamFinished: launcher.browserId = QuickLaunchModel.helperId(text) }
+    stdout: StdioCollector { onStreamFinished: browserLookup.text = text }
+    onExited: function(code, status) {
+      Qt.callLater(function() { if (code === 0 && status === 0) launcher.browserId = QuickLaunchModel.helperId(browserLookup.text) })
+    }
   }
 
   // ------------------------------------------------------------ the buttons

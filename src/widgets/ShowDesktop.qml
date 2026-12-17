@@ -46,7 +46,7 @@ Item {
   readonly property var monitor: panel ? Hyprland.monitorFor(panel.screen) : null
   // Not readonly, nor toplevels: tests/widget.test.sh sets both.
   property int workspaceId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
-  property var toplevels: Hyprland.toplevels.values
+  property var toplevels: bar && bar.toplevels ? bar.toplevels : Hyprland.toplevels.values
   readonly property string tipText: "Show desktop"
 
   // What the last click minimized, by workspace id, and how many clicks

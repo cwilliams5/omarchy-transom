@@ -95,7 +95,7 @@ Item {
   // The windows this taskbar shows, in order: { address, toplevel, minimized }.
   readonly property var shown: {
     var found = []
-    var list = Hyprland.toplevels.values
+    var list = taskbar.bar ? taskbar.bar.toplevels : Hyprland.toplevels.values
     for (var i = 0; i < list.length; i++) {
       var toplevel = list[i]
       var window = TasksModel.describe(toplevel)
@@ -373,7 +373,7 @@ Item {
   function commitReorder(from, to) {
     if (!taskbar.bar || from < 0 || to < 0 || from === to) return
     var groups = taskbar.groupedButtons.map(function(button) { return button.addresses })
-    var existing = Hyprland.toplevels.values.map(function(toplevel) { return TasksModel.normalizeAddress(toplevel.address) })
+    var existing = taskbar.bar.toplevels.map(function(toplevel) { return TasksModel.normalizeAddress(toplevel.address) })
     taskbar.bar.windowOrder = TasksModel.orderAfterGroupDrag(TasksModel.pruneOrder(taskbar.bar.windowOrder, existing),
       groups, Reorder.moved(groups, from, to), Reorder.placeWithin)
   }

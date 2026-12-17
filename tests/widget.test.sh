@@ -68,6 +68,8 @@ mkdir -p "$dir/noxbin"
 printf '#!/bin/sh\nfor a; do [ "\$a" = --exchange ] && exit 1; done\nexec /usr/bin/mv "\$@"\n' > "$dir/noxbin/mv"; chmod +x "$dir/noxbin/mv"
 cat > "$dir/repo/src/write-swap" <<WRAP
 #!/bin/bash
+echo run >> "$dir/writes"
+if [ -e "$dir/repoint" ]; then ln -sfn "\$(cat "$dir/repoint")" "\$1"; rm "$dir/repoint"; fi
 if [ -e "$dir/race" ]; then sed "s/__N__/\$(date +%N)/" "$dir/race" > "\$1"; [ -e "$dir/raceall" ] || rm "$dir/race"; fi
 [ -e "$dir/noexchange" ] && export PATH="$dir/noxbin:\$PATH"
 [ -e "$dir/keep" ] && export PATH="$dir/keepbin:\$PATH"
@@ -132,10 +134,11 @@ case "\$how" in lands|fails) exit 1 ;; esac
 exit 0
 STANDIN
 chmod +x "$dir/bin/omarchy-shell"
-# hyprctl answers a dispatch "ok" on its output, as the real one does.
+# hyprctl answers a dispatch "ok" on its output, and `-j clients` with
+# $dir/clients (then fails, with $dir/clientsfail), as the real one does.
 # While $dir/hyprslow
 # holds a number, each answer takes that many seconds (a busy Hyprland).
-printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.txt"\ncase "$1" in repl|dispatch) [ -e "%s/hyprslow" ] && sleep "$(cat "%s/hyprslow")"; echo ok ;; esac\nexit 0\n' "$dir" "$dir" "$dir" > "$dir/bin/hyprctl"
+printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.txt"\ncase "$1" in repl|dispatch) [ -e "%s/hyprslow" ] && sleep "$(cat "%s/hyprslow")"; echo ok ;; esac\nif [ "$1 $2" = "-j clients" ]; then cat "%s/clients" 2>/dev/null; [ -e "%s/clientsfail" ] && exit 1; fi\nexit 0\n' "$dir" "$dir" "$dir" "$dir" "$dir" > "$dir/bin/hyprctl"
 chmod +x "$dir/bin/hyprctl"
 # omarchy-bar-text-color: logs its arguments to btc.log and answers what
 # $dir/btc holds (a color by default), as the clear bar's checks set it;
@@ -216,7 +219,7 @@ ShellRoot {
     property var bar: ({ barHidden: false })
     property string pluginId: "io.github.cwilliams5.transom"
   }
-  T.Service { id: svc; shell: fakeShell; startupGraceMs: 1500 }
+  T.Service { id: svc; shell: fakeShell; startupGraceMs: 1500; saveDelayMs: 0 }
   // What Omarchy's bar hands a widget. shell is null, so the widget finds
   // the service through Registry.js, as on a bar that isn't Omarchy's.
   QtObject {
@@ -426,6 +429,10 @@ ShellRoot {
     }
     function launch(id: string): string { svc.launchEntry({ id: id, runInTerminal: false }); return "ok" }
     function openFile(): string { svc.openSettingsFile(); return "ok" }
+    function saveDelay(ms: int): string { svc.saveDelayMs = ms; return "ok" }
+    // The ghost-window check with these addresses as Quickshell's, and what it found.
+    function windowCheck(addresses: string): string { svc.checkWindows(addresses.split(" ")); return "ok" }
+    function ghosts(): string { return Object.keys(svc.ghostWindows).sort().join(" ") }
     function setIcon(on: bool): string { svc.setTopBarIconShown(on); return "ok" }
     function layout(on: bool): string { fakeShell.widgetOnLayout = on; return String(svc.widgetOnBar) }
     // Several changes in one tick, as a script or a fast hand could make.
@@ -607,8 +614,10 @@ cfgfile="$home/.config/omarchy/transom.json"
 cp "$cfgfile" "$dir/target.json"; rm "$cfgfile"; ln -s "$dir/target.json" "$cfgfile"; sleep 0.6
 rm "$cfgfile"; jq '._marker = "kept"' "$dir/target.json" > "$cfgfile"; sleep 0.6
 wt cursor locked >/dev/null; wt activate >/dev/null; sleep 0.5
-check "a symlink replaced by a plain file: the next click keeps what's there" "$(file ._marker)" '"kept"'
-check "...and saves its change on top" "$(file .bar.locked)" "false"
+check "a symlink replaced by a plain file the watcher missed: the click keeps what's there" "$(file ._marker)" '"kept"'
+check "...and isn't applied to it (it was made against the other file), which is said" "$(file .bar.locked),$(st '.problem | test("another file now")')" "true,true"
+wt cursor locked >/dev/null; wt activate >/dev/null; sleep 0.5
+check "...the next click is" "$(file .bar.locked),$(st .problem)" "false,"
 
 # Five changes in one tick: every one is saved (writes in the background
 # made the next save read the old file and drop the one before, R4-M1).
@@ -893,7 +902,9 @@ check "...nor a picture over 64 MB" "$(( $(btcs) - asked )),$(st '.barFg == .the
 printf '#333333' > "$dir/btc"; wallpaper 1; waitst .barFg "#333333"
 check "...and a picture again is asked about" "$(st .barFg)" "#333333"
 # Back to a clear bar after the wallpaper changed: the old answer isn't
-# shown while the new one is asked.
+# shown while the new one is asked (the helper takes 1.5 s here, so the
+# new answer can't arrive before the check).
+printf 1.5 > "$dir/btcdelay"
 wt look glassy >/dev/null; sleep 0.3; printf '#333333' > "$dir/btc"; wallpaper 1; sleep 0.4
 wt look none >/dev/null; sleep 0.2
 check "back to a clear bar after a change, the old wallpaper's answer isn't shown meanwhile" "$(st '.barFg == .themeText')" "true"
@@ -951,7 +962,7 @@ check "no QML errors" "$(qml_errors)" ""
 # Omarchy's own Style reads a few Hyprland options (hyprctl -j getoption;
 # Omarchy 4.6 batches them, hyprctl -j --batch getoption ...):
 # read-only, and not Transom's. Anything else is a failure.
-check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j getoption ' -e '^hyprctl -j --batch getoption [^;]*( ; getoption [^;]*)*$' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|trun|trun-hang|[^ ]*/read-capped|[^ ]*/write-swap)( |$)' "$dir/calls.txt" 2>/dev/null)" ""
+check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j clients$' -e '^hyprctl -j getoption ' -e '^hyprctl -j --batch getoption [^;]*( ; getoption [^;]*)*$' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|trun|trun-hang|[^ ]*/read-capped|[^ ]*/write-swap)( |$)' "$dir/calls.txt" 2>/dev/null)" ""
 # The real dispatch path (Service.qml), through the stand-in hyprctl, with
 # a good settings file again (the checks above leave it broken).
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$home/.config/omarchy/transom.json"; sleep 0.6
@@ -1026,7 +1037,7 @@ cp -r "$dir/cfg" "$dir/cfg2"
 # created, as Omarchy's host does (shell.qml: createObject, then
 # inst.shell = ...): it must ask about the wallpaper at start.
 sed -i 's/property string background: ""/property string background: "none"/' "$dir/cfg2/shell.qml"
-sed -i 's|^  T.Service { id: svc; shell: fakeShell; startupGraceMs: 1500 }$|  Loader { id: svcLoader; onLoaded: item.shell = fakeShell; sourceComponent: Component { T.Service { startupGraceMs: 1500 } } }\n  readonly property var svc: svcLoader.item|' "$dir/cfg2/shell.qml"
+sed -i 's|^  T.Service { id: svc; shell: fakeShell; startupGraceMs: 1500; saveDelayMs: 0 }$|  Loader { id: svcLoader; onLoaded: item.shell = fakeShell; sourceComponent: Component { T.Service { startupGraceMs: 1500; saveDelayMs: 0 } } }\n  readonly property var svc: svcLoader.item|' "$dir/cfg2/shell.qml"
 grep -q 'onLoaded: item.shell = fakeShell' "$dir/cfg2/shell.qml" || { echo "not ok - the second harness wasn't set up"; fail=1; }
 printf '#abcdef' > "$dir/btc"; rm -f "$dir/btcdelay"
 env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u QT_QPA_PLATFORMTHEME \
@@ -1147,10 +1158,32 @@ mkdir -p "$dir/keepbin"
 printf '#!/bin/sh\nn=$(( $(cat "%s/mvkeep" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvkeep"\n[ $n = 2 ] && printf "{ \\"_third\\": true }\\n" > "%s"\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$cfgfile" > "$dir/keepbin/mv"; chmod +x "$dir/keepbin/mv"
 rm -f "$dir/mvkeep"; touch "$dir/keep"; printf '{ "_edit": "first", "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/race"
 : > "$dir/calls.txt"; ipc transom set bar '{"locked": true}' >/dev/null; sleep 1.6; rm -f "$dir/keep"
-check "two other programs' saves meeting Transom's: the one caught between kept beside the file, said, and the change on top" \
-  "$(cat "$home"/.config/omarchy/transom.json.conflict-* 2>/dev/null | tr -d ' \n'),$(grep -c '^notify-send .*kept a copy' "$dir/calls.txt"),$(file '[._edit, .bar.locked]' | tr -d ' ')" '{"_third":true},1,["first",true]'
+check "two other programs' saves meeting Transom's: the one caught between kept beside the file, said, and never retried" \
+  "$(cat "$home"/.config/omarchy/transom.json.conflict-* 2>/dev/null | tr -d ' \n'),$(grep -c '^notify-send .*kept a copy' "$dir/calls.txt"),$(file '[._edit, .bar.locked]' | tr -d ' '),$(st '.problem | test("same moment")')" '{"_third":true},1,["first",null],true'
 rm -f "$home"/.config/omarchy/transom.json.conflict-*; ipc transom set bar '{"locked": null}' >/dev/null; sleep 0.8
-check "...nothing left beside the file by any of them" "$(ls -A "$home/.config/omarchy" | grep -c -E '^\.transom\.json\.|conflict')" "0"
+check "...nothing stray left beside the file by any of them" "$(ls -A "$home/.config/omarchy" | grep -c -E '^\.transom\.json\.[A-Za-z0-9]{6}$|conflict')" "0"
+check "...and every version a save replaced is kept beside it, never deleted" "$(( $(ls -A "$home/.config/omarchy" | grep -c '^\.transom\.json\.kept-') > 5 ))" "1"
+# The settings link re-pointed between a save's read and its write: another
+# file now. Nothing written to it, the click not applied to it, and said;
+# the next click is the user's decision about the file that's there.
+cp "$cfgfile" "$dir/home-a.json"; printf '{ "_file": "b", "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/home-b.json"
+rm "$cfgfile"; ln -s "$dir/home-a.json" "$cfgfile"; sleep 0.8; a0=$(cat "$dir/home-a.json"); b0=$(cat "$dir/home-b.json")
+echo "$dir/home-b.json" > "$dir/repoint"; ipc transom set bar '{"autohide": true}' >/dev/null; sleep 1.2
+check "the settings link re-pointed during a save: the new file untouched, the old one too, and it's said" \
+  "$([ "$(cat "$dir/home-b.json")" = "$b0" ] && echo same),$([ "$(cat "$dir/home-a.json")" = "$a0" ] && echo same),$(st '.problem | test("another file now")')" "same,same,true"
+check "...the bar shows the file that's there now" "$(st .autohide)" "false"
+ipc transom set bar '{"autohide": true}' >/dev/null; sleep 1
+check "...and the next click goes into it" "$(jq -r '[._file, .bar.autohide] | @csv' "$dir/home-b.json"),$(st .problem)" '"b",true,'
+rm "$cfgfile"; cp "$dir/home-b.json" "$cfgfile"; sleep 0.8
+ipc transom set bar '{"autohide": null, "_file": null}' >/dev/null; sleep 0.8
+# A burst of changes waits for a quiet moment and is written once (one
+# version kept beside the file, not one per click); each shows at once.
+wt saveDelay 900 >/dev/null; : > "$dir/writes"
+for v in 10 20 30 40 50; do ipc transom set bar "{\"autohideDelay\": $v}" >/dev/null; sleep 0.1; done
+mid=$(wc -l < "$dir/writes"); shown=$(st '.autohide'); sleep 1.6
+check "a burst of changes is written once, after a quiet moment, and the last one is what's saved" \
+  "$mid,$(wc -l < "$dir/writes"),$(file .bar.autohideDelay)" "0,1,50"
+wt saveDelay 0 >/dev/null; ipc transom set bar '{"autohideDelay": null}' >/dev/null; sleep 0.8
 # A file the save can't use that the watcher never saw (behind a replaced
 # symlink): the save's own read refuses it, and nothing is written over.
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/target3.json"
@@ -1340,6 +1373,25 @@ check "Omarchy's Agents widget is never hosted, even typed into the file, and th
 check "an app starts through gtk-launch, its id after \"--\"" "$(grep -c -- '^uwsm-app -- gtk-launch -- transom-test.desktop$' "$dir/calls.txt")" "1"
 
 check "no QML errors in the rest either" "$(qml_errors)" ""
+
+# A window Quickshell keeps after it closed (its refresh never removes one):
+# after a burst of windows opening or closing, Hyprland's own list is asked,
+# and a window Quickshell had then that the list doesn't have is left off
+# the bar. Only a clean answer counts.
+printf '[{"address": "0x1"}, {"address": "0x3"}]' > "$dir/clients"; : > "$dir/calls.txt"
+wt windowCheck "0x1 0x2 0x3" >/dev/null; sleep 0.5
+check "a window Hyprland doesn't list is a ghost, left off the bar" "$(wt ghosts)" "0x2"
+check "...asked once, under a deadline that wraps the whole read, its output capped" \
+  "$(grep -c '^hyprctl -j clients$' "$dir/calls.txt"),$(grep -c '^timeout -k 1 2 bash' "$dir/calls.txt"),$(grep -c 'head -c' "$dir/repo/src/Service.qml")" "1,1,1"
+printf '[{"address": "0x1"}]' > "$dir/clients"; touch "$dir/clientsfail"; wt windowCheck "0x1 0x2 0x3" >/dev/null; sleep 0.5
+check "...an answer from a run that failed changes nothing (output only after a clean exit)" "$(wt ghosts)" "0x2"
+rm "$dir/clientsfail"; printf 'hyprctl: no socket' > "$dir/clients"; wt windowCheck "0x1 0x2 0x3" >/dev/null; sleep 0.5
+check "...nor one that isn't a list of windows (a failed query is no answer)" "$(wt ghosts)" "0x2"
+printf '[{"address": "0x1"}, {"address": "0x2"}, {"address": "0x3"}]' > "$dir/clients"; wt windowCheck "0x1 0x2 0x3" >/dev/null; sleep 0.5
+check "...and one Hyprland lists again is shown again" "$(wt ghosts)" ""
+printf '[]' > "$dir/clients"; wt windowCheck "0x7" >/dev/null; wt windowCheck "0x8" >/dev/null; sleep 0.8
+check "...one asked while one runs is asked once more afterwards, with what's there then" "$(wt ghosts)" "0x8"
+printf '[]' > "$dir/clients"; wt windowCheck "" >/dev/null; sleep 0.5
 
 # "Transom settings…" opens the file in Omarchy's default editor, by a
 # command Omarchy has (4.6 dropped the one 4.5 had for config files).

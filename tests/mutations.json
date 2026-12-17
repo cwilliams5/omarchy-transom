@@ -709,8 +709,8 @@
   {
     "name": "r5-failed-save-says-saved",
     "file": "src/Service.qml",
-    "find": "    if (state === \"saved\") {\n      root.saveError = \"\"",
-    "replace": "    if (state === \"saved\" || state === \"failed\") {\n      root.saveError = \"\"",
+    "find": "    if (state === \"saved\") {\n      root.viewFile = identity\n",
+    "replace": "    if (state === \"saved\" || state === \"failed\") {\n      root.viewFile = identity\n",
     "why": "a write that failed (a read-only folder) is counted as saved"
   },
   {
@@ -1024,8 +1024,8 @@
   {
     "name": "write-not-read-back",
     "file": "src/Service.qml",
-    "find": "    if (state === \"saved\") {\n      root.saveError = \"\"",
-    "replace": "    if (state === \"saved\" || state === \"slow\") {\n      root.saveError = \"\"",
+    "find": "    if (state === \"saved\") {\n      root.viewFile = identity\n",
+    "replace": "    if (state === \"saved\" || state === \"slow\") {\n      root.viewFile = identity\n",
     "why": "a write past its deadline, not known to have landed, is counted as saved"
   },
   {
@@ -1080,8 +1080,8 @@
   {
     "name": "settingsread-only-on-ok",
     "file": "src/Service.qml",
-    "find": "    root.readRetried = false\n    root.settingsRead = true\n    if (state === \"ok\") {\n      root.userConfigExists = true\n",
-    "replace": "    root.readRetried = false\n    if (state === \"ok\") {\n      root.settingsRead = true\n      root.userConfigExists = true\n",
+    "find": "    root.readRetried = false\n    root.settingsRead = true\n    var file = root.readFile(state, digest)\n    if (file !== null) root.viewFile = file\n    if (state === \"ok\") {\n      root.userConfigExists = true\n",
+    "replace": "    root.readRetried = false\n    var file = root.readFile(state, digest)\n    if (file !== null) root.viewFile = file\n    if (state === \"ok\") {\n      root.settingsRead = true\n      root.userConfigExists = true\n",
     "why": "a fresh install (no settings file) never shows the taskbar"
   },
   {
@@ -1129,8 +1129,8 @@
   {
     "name": "dangling-link-missing",
     "file": "src/read-capped",
-    "find": "if [ ! -e \"$file\" ]; then [ -L \"$file\" ] && exit 4; exit 3; fi",
-    "replace": "[ -e \"$file\" ] || exit 3",
+    "find": "if [ ! -e \"$file\" ]; then\n  [ -L \"$file\" ] && exit 4\n",
+    "replace": "if [ ! -e \"$file\" ]; then\n",
     "why": "a dangling or looping link reads as no file, and a save replaces the link"
   },
   {
@@ -1696,8 +1696,8 @@
   {
     "name": "swap-any-displaced",
     "file": "src/write-swap",
-    "find": "if [ -f \"$tmp\" ] && [ ! -L \"$tmp\" ] && [ \"$(identity \"$tmp\")\" = \"$wantid\" ] && [ \"$(digest \"$tmp\")\" = \"$wantsum\" ] \\\n",
-    "replace": "if [ -f \"$tmp\" ] && [ ! -L \"$tmp\" ] && [ \"$(identity \"$tmp\")\" = \"$wantid\" ] \\\n",
+    "find": "  if [ \"$(digest \"$tmp\")\" = \"$wantsum\" ]; then keep_version; echo \"$made\"; exit 0; fi\n",
+    "replace": "  if true; then keep_version; echo \"$made\"; exit 0; fi\n",
     "why": "another program's save between the read and the swap is deleted"
   },
   {
@@ -1710,8 +1710,8 @@
   {
     "name": "swap-plain-fallback",
     "file": "src/write-swap",
-    "find": "if ! mv --exchange -T -- \"$tmp\" \"$target\" 2>/dev/null; then\n  rm -f -- \"$tmp\"\n  [ -e \"$target\" ] || exit 7\n  exit 8\nfi",
-    "replace": "if ! mv --exchange -T -- \"$tmp\" \"$target\" 2>/dev/null; then\n  mv -T -- \"$tmp\" \"$target\" && exit 0\n  exit 8\nfi",
+    "find": "if ! mv --exchange -T -- \"$tmp\" \"$target\" 2>/dev/null; then\n  rm -f -- \"$tmp\"\n  [ -e \"$target\" ] || exit 10               # gone meanwhile: not the file read\n  exit 8\nfi",
+    "replace": "if ! mv --exchange -T -- \"$tmp\" \"$target\" 2>/dev/null; then\n  mv -T -- \"$tmp\" \"$target\" && { echo \"$made\"; exit 0; }\n  exit 8\nfi",
     "why": "where the disk can't swap, a plain replace (check-then-replace) can lose another program's save"
   },
   {
@@ -1724,8 +1724,8 @@
   {
     "name": "swap-create-replaces",
     "file": "src/write-swap",
-    "find": "  if ln -T -- \"$tmp\" \"$target\" 2>/dev/null; then exit 0; fi",
-    "replace": "  if mv -T -- \"$tmp\" \"$target\" 2>/dev/null; then exit 0; fi",
+    "find": "  if ln -T -- \"$tmp\" \"$target\" 2>/dev/null; then echo \"$made\"; exit 0; fi",
+    "replace": "  if mv -T -- \"$tmp\" \"$target\" 2>/dev/null; then echo \"$made\"; exit 0; fi",
     "why": "a file another program made since the read (it was missing) is replaced"
   },
   {
@@ -1738,8 +1738,8 @@
   {
     "name": "swap-link-replaced",
     "file": "src/write-swap",
-    "find": "  target=$(readlink -e -- \"$file\") || exit 7\n",
-    "replace": "  :\n",
+    "find": "  target=$(readlink -e -- \"$file\") || exit 10\n",
+    "replace": "  target=$file\n",
     "why": "a symlinked settings file (a dotfile manager's) is replaced by a plain file"
   },
   {
@@ -1773,8 +1773,8 @@
   {
     "name": "noswap-said-saved",
     "file": "src/Service.qml",
-    "find": "    if (state === \"saved\") {\n      root.saveError = \"\"",
-    "replace": "    if (state === \"saved\" || state === \"noswap\") {\n      root.saveError = \"\"",
+    "find": "    if (state === \"saved\") {\n      root.viewFile = identity\n",
+    "replace": "    if (state === \"saved\" || state === \"noswap\") {\n      root.viewFile = identity\n",
     "why": "on a disk that can't swap files, a change that wasn't written is counted as saved"
   },
   {
@@ -1834,13 +1834,6 @@
     "why": "a read-only settings file (someone pinned it) is rewritten and made writable"
   },
   {
-    "name": "swap-pipe-swapped",
-    "file": "src/write-swap",
-    "find": "if [ -e \"$target\" ] && [ ! -f \"$target\" ]; then exit 7; fi\n",
-    "replace": "",
-    "why": "a pipe where the file was is swapped out for a plain file, and the save hangs reading it"
-  },
-  {
     "name": "swap-stop-mid-check",
     "file": "src/write-swap",
     "find": "trap '' TERM INT HUP\ntrap - EXIT\n",
@@ -1850,16 +1843,9 @@
   {
     "name": "swap-link-unchecked",
     "file": "src/write-swap",
-    "find": "  && { [ -z \"$was_link\" ] || [ \"$(readlink -e -- \"$file\")\" = \"$target\" ]; }; then",
-    "replace": "  ; then",
+    "find": " && [ \"$(readlink -e -- \"$file\")\" = \"$target\" ]; then",
+    "replace": "; then",
     "why": "a link re-pointed during a save is reported saved while the change lands in the old file"
-  },
-  {
-    "name": "swap-displaced-link-kept",
-    "file": "src/write-swap",
-    "find": "if [ -f \"$tmp\" ] && [ ! -L \"$tmp\" ] && [ \"$(identity \"$tmp\")\" = \"$wantid\" ] && [ \"$(digest \"$tmp\")\" = \"$wantsum\" ] \\\n",
-    "replace": "if [ \"$(identity \"$tmp\")\" = \"$wantid\" ] && [ \"$(digest \"$tmp\")\" = \"$wantsum\" ] \\\n",
-    "why": "a file turned into a link during a save (a dotfile manager adopting it) loses the link"
   },
   {
     "name": "swap-conflict-same-name",
@@ -1876,11 +1862,11 @@
     "why": "a version kept beside the file is never mentioned to the user"
   },
   {
-    "name": "kept-not-retried",
+    "name": "kept-retried",
     "file": "src/Service.qml",
-    "find": "      state = \"changed\"\n    }\n    if (state === \"changed\" && !root.changeRetried) {",
-    "replace": "    }\n    if (state === \"changed\" && !root.changeRetried) {",
-    "why": "after two other saves met Transom's, its change is dropped instead of applied on top"
+    "find": "      root.dropPending(\"it wasn't saved: other programs saved transom.json at the same moment; nothing was changed in it\")\n      return\n    }",
+    "replace": "      state = \"changed\"\n    }",
+    "why": "a version kept between two other saves is retried: the change lands on a file two programs have changed"
   },
   {
     "name": "retry-flag-stuck",
@@ -1906,7 +1892,7 @@
   {
     "name": "write-id-precheck-dropped",
     "file": "src/write-swap",
-    "find": "if [ \"$want\" != - ] && [ \"$(identity \"$target\")\" != \"$wantid\" ]; then exit 7; fi\n",
+    "find": "  [ \"$(identity \"$target\")\" = \"$wantid\" ] || exit 10\n",
     "replace": "",
     "why": "a link re-pointed since the read is swapped in and back: the other file is touched"
   },
@@ -1923,5 +1909,96 @@
     "find": "  printf '%s@%s\\n' \"${sum:0:64}\" \"$ident\"\n",
     "replace": "  printf '%s\\n' \"${sum:0:64}\"\n",
     "why": "the save's read gives no file identity: a re-pointed link or replaced file with the same bytes is written"
+  },
+  {
+    "name": "swap-displaced-deleted",
+    "file": "src/write-swap",
+    "find": "  if [ \"$(digest \"$tmp\")\" = \"$wantsum\" ]; then keep_version; echo \"$made\"; exit 0; fi\n",
+    "replace": "  if [ \"$(digest \"$tmp\")\" = \"$wantsum\" ]; then rm -f -- \"$tmp\"; echo \"$made\"; exit 0; fi\n",
+    "why": "the version a save replaced is deleted: an editor still writing into it loses its save"
+  },
+  {
+    "name": "swap-back-text-deleted",
+    "file": "src/write-swap",
+    "find": "  keep_version\n  exit \"$why\"\n",
+    "replace": "  rm -f -- \"$tmp\"\n  exit \"$why\"\n",
+    "why": "this save's text, in place for a moment before it was swapped back, is deleted"
+  },
+  {
+    "name": "missing-folder-unchecked",
+    "file": "src/write-swap",
+    "find": "  [ -z \"$wantid\" ] || [ \"$(identity \"$dir\")\" = \"$wantid\" ] || exit 10\n",
+    "replace": "",
+    "why": "a file read as missing is made in another folder (its folder link re-pointed)"
+  },
+  {
+    "name": "read-missing-no-folder",
+    "file": "src/read-capped",
+    "find": "    printf -- '-@%s\\n' \"$(stat -c '%d:%i' -- \"$dir\")\"\n",
+    "replace": "",
+    "why": "a missing file's folder isn't recorded, so a save makes it wherever the folder link points now"
+  },
+  {
+    "name": "moved-retried",
+    "file": "src/Service.qml",
+    "find": "    if (state === \"moved\") {\n      root.dropPending(root.movedError)\n      return\n    }",
+    "replace": "    if (state === \"moved\") state = \"changed\"",
+    "why": "a save that met another file replays the click onto it (the reviewer's #18670)"
+  },
+  {
+    "name": "view-file-unchecked",
+    "file": "src/Service.qml",
+    "find": "    if (root.viewFile !== \"\" && file !== null && file !== root.viewFile) {",
+    "replace": "    if (false) {",
+    "why": "a click made on the file the bar showed is saved into whatever file is there now"
+  },
+  {
+    "name": "save-not-batched",
+    "file": "src/Service.qml",
+    "find": "    if (!root.saveBusy) root.saveSoon()\n    return true",
+    "replace": "    if (!root.saveBusy) root.startSave()\n    return true",
+    "why": "every click is a write of its own, and so a kept version of its own"
+  },
+  {
+    "name": "ghost-failed-is-empty",
+    "file": "src/TasksModel.js",
+    "find": "  } catch (error) {\n    return null\n  }\n  if (!Array.isArray(list)) return null\n  var live",
+    "replace": "  } catch (error) {\n    return []\n  }\n  if (!Array.isArray(list)) return []\n  var live",
+    "why": "a failed query reads as \"no ghosts\": the ones found are shown again"
+  },
+  {
+    "name": "ghost-entry-unchecked",
+    "file": "src/TasksModel.js",
+    "find": "    if (!/^0x[0-9a-fA-F]+$/.test(address)) return null\n",
+    "replace": "    if (!/^0x[0-9a-fA-F]+$/.test(address)) continue\n",
+    "why": "a reply that isn't a list of windows counts as one, and hides real windows"
+  },
+  {
+    "name": "ghost-output-before-exit",
+    "file": "src/Service.qml",
+    "find": "      Qt.callLater(root.windowCheckDone, code === 0 && status === 0)",
+    "replace": "      Qt.callLater(root.windowCheckDone, true)",
+    "why": "the output of a run that failed is used"
+  },
+  {
+    "name": "ghost-never-shown-again",
+    "file": "src/Service.qml",
+    "find": "      var gone = Object.create(null)\n      for (var i = 0; i < found.length; i++)",
+    "replace": "      var gone = root.ghostWindows\n      for (var i = 0; i < found.length; i++)",
+    "why": "a window Hyprland lists again stays off the bar"
+  },
+  {
+    "name": "ghost-check-not-again",
+    "file": "src/Service.qml",
+    "find": "    if (root.windowCheckBusy) {\n      root.windowCheckAgain = true\n      return\n    }",
+    "replace": "    if (root.windowCheckBusy) return",
+    "why": "a burst that ends while a check runs is never checked"
+  },
+  {
+    "name": "ghost-pipe-status",
+    "file": "src/Service.qml",
+    "find": "\"set -o pipefail; hyprctl -j clients | head -c 4194304\"",
+    "replace": "\"hyprctl -j clients | head -c 4194304\"",
+    "why": "a hyprctl that failed after printing a list counts as a clean answer"
   }
 ]

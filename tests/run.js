@@ -1300,6 +1300,17 @@ test("hosting: where Omarchy's own bar has a widget, and one it hasn't built", (
   assert.ok(!H.needsDrawer("omarchy.clock", null, {}))
 })
 
+test("ghost windows: Quickshell's windows Hyprland's own list doesn't have", () => {
+  const reply = JSON.stringify([{ address: "0x55fb6fe93430" }, { address: "0x55FB7020ABE0" }])
+  assert.deepStrictEqual(M.ghosts(["0x55fb6fe93430", "55fb73e80950", "0x55fb7020abe0"], reply), ["0x55fb73e80950"],
+    "the one Hyprland doesn't list (Quickshell's form without 0x, Hyprland's in capitals)")
+  assert.deepStrictEqual(M.ghosts(["0x1", "0x1"], "[]"), ["0x1"], "no windows at all is an answer; each address once")
+  assert.deepStrictEqual(M.ghosts({ length: 1, 0: "0x2" }, "[]"), ["0x2"], "a Qt list isn't an array")
+  assert.deepStrictEqual(M.ghosts([], reply), [], "a window that opened after the question isn't judged")
+  for (const failed of ["hyprctl: couldn't connect", "", "{}", "[{}]", '[{"address": 5}]', '[{"address": "nope"}]', "null"])
+    assert.strictEqual(M.ghosts(["0x1"], failed), null, "a failed query is no answer: " + failed)
+})
+
 test("hosting: Omarchy's Agents widget is never hosted (its copy would ignore the top bar's provider choices)", () => {
   const catalogue = { "omarchy.agents": { metadata: { displayName: "Agents", firstParty: true } }, "omarchy.clock": { metadata: { displayName: "Clock", firstParty: true } } }
   assert.ok(!H.canHost("omarchy.agents", catalogue), "not even typed into transom.json")
