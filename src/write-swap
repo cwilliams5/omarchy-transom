@@ -1,8 +1,10 @@
 #!/bin/bash
 # write-swap <file> <digest|-> <bytes> <cap>: replaces <file> with the text
-# on stdin (<bytes> long), but only if <file> still holds what the save read
-# (<digest>, from read-capped --digest; "-": it was missing, so it must still
-# be). The shell never writes Transom's settings itself (CLAUDE.md, rule 19).
+# on stdin (<bytes> long), but only if <file> is still the file the save
+# read, holding what it read (<digest>, <sha256>@<dev>:<inode> from
+# read-capped --digest; "-": it was missing, so it must still be). A link
+# re-pointed since the read, or the file replaced, is refused even when the
+# bytes match (the marketplace reviewer's #18670). The shell never writes Transom's settings itself (CLAUDE.md, rule 19).
 #
 # The new text goes to a private temporary file beside the file (beside its
 # target, for a link: the link stays a link), then the two swap places in
@@ -33,10 +35,16 @@ file=${1-}
 want=${2-}
 bytes=${3-}
 cap=${4-}
-[[ -n $file && ( $want == - || $want =~ ^[0-9a-f]{64}$ ) && $bytes =~ ^[0-9]+$ && $cap =~ ^[0-9]+$ ]] || exit 2
+[[ -n $file && ( $want == - || $want =~ ^[0-9a-f]{64}@[0-9]+:[0-9]+$ ) && $bytes =~ ^[0-9]+$ && $cap =~ ^[0-9]+$ ]] || exit 2
+# What the save read, and the file it read it from.
+wantsum=${want%@*}
+wantid=${want#*@}
 
 # The digest read-capped gives: its snapshot's bytes, each NUL as \001.
 digest() { head -c $((cap + 1)) -- "$1" | tr '\000' '\001' | sha256sum | cut -c1-64; }
+# A file's device and inode (never through a link: each caller checks it
+# isn't one, or resolved it).
+identity() { stat -c '%d:%i' -- "$1" 2>/dev/null; }
 
 target=$file
 if [ -L "$file" ]; then
@@ -45,6 +53,9 @@ if [ -L "$file" ]; then
 fi
 # A folder, a pipe or a device where the file was: it changed.
 if [ -e "$target" ] && [ ! -f "$target" ]; then exit 7; fi
+# Not the file the save read (a link re-pointed, the file replaced), even
+# if it holds the same bytes: never swapped in, not even for a moment.
+if [ "$want" != - ] && [ "$(identity "$target")" != "$wantid" ]; then exit 7; fi
 # A read-only file stays as it is (someone made it so).
 if [ -e "$target" ] && [ ! -w "$target" ]; then exit 6; fi
 
@@ -82,7 +93,7 @@ if ! mv --exchange -T -- "$tmp" "$target" 2>/dev/null; then
 fi
 # The temporary name now holds what was there. Saved if that's a plain file
 # holding what the save read, and the name still leads here.
-if [ -f "$tmp" ] && [ ! -L "$tmp" ] && [ "$(digest "$tmp")" = "$want" ] \
+if [ -f "$tmp" ] && [ ! -L "$tmp" ] && [ "$(identity "$tmp")" = "$wantid" ] && [ "$(digest "$tmp")" = "$wantsum" ] \
   && { [ -z "$was_link" ] || [ "$(readlink -e -- "$file")" = "$target" ]; }; then
   rm -f -- "$tmp"
   exit 0

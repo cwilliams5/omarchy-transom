@@ -251,10 +251,12 @@ check "every Omarchy command Transom runs exists in the Omarchy installed here" 
 # read-capped --digest: the SHA-256 of what it prints comes first (NUL
 # bytes counted as the \001 it prints), the file as before after it.
 printf '{"d": 1}\n' > "$dir/dg.json"
-check "read-capped --digest: a line with the digest of what it prints, then the file" \
-  "$(rc --digest "$dir/dg.json" 100 | tr '\n' '~')" "$(printf '{"d": 1}\n' | sha256sum | cut -c1-64)~{\"d\": 1}~|0~"
+check "read-capped --digest: a line with the digest of what it prints and the file it read (device:inode), then the file" \
+  "$(rc --digest "$dir/dg.json" 100 | tr '\n' '~')" "$(printf '{"d": 1}\n' | sha256sum | cut -c1-64)@$(stat -c '%d:%i' "$dir/dg.json")~{\"d\": 1}~|0~"
 printf 'a\000b' > "$dir/dgnul.json"
-check "...NUL bytes counted as the \\001 it prints" "$(rc --digest "$dir/dgnul.json" 100 | head -1)" "$(printf 'a\001b' | sha256sum | cut -c1-64)"
+check "...NUL bytes counted as the \\001 it prints" "$(rc --digest "$dir/dgnul.json" 100 | head -1 | cut -d@ -f1)" "$(printf 'a\001b' | sha256sum | cut -c1-64)"
+mkdir -p "$dir/dglink"; printf '{}' > "$dir/dglink/real.json"; ln -s real.json "$dir/dglink/l.json"
+check "...through a link, the file it leads to" "$(rc --digest "$dir/dglink/l.json" 100 | head -1 | cut -d@ -f2)" "$(stat -c '%d:%i' "$dir/dglink/real.json")"
 
 # ------------------------------------------------------------- write-swap
 # The only way Transom writes its settings (rule 19): the new text swapped
@@ -296,6 +298,23 @@ rm -f "$dir/mvcount"; printf '{"a": 5}\n' > "$w/t.json"
 check "...and a second one in the same second gets a name of its own, nothing hidden left" \
   "$(PATH="$dir/noxbin:$PATH" ws '{"a": 6}' "$w/t.json" "$d" 8 1000),$(ls "$w" | grep -c '^t\.json\.conflict-'),$(ls -A "$w" | grep -c '^\.t\.json\.')" '9,2,0'
 rm -f "$w"/t.json.conflict-* "$dir/mvcount"
+# Not the file the save read, even holding the same bytes (the
+# marketplace reviewer's #18670): a link re-pointed after the read, or the
+# file replaced. Refused, and the other file never touched.
+printf '{"same": 1}\n' > "$w/real/s1.json"; printf '{"same": 1}\n' > "$w/real/s2.json"; ln -sfn real/s1.json "$w/link.json"; d=$(sum "$w/link.json")
+ln -sfn real/s2.json "$w/link.json"; c0=$(stat -c %z "$w/real/s2.json")
+check "...a link re-pointed after the read to a file with the same bytes: neither written" \
+  "$(ws '{"same": 2}' "$w/link.json" "$d" 11 1000),$(cat "$w/real/s1.json"),$(cat "$w/real/s2.json")" '7,{"same": 1},{"same": 1}'
+check "...and that other file isn't touched at all (not even swapped in and back)" "$(stat -c %z "$w/real/s2.json")" "$c0"
+printf '{"p": 1}\n' > "$w/t.json"; d=$(sum "$w/t.json"); printf '{"p": 1}\n' > "$w/t2.json"; mv "$w/t2.json" "$w/t.json"
+check "...a file replaced after the read by one with the same bytes: not written" "$(ws '{"p": 2}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json")" '7,{"p": 1}'
+# Replaced by an identical copy just before the swap (between the check
+# before it and the exchange): the check after the exchange catches it.
+printf '{"q": 1}\n' > "$w/t.json"; d=$(sum "$w/t.json")
+printf '#!/bin/sh\nn=$(( $(cat "%s/mvcount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvcount"\n[ $n = 1 ] && cp "%s/t.json" "%s/t.copy" && /usr/bin/mv "%s/t.copy" "%s/t.json"\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$w" "$w" "$w" "$w" > "$dir/noxbin/mv"; rm -f "$dir/mvcount"
+check "...a file replaced by an identical copy just before the swap: swapped back, not written, nothing left" \
+  "$(PATH="$dir/noxbin:$PATH" ws '{"q": 2}' "$w/t.json" "$d" 8 1000),$(cat "$w/t.json"),$(left "$w")" '7,{"q": 1},0'
+check "...and a digest without the file's identity is refused outright" "$(ws '{"q": 2}' "$w/t.json" "${d%@*}" 8 1000),$(cat "$w/t.json")" '2,{"q": 1}'
 # A read-only file (someone made it so): left as it is, mode and all.
 printf '{"ro": 1}\n' > "$w/ro.json"; chmod 444 "$w/ro.json"
 check "...a read-only file: nothing written, its mode kept" "$(ws '{"ro": 2}' "$w/ro.json" "$(sum "$w/ro.json")" 9 1000),$(cat "$w/ro.json"),$(stat -c %a "$w/ro.json")" '6,{"ro": 1},444'

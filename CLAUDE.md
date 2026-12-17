@@ -395,7 +395,13 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     fresh read, the write, the read for the bar).
     **The write never loses another program's save** (an editor, a dotfile
     manager; the README invites hand edits). The save's read gives the
-    digest of what it read (`read-capped --digest`); `write-swap` writes
+    digest of what it read and the file it read it from, device and inode
+    from the descriptor it read (`read-capped --digest`:
+    `<sha256>@<dev>:<inode>`); `write-swap` refuses any other file, even
+    one holding the same bytes (a link re-pointed after the read, the file
+    replaced by a copy: the marketplace reviewer's finding on Overherd,
+    whose writer is this one, #18670), checked before the swap and after
+    it; it writes
     the new text (on its stdin, never its command line) to a private
     temporary file beside the file (beside its target, for a link: the
     link stays a link), checks it's whole (a full disk cuts it short:
@@ -881,7 +887,7 @@ there and on a virtual second monitor).
   screen, nothing written outside temp folders):
   - `node tests/run.js` (156 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (60 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (66 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
@@ -918,7 +924,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about thirteen hours: over three minutes a mutant) plants each of the 272 entries in
+    test, about thirteen hours: over three minutes a mutant) plants each of the 275 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

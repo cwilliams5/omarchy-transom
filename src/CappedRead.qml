@@ -12,8 +12,9 @@ import Quickshell.Io
 // it went: "ok" (text is the file), "missing", "notfile" (a pipe, socket,
 // device or folder, or a link to one), "large" (over the cap),
 // "unreadable", or "slow" (past the deadline, or it never started); with
-// `digest`, the SHA-256 of what was read (for write-swap: a save checks the
-// file still holds it), else "".
+// `digest`, the SHA-256 of what was read and the file it came from,
+// <sha256>@<dev>:<inode> (for write-swap: a save replaces only that file,
+// holding that), else "".
 Item {
   id: reader
   visible: false
@@ -88,9 +89,9 @@ Item {
     if (state === "ok" && reader.digest) {
       // The first line is the digest; a run that printed none is no read.
       var line = text.indexOf("\n")
-      sum = line === 64 ? text.slice(0, 64) : ""
-      if (!/^[0-9a-f]{64}$/.test(sum)) state = "unreadable"
-      text = state === "ok" ? text.slice(65) : ""
+      sum = line > 0 ? text.slice(0, line) : ""
+      if (!/^[0-9a-f]{64}@[0-9]+:[0-9]+$/.test(sum)) state = "unreadable"
+      text = state === "ok" ? text.slice(line + 1) : ""
     }
     reader.done(state, text, sum)
     if (reader.again) {

@@ -1696,8 +1696,8 @@
   {
     "name": "swap-any-displaced",
     "file": "src/write-swap",
-    "find": "if [ -f \"$tmp\" ] && [ ! -L \"$tmp\" ] && [ \"$(digest \"$tmp\")\" = \"$want\" ] \\\n",
-    "replace": "if [ -f \"$tmp\" ] && [ ! -L \"$tmp\" ] \\\n",
+    "find": "if [ -f \"$tmp\" ] && [ ! -L \"$tmp\" ] && [ \"$(identity \"$tmp\")\" = \"$wantid\" ] && [ \"$(digest \"$tmp\")\" = \"$wantsum\" ] \\\n",
+    "replace": "if [ -f \"$tmp\" ] && [ ! -L \"$tmp\" ] && [ \"$(identity \"$tmp\")\" = \"$wantid\" ] \\\n",
     "why": "another program's save between the read and the swap is deleted"
   },
   {
@@ -1752,7 +1752,7 @@
   {
     "name": "digest-line-kept",
     "file": "src/CappedRead.qml",
-    "find": "      text = state === \"ok\" ? text.slice(65) : \"\"",
+    "find": "      text = state === \"ok\" ? text.slice(line + 1) : \"\"",
     "replace": "      text = state === \"ok\" ? text : \"\"",
     "why": "the digest line is parsed as part of the settings, so saving pauses"
   },
@@ -1857,8 +1857,8 @@
   {
     "name": "swap-displaced-link-kept",
     "file": "src/write-swap",
-    "find": "if [ -f \"$tmp\" ] && [ ! -L \"$tmp\" ] && [ \"$(digest \"$tmp\")\" = \"$want\" ] \\\n",
-    "replace": "if [ \"$(digest \"$tmp\")\" = \"$want\" ] \\\n",
+    "find": "if [ -f \"$tmp\" ] && [ ! -L \"$tmp\" ] && [ \"$(identity \"$tmp\")\" = \"$wantid\" ] && [ \"$(digest \"$tmp\")\" = \"$wantsum\" ] \\\n",
+    "replace": "if [ \"$(identity \"$tmp\")\" = \"$wantid\" ] && [ \"$(digest \"$tmp\")\" = \"$wantsum\" ] \\\n",
     "why": "a file turned into a link during a save (a dotfile manager adopting it) loses the link"
   },
   {
@@ -1902,5 +1902,26 @@
     "find": "    var open = function() { Util.execArgv([\"omarchy-launch-editor\", root.configPath]) }",
     "replace": "    var open = function() { Util.execDetached(\"omarchy launch config editor \" + Util.shellQuote(root.configPath)) }",
     "why": "\"Transom settings…\" runs a command Omarchy 4.6 no longer has: nothing opens"
+  },
+  {
+    "name": "write-id-precheck-dropped",
+    "file": "src/write-swap",
+    "find": "if [ \"$want\" != - ] && [ \"$(identity \"$target\")\" != \"$wantid\" ]; then exit 7; fi\n",
+    "replace": "",
+    "why": "a link re-pointed since the read is swapped in and back: the other file is touched"
+  },
+  {
+    "name": "write-id-postcheck-dropped",
+    "file": "src/write-swap",
+    "find": " [ \"$(identity \"$tmp\")\" = \"$wantid\" ] &&",
+    "replace": "",
+    "why": "a file replaced by an identical copy just before the swap is written over"
+  },
+  {
+    "name": "read-no-identity",
+    "file": "src/read-capped",
+    "find": "  printf '%s@%s\\n' \"${sum:0:64}\" \"$ident\"\n",
+    "replace": "  printf '%s\\n' \"${sum:0:64}\"\n",
+    "why": "the save's read gives no file identity: a re-pointed link or replaced file with the same bytes is written"
   }
 ]

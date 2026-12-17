@@ -697,6 +697,17 @@ a live check, the full mutation check on the final commit, and one push.
 - [x] Those five, and every `write-swap` entry, run again on `9db7ec4`
   (2026-12-16): 17 of 17 killed. With the 267 above (the rest of the code
   unchanged since), every one of the 271 entries is killed.
+- [x] **A save could write over a different file holding the same bytes**
+  (2026-12-16; the marketplace reviewer's Medium on Overherd 1.0.2,
+  #18670, whose writer is Transom's `write-swap` copied; passed on by
+  Overherd's session, reproduced here: both cases exited 0). A link
+  re-pointed between the read and the write to a file with the same bytes
+  had that file written; so did a file replaced by an identical copy. Now
+  the read gives the file's identity with its digest
+  (`<sha256>@<dev>:<inode>`, from the descriptor it read) and `write-swap`
+  refuses another file before the swap and after it (Overherd's fix,
+  `304a2e7`, adapted). Seven checks, each failing on the old helper; three
+  mutations.
 - [x] **The stop trap in write-swap is needed after all** (2026-12-16): a
   mutation run's baseline failed during a shell restart, then the "stopped
   before the swap" check failed under full CPU load. Without `trap 'exit 6'
