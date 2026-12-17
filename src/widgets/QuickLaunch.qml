@@ -182,6 +182,15 @@ Item {
   }
 
   property int dragFrom: -1
+  // A drop holds every button where it's seen until the reorder lands, then
+  // eases each into place (ui/DragSettle.qml). The row's slots are by
+  // position, so a button is held by its app, which a reorder moves to
+  // another slot.
+  DragSettle { id: settler }
+  function keyOf(button) {
+    var item = button && button.item ? button.item : null
+    return item ? String(item.special || item.app || button.name || "") : ""
+  }
   property int dragDrop: -1
 
   function commitDrag(from, to) {
@@ -201,6 +210,7 @@ Item {
     height: parent.height
 
     Repeater {
+      id: launchButtons
       model: launcher.buttons.length
       delegate: LaunchButton {
         required property int index
@@ -223,15 +233,19 @@ Item {
     property real pressX: 0
     property bool suppressClick: false
     readonly property real shift: Reorder.dragShift(buttonIndex, launcher.dragFrom, launcher.dragDrop, launcher.slot)
-    property real shownShift: shift
-    Behavior on shownShift {
-      enabled: launcher.dragFrom >= 0
-      NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+    readonly property string key: launcher.keyOf(button)
+    // Its one offset from its place: following the pointer, stepping
+    // aside, or (as a drop lands) held where it's seen.
+    readonly property real offset: settler.holding ? settler.offset(key, x) : (dragging ? dragOffset : shift)
+    property real shownOffset: offset
+    Behavior on shownOffset {
+      enabled: (launcher.dragFrom >= 0 && !slotItem.dragging) || settler.easing
+      NumberAnimation { duration: Style.duration(settler.easing ? 140 : 120); easing.type: Easing.OutCubic }
     }
 
     width: launcher.slot
-    z: dragging ? 1 : 0
-    transform: Translate { x: slotItem.dragging ? slotItem.dragOffset : slotItem.shownShift }
+    z: dragging || (settler.active && key === settler.dropped) ? 1 : 0
+    transform: Translate { x: slotItem.shownOffset }
 
     Rectangle {
       anchors.fill: parent
@@ -299,6 +313,13 @@ Item {
       if (!slotItem.dragging) return
       var from = launcher.dragFrom
       var to = launcher.dragDrop
+      // Where every button is seen now, before anything changes.
+      var seen = Object.create(null)
+      for (var i = 0; i < launchButtons.count; i++) {
+        var other = launchButtons.itemAt(i)
+        if (other) seen[other.key] = other.x + other.shownOffset
+      }
+      settler.start(seen, slotItem.key)
       launcher.dragFrom = -1
       launcher.dragDrop = -1
       slotItem.dragging = false

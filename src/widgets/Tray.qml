@@ -314,6 +314,7 @@ Item {
     }
 
     Repeater {
+      id: barButtons
       model: tray.arranged.bar
       delegate: TrayButton {
         required property var modelData
@@ -543,6 +544,9 @@ Item {
 
   // Dragging an icon on the bar: its index there, and where it would land.
   property int dragFrom: -1
+  // A drop holds every icon where it's seen until the reorder lands, then
+  // eases each into place (ui/DragSettle.qml).
+  DragSettle { id: settler }
   property int dragDrop: -1
 
   // A drag on the bar changes where icons sit (the order setting). It
@@ -573,15 +577,20 @@ Item {
     property real pressX: 0
     property bool suppressClick: false
     readonly property real shift: barIndex >= 0 ? Reorder.dragShift(barIndex, tray.dragFrom, tray.dragDrop, tray.slot) : 0
-    property real shownShift: shift
-    Behavior on shownShift {
-      enabled: tray.dragFrom >= 0
-      NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+    readonly property string key: trayItem ? String(trayItem.id || tray.nameOf(trayItem) || "") : ""
+    // Its one offset from its place: following the pointer, stepping
+    // aside, or (as a drop lands) held where it's seen. In the flyout it
+    // never moves.
+    readonly property real offset: inFlyout ? 0 : settler.holding ? settler.offset(key, x) : (dragging ? dragOffset : shift)
+    property real shownOffset: offset
+    Behavior on shownOffset {
+      enabled: (tray.dragFrom >= 0 && !button.dragging) || settler.easing
+      NumberAnimation { duration: Style.duration(settler.easing ? 140 : 120); easing.type: Easing.OutCubic }
     }
 
     width: tray.slot
-    z: dragging ? 1 : 0
-    transform: Translate { x: button.dragging ? button.dragOffset : button.shownShift }
+    z: dragging || (!inFlyout && settler.active && key === settler.dropped) ? 1 : 0
+    transform: Translate { x: button.shownOffset }
 
     Rectangle {
       anchors.fill: parent
@@ -659,6 +668,13 @@ Item {
       if (!button.dragging) return
       var from = tray.dragFrom
       var to = tray.dragDrop
+      // Where every icon on the bar is seen now, before anything changes.
+      var seen = Object.create(null)
+      for (var i = 0; i < barButtons.count; i++) {
+        var other = barButtons.itemAt(i)
+        if (other) seen[other.key] = other.x + other.shownOffset
+      }
+      settler.start(seen, button.key)
       tray.dragFrom = -1
       tray.dragDrop = -1
       button.dragging = false

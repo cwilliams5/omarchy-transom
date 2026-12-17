@@ -697,6 +697,42 @@ a live check, the full mutation check on the final commit, and one push.
 - [x] Those five, and every `write-swap` entry, run again on `9db7ec4`
   (2026-12-16): 17 of 17 killed. With the 267 above (the rest of the code
   unchanged since), every one of the 271 entries is killed.
+- [ ] **MUST before the push: the 2 s wait can save a click into a
+  replaced file** (found by a side agent, 2026-12-17; confirmed by
+  reading). While changes wait for the quiet moment (`saveQuiet`), no save
+  runs, so `takeUserRead` takes the watcher's reads: a file replaced in
+  that window (an editor's rename-save, `chezmoi apply`, a re-pointed
+  link) becomes `viewFile`, and the waiting click is then saved into it,
+  the very thing the reviewer refused on Overherd (#18670). Also the read
+  shows the file without the waiting change, so the click vanishes from
+  the bar until saved. Fix: in `takeUserRead`, while `queuedEdits` is
+  non-empty, a read of another file than `viewFile` calls
+  `dropPending(movedError)` (it re-reads and shows the new file); a read
+  of the same file re-applies the queued edits over `read.layout` for the
+  bar. Test with `saveDelay 1500`: the file replaced by a new inode during
+  the wait drops the click and says so (the new file untouched); an edit
+  in place during the wait keeps the click, shown, then saved on top. One
+  mutation each. (The tests run with the wait off; this is why they missed
+  it.)
+- [ ] Live check (Cody): saves leave `.transom.json.kept-*` (one per quiet
+  burst); the drawer; all four drags (the drop's frame: taskbar buttons,
+  quick launch, tray icons, whole widgets); a ghost: open and close a web
+  app within a moment on workspace 5 (Kumiko's renamed one), then no
+  button, `omarchy-shell transom windows` shows `ghost: true`.
+- [ ] A fresh adversarial review of the whole save path and the ghost
+  check against the reviewer's findings word for word (Overherd's process
+  note: its last finding was in the fix's own new code), before
+  re-targeting #17761.
+- [ ] The full mutation check on the final commit (about 290 entries).
+- [ ] Then a note for Latch's session on ghost windows (its Alt+Tab reads
+  the same Quickshell list), once the live check validates option B.
+- [ ] The #17761 reply draft (`~/Work/transom-review/reply-17761-0.3.1.md`)
+  updated: kept versions, exit 10 never retried, the folder binding,
+  batching, output only after a clean exit.
+- [x] **The drop's frame (drag jiggle)**: built 2026-12-17,
+  `ui/DragSettle.qml` (Trill's fix, a7ccf3f) in the taskbar, quick launch,
+  the tray and the bar's widget drag; the component checked in the widget
+  test, the frame itself only live. Cody chose it for 0.3.1.
 - [x] **The save brought in line with Overherd 1.0.5, as the reviewer
   accepted it** (2026-12-17; Overherd's notes in
   `!scratch/testfixes/4.6 fixes/transom.md`). Overherd's settings writer

@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Ui
 import "Reorder.js" as Reorder
+import "ui" as TransomUi
 
 // One screen's bottom bar: a strip as tall as the top bar along the bottom
 // edge, reserving its height so tiled windows stop above it.
@@ -336,6 +337,11 @@ PanelWindow {
   property var dragSpot: null
   // How far each other side widget moves aside, by widget id.
   property var dragShifts: Object.create(null)
+  // A drop holds every widget where it's seen until the layout lands (a
+  // widget dropped in the other section is a new item there), then eases
+  // each into place (ui/DragSettle.qml). Positions are along the whole bar
+  // (its section's x plus its own), since a widget can change sections.
+  TransomUi.DragSettle { id: settler }
 
   // A side section's widgets as { id, x, width } in bar coordinates,
   // leaving out the one being dragged.
@@ -393,6 +399,16 @@ PanelWindow {
     var id = window.dragId
     var spot = window.dragSpot
     var list = spot ? window.sideWidgets(spot.section) : []
+    // Where every side widget is seen now, before anything changes.
+    var seen = Object.create(null)
+    var repeaters = [leftRepeater, rightRepeater]
+    for (var r = 0; r < repeaters.length; r++) {
+      for (var i = 0; i < repeaters[r].count; i++) {
+        var other = repeaters[r].itemAt(i)
+        if (other) seen[String(other.widgetId)] = other.barX + other.shownOffset
+      }
+    }
+    settler.start(seen, id)
     window.dragId = ""
     window.dragSection = ""
     window.dragSpot = null
@@ -420,13 +436,18 @@ PanelWindow {
     readonly property bool dragged: window.dragId !== "" && window.dragId === widgetId
     // Stepping aside for a widget being dragged past.
     readonly property real shift: window.dragId !== "" && !dragged ? (window.dragShifts[widgetId] || 0) : 0
-    property real shownShift: shift
-    Behavior on shownShift {
-      enabled: window.dragId !== ""
-      NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+    // Its place along the whole bar: its section's x plus its own.
+    readonly property real barX: (parent ? parent.x : 0) + x
+    // Its one offset from its place: following the pointer, stepping
+    // aside, or (as a drop lands) held where it's seen.
+    readonly property real offset: settler.holding ? settler.offset(widgetId, barX) : (dragged ? window.dragOffset : shift)
+    property real shownOffset: offset
+    Behavior on shownOffset {
+      enabled: (window.dragId !== "" && !slot.dragged) || settler.easing
+      NumberAnimation { duration: Style.duration(settler.easing ? 140 : 120); easing.type: Easing.OutCubic }
     }
-    z: dragged ? 1 : 0
-    transform: Translate { x: slot.dragged ? window.dragOffset : slot.shownShift }
+    z: dragged || (settler.active && widgetId === settler.dropped) ? 1 : 0
+    transform: Translate { x: slot.shownOffset }
 
     // Past a few pixels a press becomes a drag; below that the widget gets
     // its click as usual (its MouseArea gives up the press once this takes

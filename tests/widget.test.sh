@@ -299,6 +299,8 @@ ShellRoot {
     look(barMenu.content[0])
     return out
   }
+  // The drop's hold (ui/DragSettle.qml) on its own.
+  TU.DragSettle { id: settle; holdMs: 700; easeMs: 700 }
   // Runner.qml on its own, with short limits, running trun; what each run's
   // done(ok) said, in order. And done(ok) of the service's real restores.
   T.Runner { id: tr; name: "test"; cap: 3; staleMs: 2500 }
@@ -430,6 +432,13 @@ ShellRoot {
     function launch(id: string): string { svc.launchEntry({ id: id, runInTerminal: false }); return "ok" }
     function openFile(): string { svc.openSettingsFile(); return "ok" }
     function saveDelay(ms: int): string { svc.saveDelayMs = ms; return "ok" }
+    function settleStart(json64: string, key: string): string {
+      var seen = Object.create(null), given = JSON.parse(Qt.atob(json64))
+      for (var k in given) seen[k] = given[k]
+      settle.start(seen, key)
+      return "ok"
+    }
+    function settleState(key: string, at: real): string { return JSON.stringify({ holding: settle.holding, easing: settle.easing, dropped: settle.dropped, offset: settle.offset(key, at) }) }
     // The ghost-window check with these addresses as Quickshell's, and what it found.
     function windowCheck(addresses: string): string { svc.checkWindows(addresses.split(" ")); return "ok" }
     function ghosts(): string { return Object.keys(svc.ghostWindows).sort().join(" ") }
@@ -1392,6 +1401,17 @@ check "...and one Hyprland lists again is shown again" "$(wt ghosts)" ""
 printf '[]' > "$dir/clients"; wt windowCheck "0x7" >/dev/null; wt windowCheck "0x8" >/dev/null; sleep 0.8
 check "...one asked while one runs is asked once more afterwards, with what's there then" "$(wt ghosts)" "0x8"
 printf '[]' > "$dir/clients"; wt windowCheck "" >/dev/null; sleep 0.5
+
+# A drop holds every item where it's seen until the reorder lands, then
+# eases each into place (the frame itself is checked live: no bar offscreen).
+wt settleStart "$(b64 '{"0xa": 100, "0xb": 40}')" 0xa >/dev/null
+check "a drop: held where each item is seen (an item now laid out at 80 is 20 from it), the dropped one on top" \
+  "$(wt settleState 0xa 80 | jq -c '[.holding, .easing, .dropped, .offset]')" '[true,false,"0xa",20]'
+check "...an item it didn't see isn't moved, and no inherited name counts as one" "$(wt settleState constructor 5 | jq -c .offset),$(wt settleState 0xc 5 | jq -c .offset)" "0,0"
+sleep 0.9
+check "...then the hold ends and every item eases to its place" "$(wt settleState 0xa 80 | jq -c '[.holding, .easing]')" '[false,true]'
+sleep 0.9
+check "...and the easing ends" "$(wt settleState 0xa 80 | jq -c '[.holding, .easing]')" '[false,false]'
 
 # "Transom settings…" opens the file in Omarchy's default editor, by a
 # command Omarchy has (4.6 dropped the one 4.5 had for config files).

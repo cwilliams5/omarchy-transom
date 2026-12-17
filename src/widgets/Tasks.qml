@@ -368,6 +368,9 @@ Item {
   // While a button is dragged: its index, and where it would land.
   property int dragFrom: -1
   property int dragDrop: -1
+  // A drop holds every button where it's seen until the reorder lands, then
+  // eases each into place (ui/DragSettle.qml).
+  DragSettle { id: settler }
 
   // A combined button's windows move together.
   function commitReorder(from, to) {
@@ -394,6 +397,7 @@ Item {
   clip: true
 
   Repeater {
+    id: taskButtons
     model: buttons
 
     delegate: Item {
@@ -432,14 +436,18 @@ Item {
       property real pressX: 0
       property bool suppressClick: false
       readonly property real shift: Reorder.dragShift(index, taskbar.dragFrom, taskbar.dragDrop, taskbar.slotSize)
-      property real shownShift: shift
-      Behavior on shownShift {
-        enabled: taskbar.dragFrom >= 0
-        NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+      // Its one offset from its place: following the pointer, stepping
+      // aside, or (as a drop lands) held where it's seen.
+      readonly property real layoutX: taskbar.rowX + index * taskbar.slotSize
+      readonly property real offset: settler.holding ? settler.offset(key, layoutX) : (dragging ? dragOffset : shift)
+      property real shownOffset: offset
+      Behavior on shownOffset {
+        enabled: (taskbar.dragFrom >= 0 && !button.dragging) || settler.easing
+        NumberAnimation { duration: Style.duration(settler.easing ? 140 : 120); easing.type: Easing.OutCubic }
       }
 
-      x: taskbar.rowX + index * taskbar.slotSize + (dragging ? dragOffset : shownShift)
-      z: dragging ? 1 : 0
+      x: layoutX + shownOffset
+      z: dragging || (settler.active && key === settler.dropped) ? 1 : 0
       width: taskbar.geometry.width
       height: taskbar.height
 
@@ -577,6 +585,13 @@ Item {
         if (!button.dragging) return
         var from = taskbar.dragFrom
         var to = taskbar.dragDrop
+        // Where every button is seen now, before anything changes.
+        var seen = Object.create(null)
+        for (var i = 0; i < taskButtons.count; i++) {
+          var other = taskButtons.itemAt(i)
+          if (other) seen[String(other.key)] = other.x
+        }
+        settler.start(seen, button.key)
         taskbar.dragFrom = -1
         taskbar.dragDrop = -1
         button.dragging = false
