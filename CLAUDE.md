@@ -8,52 +8,44 @@ palette). The reasons below matter as much as the rules.
 This file is public with the repo: no personal details, nothing about the
 maintainer's work setup.
 
-## Status (2026-12-12)
+## Status (2026-12-16)
 
 Released and listed. 0.3.0 (2026-12-10, tag `v0.3.0`) is the latest
 release and the target of the open verification request,
 omacom/omarchy-plugin-marketplace#17761, which found one Medium (a save
-could write past the read cap). 0.3.1, on branch `v0.3.1` (not released),
-is for Omarchy 4.6 (tested with 4.6.1 and Hyprland 0.57.2): that fix; a
-clear bar that reads the wallpaper as Omarchy's does (its text color, or
-the mist); `barHidden` and `sessionLocked` for hosted widgets; no more
-false "no widget called" warnings; Omarchy's widgets shown again on 4.6,
-through the top bar's drawer; saves that never lose another program's
-save (an atomic exchange); only still pictures sampled for a clear bar. At its release the request's target
-commit moves to it (`docs/PLAN.md`, 0.3.1). Until that's approved the listing
-stays on 0.2.0 (`0c6072e`, omacom/omarchy-plugin-marketplace#15885,
-approved-and-verified 2026-12-03; the first listing was #15342 at
-`eb20a13`) and shows "Update unverified". While it's open, push only
-fixes for it: any later commit on main shows "Update unverified" again.
+could write past the read cap). Until that's approved the listing stays on
+0.2.0 (`0c6072e`, #15885, approved-and-verified 2026-12-03; the first
+listing was #15342 at `eb20a13`) and shows "Update unverified". While the
+request is open, push only fixes for it: any later commit on main shows
+"Update unverified" again.
 
-0.2.1 (2026-12-05) went out without a verification request, on purpose:
-the marketplace's reviewer blocks patterns added in December 2026 and
-re-checks every new commit against them, so 0.3.0 was built to those rules
-first and gets the one request.
+0.3.1, on branch `v0.3.1` (not released), is for Omarchy 4.6 (tested with
+4.6.1 and Hyprland 0.57.2) and takes everything since 0.3.0 in one release
+and one review cycle (the maintainer's call):
+- that Medium fixed (`Settings.overCap`);
+- the save as the marketplace accepted it on Overherd 1.0.5 (rule 19): an
+  atomic exchange that never loses another program's save, never deletes
+  a version it replaced (kept as `.transom.json.kept-*`), and never lands
+  in a file other than the one the click was made on; saves wait 2 s for a
+  quiet moment;
+- Omarchy's widgets shown again on 4.6, through the top bar's drawer
+  (rule 1);
+- a clear bar that reads the wallpaper as Omarchy's does (its text color,
+  or the mist), sampling only still pictures;
+- `barHidden` and `sessionLocked` for hosted widgets; no false "no widget
+  called" warnings; Agents never hosted;
+- ghost windows (closed, but still in Quickshell's list) left off the bar;
+- a dropped item held where it's seen, then eased (`ui/DragSettle.qml`);
+- "Transom settings…" opening the file again on 4.6.
 
-What 0.3.0 changes (`docs/PLAN.md`, 0.3.0): no file read in the shell
-(rule 23); quick launch runs apps only; tray icons by theme name; helper
-deadlines and caps; privacy in argv and the log; a budget for live
-previews; each save read back; short runs one at a time, never detached
-(rule 24); list settings changed on the file as read (rule 19). Three
-strict reviews (R6-R8, the last with no critical or high); the full
-mutation check killed 169 of 169 before items 10 and 11, and every mutant
-added or moved since was killed. A live check with the maintainer passed
-(2026-12-10).
+What's left before the push, and the release steps: `docs/PLAN.md`, 0.3.1's
+unticked items. At the release, #17761's target commit moves to it.
 
-What 0.2.1 changes (`docs/PLAN.md`, 0.2.1): the settings save rebuilt
-(every save is the file read afresh plus the one change, rule 19); the
-tray's left click finds the app through its launcher, in the shell
-(`TrayModel.findEntry`, `appView`; the helper script that went by process
-over D-Bus is gone); and two strict-review rounds (R4, R5) fixed: blocking
-writes, safe fallbacks for settings that act, menu icons by theme name
-only, web-app launchers last, Hyprland's 1023-byte read, a layout-only
-`defaults.json`, scrolling menus, show desktop's record and its killed
-chain, and failed saves. Then a shell crash: theme icons now load
-synchronously, on the main thread (rule 22; asynchronous, they crashed the
-whole shell as windows opened). And the widget test runs sealed off the
-desktop (its own D-Bus, no display), and the code moved into `src/` so the
-README comes up first on GitHub.
+Earlier releases (0.1.0 to 0.3.0) and their strict reviews (R1-R12) are in
+`docs/PLAN.md`; the rules below carry what they taught. 0.2.1 went out
+without a verification request on purpose: the reviewer re-checks every
+new commit against the December 2026 rules, so 0.3.0 was built to them
+first and got the one request.
 
 Unreleased work stays on a branch until its release (rule 21).
 
@@ -190,7 +182,8 @@ src/                  the code (QML and JS; the paths below and elsewhere
                         widget), AnchoredPopup (base of every popup), MenuCard,
                         MenuItemRow, TooltipPopup, AppIcon, WindowPreview,
                         ThumbnailPopup, OmarchyBarApi (the `bar` Omarchy's
-                        widgets expect)
+                        widgets expect), DragSettle (holds a dropped item
+                        where it's seen until the reorder lands, then eases)
   shaders/tint.frag     icon tint for mono/themed; .qsb is the compiled form
                         (rebuild with qsb from qt6-shadertools)
 minimize              minimize a window (Omarchy's, minus its dock check);
@@ -984,7 +977,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about thirteen hours: over three minutes a mutant) plants each of the 286 entries in
+    test, about a day: over three minutes a mutant) plants each of the 286 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
