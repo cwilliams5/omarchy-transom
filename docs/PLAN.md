@@ -715,21 +715,27 @@ a live check, the full mutation check on the final commit, and one push.
   `settingsread-only-on-ok` re-pointed. Seen while writing it: an earlier
   test reset (`rm` + `cp` + a click) is itself refused as another file,
   rightly; the new checks set up their own file.
-- [ ] Live check (Cody): saves leave `.transom.json.kept-*` (one per quiet
-  burst); the drawer; all four drags (the drop's frame: taskbar buttons,
-  quick launch, tray icons, whole widgets); a ghost: open and close a web
-  app within a moment on workspace 5 (Kumiko's renamed one), then no
-  button, `omarchy-shell transom windows` shows `ghost: true`.
+- [x] Live check of `7a2fb0a` with the maintainer (2026-12-17 evening),
+  each part checked against the files and the log: five lock clicks made
+  three saves (one per burst), each replaced version kept, renamed (the
+  first still had the old file's time), 7 kept copies in all, all 0600,
+  no temporary or conflict file; drags of quick launch, a whole widget and
+  the tray saved in two bursts, and the drop's frame looked right on all
+  four (the taskbar's order lives in memory: by eye only); Weather ticked
+  into the drawer and taken out by its mark, the five unmarked entries
+  untouched; a ghost on workspace 5 (Kumiko's) left off the bar, matching
+  Hyprland's list exactly (Quickshell 21 windows, Hyprland 20, the one
+  extra marked, no real window marked). No Transom errors; no shell crash
+  (a restart mid-check was another session's, by IPC).
 - [ ] A fresh adversarial review of the whole save path and the ghost
   check against the reviewer's findings word for word (Overherd's process
   note: its last finding was in the fix's own new code), before
   re-targeting #17761.
 - [ ] The full mutation check on the final commit (about 290 entries).
-- [ ] A note for Latch's session on ghost windows: written 2026-12-16
-  (`!scratch/testfixes/4.6 fixes/latch.md`, last section; Latch's Alt+Tab
+- [x] A note for Latch's session on ghost windows (2026-12-16,
+  `!scratch/testfixes/4.6 fixes/latch.md`, last section; Latch's Alt+Tab
   list comes from Hyprland's Lua, only its Workspaces view reads
-  Quickshell's list). Left: one line there once the live check validates
-  option B.
+  Quickshell's list), with the live validation added 2026-12-17.
 - [ ] The #17761 reply draft (`~/Work/transom-review/reply-17761-0.3.1.md`)
   updated: kept versions, exit 10 never retried, the folder binding,
   batching, output only after a clean exit.
