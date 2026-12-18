@@ -727,6 +727,12 @@ a live check, the full mutation check on the final commit, and one push.
   Hyprland's list exactly (Quickshell 21 windows, Hyprland 20, the one
   extra marked, no real window marked). No Transom errors; no shell crash
   (a restart mid-check was another session's, by IPC).
+- [ ] **Overnight 2026-12-17/18 (autonomous; the maintainer away; no push,
+  no live deploy, his files untouched).** The log, kept current:
+  - 19:20 R13 started at `90bd40f`: two fresh reviewers (safety and
+    correctness of the save path and the ghost check; fit, cost and honesty
+    of 0.3.1 and the whole plugin against the reviewer's newest rules),
+    reports `~/Work/transom-review/transom-review13-{safety,fit}.md`.
 - [ ] A fresh adversarial review of the whole save path and the ghost
   check against the reviewer's findings word for word (Overherd's process
   note: its last finding was in the fix's own new code), before
