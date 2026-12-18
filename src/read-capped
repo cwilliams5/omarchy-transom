@@ -17,8 +17,9 @@
 # missing folder prints nothing.
 #
 # Exit: 0 printed; 3 missing; 4 not a regular file (a pipe, socket, device,
-# folder, or a link to one); 5 over the cap; 6 couldn't be read; 2 bad
-# arguments. Anything printed with another exit is not the file.
+# folder, or a link to one); 5 over the cap; 6 couldn't be read; 7 not
+# UTF-8 text; 2 bad arguments. Anything printed with another exit is not
+# the file.
 export LC_ALL=C
 set -o pipefail
 digest=""
@@ -48,6 +49,11 @@ exec 3< "$file" || exit 6
 text=$(head -c $((cap + 1)) <&3 | tr '\000' '\001' && printf x) || exit 6
 text=${text%x}
 [ ${#text} -le "$cap" ] || exit 5
+# The shell decodes what it's given as UTF-8: a byte that isn't (a hand
+# edit saved in another encoding) would come back as U+FFFD, and the next
+# save would write that instead of the user's byte. Such a file is refused
+# like any other that can't be read whole.
+printf %s "$text" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1 || exit 7
 if [ -n "$digest" ]; then
   ident=$(stat -L -c '%d:%i' /proc/self/fd/3) || exit 6
   sum=$(printf %s "$text" | sha256sum) || exit 6

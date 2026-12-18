@@ -135,10 +135,11 @@ exit 0
 STANDIN
 chmod +x "$dir/bin/omarchy-shell"
 # hyprctl answers a dispatch "ok" on its output, and `-j clients` with
-# $dir/clients (then fails, with $dir/clientsfail), as the real one does.
+# $dir/clients (then fails, with $dir/clientsfail; slowed by the seconds
+# in $dir/clientsdelay), as the real one does.
 # While $dir/hyprslow
 # holds a number, each answer takes that many seconds (a busy Hyprland).
-printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.txt"\ncase "$1" in repl|dispatch) [ -e "%s/hyprslow" ] && sleep "$(cat "%s/hyprslow")"; echo ok ;; esac\nif [ "$1 $2" = "-j clients" ]; then cat "%s/clients" 2>/dev/null; [ -e "%s/clientsfail" ] && exit 1; fi\nexit 0\n' "$dir" "$dir" "$dir" "$dir" "$dir" > "$dir/bin/hyprctl"
+printf '#!/bin/sh\necho "hyprctl $*" >> "%s/calls.txt"\ncase "$1" in repl|dispatch) [ -e "%s/hyprslow" ] && sleep "$(cat "%s/hyprslow")"; echo ok ;; esac\nif [ "$1 $2" = "-j clients" ]; then [ -e "%s/clientsdelay" ] && sleep "$(cat "%s/clientsdelay")"; cat "%s/clients" 2>/dev/null; [ -e "%s/clientsfail" ] && exit 1; fi\nexit 0\n' "$dir" "$dir" "$dir" "$dir" "$dir" "$dir" "$dir" > "$dir/bin/hyprctl"
 chmod +x "$dir/bin/hyprctl"
 # omarchy-bar-text-color: logs its arguments to btc.log and answers what
 # $dir/btc holds (a color by default), as the clear bar's checks set it;
@@ -434,6 +435,11 @@ ShellRoot {
     function saveDelay(ms: int): string { svc.saveDelayMs = ms; return "ok" }
     // The watcher's read of a file still missing from the same folder.
     function missingRead(): string { svc.takeUserRead("missing", "", svc.viewFile); return "ok" }
+    // The service as it is before its first read (on), and after (off).
+    function unread(on: bool): string { svc.settingsRead = !on; return "ok" }
+    function windowOpened(address: string): string { svc.windowOpened(address); return "ok" }
+    // The IPC show and hide answers (qs ipc takes "show" for its own command).
+    function showHide(show: bool): string { return show ? svc.showTaskbar() : svc.hideTaskbar() }
     function settleStart(json64: string, key: string): string {
       var seen = Object.create(null), given = JSON.parse(Qt.atob(json64))
       for (var k in given) seen[k] = given[k]
@@ -1228,6 +1234,61 @@ wt missingRead >/dev/null; shown=$(st .autohide); sleep 2
 check "the file missing while a click waits: a read meanwhile still shows the click, then the save makes the file" \
   "$shown,$(file .bar.autohide)" "true,true"
 wt saveDelay 0 >/dev/null; cp "$dir/before-wait.json" "$cfgfile"; sleep 0.8
+# After a drop, the bar shows the file it found at once, and its binding
+# never leaves: a click made then is bound to that file, so one put in
+# place after the click doesn't get it either (#18670's rule; each read
+# here takes 1 s, as under load).
+printf '{ "_file": "a", "bar": { "locked": true }, "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/A.json"
+printf '{ "_file": "b", "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/B.json"
+printf '{ "_file": "c", "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/C.json"
+cp "$dir/A.json" "$cfgfile"; sleep 0.8
+check "...(the bar on file A, locked)" "$(st .locked)" "true"
+wt saveDelay 1500 >/dev/null; touch "$dir/delay"
+ipc transom set bar '{"autohide": true}' >/dev/null; sleep 0.2
+cp "$dir/B.json" "$cfgfile.new"; mv "$cfgfile.new" "$cfgfile"
+for _ in $(seq 60); do st '.problem' | grep -q 'another file' && break; sleep 0.1; done
+shown=$(st .locked)
+ipc transom set bar '{"pointerToWindow": true}' >/dev/null
+cp "$dir/C.json" "$cfgfile.new"; mv "$cfgfile.new" "$cfgfile"; c0=$(cat "$cfgfile"); sleep 5; rm -f "$dir/delay"
+check "a drop shows the file it found at once (B, not locked), never the old one's last layout" "$shown" "false"
+check "...a click then, and another file put in place after it: that file untouched, and it's said" \
+  "$([ "$(cat "$cfgfile")" = "$c0" ] && echo same),$(st '.problem | test("another file now")')" "same,true"
+wt saveDelay 0 >/dev/null; cp "$dir/before-wait.json" "$cfgfile"; sleep 1.2
+ipc transom set bar '{"autohide": null}' >/dev/null; sleep 0.8
+check "...(the next click is the user's again)" "$(st .problem)" ""
+# A save whose read was slow twice loses its change (said); a later save
+# still gets its one retry.
+touch "$dir/slow"; ipc transom set bar '{"autohide": true}' >/dev/null
+for _ in $(seq 60); do st '.problem' | grep -q "couldn't be saved" && break; sleep 0.25; done
+rm -f "$dir/slow"; sleep 6
+rm -f "$dir/slowcount"; echo 1 > "$dir/slowat"; ipc transom set bar '{"locked": true}' >/dev/null; sleep 8; rm -f "$dir/slowat" "$dir/slowcount"
+check "after a save lost to two slow reads, the next save's one slow read is tried again, and it's saved" "$(file .bar.locked),$(st .problem)" "true,"
+ipc transom set bar '{"locked": null}' >/dev/null; sleep 0.8
+# Before the first read the bar has only the defaults: a show, a hide or a
+# change decided from them could undo what the file says, so each is
+# refused and says why.
+wt unread true >/dev/null
+check "before the first read: show, hide and changes are refused, and say why" \
+  "$(wt showHide true | cut -c1-7),$(wt showHide false | cut -c1-7),$(ipc transom set bar '{"locked": true}' | grep -c "hasn't been read yet")" "not yet,not yet,1"
+wt unread false >/dev/null; sleep 0.3
+check "...(nothing was saved)" "$(file .bar.locked)" "null"
+# A file with bytes that aren't UTF-8 (a hand edit saved as Latin-1) is
+# refused like any other that can't be read whole, and never saved over.
+cp "$cfgfile" "$dir/before-latin.json"
+printf '{ "_note": "caf\xe9", "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$cfgfile"; sleep 0.8; l0=$(od -An -tx1 "$cfgfile" | tr -d ' \n')
+ipc transom set bar '{"locked": true}' >/dev/null; sleep 0.8
+check "a file with bytes that aren't UTF-8: said, and a click doesn't rewrite it" \
+  "$(st '.problem | test("UTF-8")'),$([ "$(od -An -tx1 "$cfgfile" | tr -d ' \n')" = "$l0" ] && echo same)" "true,same"
+cp "$dir/before-latin.json" "$cfgfile"; sleep 0.8
+# The file broken for a moment just as a waiting change is saved (an
+# editor's save caught half-written), then fine again: the lost change is
+# still said, though the file reads fine by then.
+cp "$cfgfile" "$dir/before-broken.json"
+wt saveDelay 1500 >/dev/null; ipc transom set bar '{"autohideDelay": 77}' >/dev/null; sleep 0.3
+printf '{ "center": [' > "$cfgfile"; sleep 1.6; cp "$dir/before-broken.json" "$cfgfile"; sleep 0.8
+check "the file broken just as a waiting change is saved, then fine: the lost change is still said" \
+  "$(st '.problem | test("couldn.t be saved")'),$(file .bar.autohideDelay)" "true,null"
+wt saveDelay 0 >/dev/null; ipc transom set bar '{"autohideDelay": null}' >/dev/null; sleep 0.8
 # A file the save can't use that the watcher never saw (behind a replaced
 # symlink): the save's own read refuses it, and nothing is written over.
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/target3.json"
@@ -1435,6 +1496,15 @@ printf '[{"address": "0x1"}, {"address": "0x2"}, {"address": "0x3"}]' > "$dir/cl
 check "...and one Hyprland lists again is shown again" "$(wt ghosts)" ""
 printf '[]' > "$dir/clients"; wt windowCheck "0x7" >/dev/null; wt windowCheck "0x8" >/dev/null; sleep 0.8
 check "...one asked while one runs is asked once more afterwards, with what's there then" "$(wt ghosts)" "0x8"
+# A window opening at a ghost's address (Hyprland reuses them, and
+# Quickshell revives the ghost's object) is real: shown at once, and a
+# check asked before it opened doesn't hide it again.
+printf '[{"address": "0x1"}]' > "$dir/clients"; wt windowCheck "0x1 0x2" >/dev/null; sleep 0.5
+check "...(0x2 a ghost)" "$(wt ghosts)" "0x2"
+wt windowOpened 2 >/dev/null
+check "a window opening at a ghost's address is shown at once" "$(wt ghosts)" ""
+printf 1 > "$dir/clientsdelay"; wt windowCheck "0x1 0x2" >/dev/null; sleep 0.2; wt windowOpened 2 >/dev/null; sleep 1.6; rm -f "$dir/clientsdelay"
+check "...and a check asked before it opened doesn't hide it again" "$(wt ghosts)" ""
 printf '[]' > "$dir/clients"; wt windowCheck "" >/dev/null; sleep 0.5
 
 # A drop holds every item where it's seen until the reorder lands, then

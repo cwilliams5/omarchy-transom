@@ -413,15 +413,20 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
       different file (a link re-pointed, the file replaced, removed, made
       where there was none, or turned into a folder, pipe or link: exit 10,
       "moved") is never retried: every pending change is dropped, the bar
-      reads and shows the file that's there, and the next click is the
-      user's decision (`Service.dropPending`). The reviewer refused the
-      retry of a "moved" save: it replayed the click onto the new file.
+      shows the file that's there (at once when the drop came from a read
+      of it; else once it's read), and the next click is the user's
+      decision (`Service.dropPending`). Until then the binding stays on the
+      file the bar showed, so a click in that moment is dropped too. The
+      reviewer refused the retry of a "moved" save: it replayed the click
+      onto the new file.
     - **Nothing is ever deleted after the swap**: every version the name no
       longer holds (the one a save replaced, and a save's own text swapped
       back after a refused swap) is kept beside the file as
       `.transom.json.kept-<date>-<time>-<random>`, renamed, never copied,
       so an editor still writing into it through a descriptor it opened
-      keeps its write. Nothing prunes them; the README gives the `rm` line
+      keeps its write (each keeps the mode the file had: a file Transom
+      made is 0600; one an older Transom or another program made may not
+      be). Nothing prunes them; the README gives the `rm` line
       (Cody, 2026-12-17). The reviewer refused deleting one after a check
       "at one instant" (Tracery #18687, Overherd 1.0.4). Only the
       temporary file before any exchange may be deleted; a static check in
@@ -456,8 +461,8 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
       is one write and one kept version; changes show at once. A change
       something waits on (a widget going into the top bar's drawer, the
       file opened in an editor) writes at once (`now`). A change in those
-      2 s is lost if the shell stops (Cody chose the batching,
-      2026-12-17).
+      2 s is lost if the shell stops or the plugin reloads (a plugin
+      update) before it's written (Cody chose the batching, 2026-12-17).
     The temporary file is private (0600, `mktemp`), so the file is after
     every save, as Omarchy's own `shell.json` is: it lists the user's
     apps. A list setting
@@ -536,14 +541,17 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 23. **No file is read in the shell.** `transom.json`, `shell.json` and
     Omarchy's default-agent file are read by `src/read-capped`, run under
     `timeout -k 1 2` (`CappedRead.qml`): a regular file of at most a cap
-    (256 KB, 2 MB, 256 bytes), and what it prints is the snapshot the shell
+    (256 KB, 2 MB, 256 bytes) holding UTF-8 text, and what it prints is the snapshot the shell
     parses, never reopened. A watch-only `FileView` (`preload: false`) says
     when to read again, and there's no other `FileView` (writes go through
     `write-swap`, rule 19). A pipe, a device
     or a huge file there is a problem the menus show, never a stall of the
     whole desktop shell. NUL bytes become `\001` before the byte count
     (bash would drop them, shrinking the count): such a file is never
-    taken for valid JSON. `tests/scripts.test.sh` checks that every
+    taken for valid JSON. Bytes that aren't UTF-8 (a hand edit saved as
+    Latin-1) are refused too: the shell would decode them as U+FFFD, and
+    the next save would write that instead of the user's byte.
+    `tests/scripts.test.sh` checks that every
     `FileView`, namespaced or not, has `preload: false` and that nothing
     calls `reload()` or `text()` on one, and tests the helper against a
     pipe, a link to `/dev/zero`, a folder, over the cap, NUL bytes,
@@ -645,7 +653,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
   everywhere: the taskbar, the tray's window lookup, show desktop, the
   bar's fullscreen check (`TasksModel.ghosts`, `Service.checkWindows`).
   Only a clean answer counts: a failed or late one changes nothing, so a
-  real window never loses its button to this. Chosen over trusting
+  real window never loses its button to this. A window opening at a
+  ghost's address (Hyprland reuses them, and Quickshell then revives the
+  ghost's object for it) is shown at once, and a check asked before it
+  opened isn't the judge of it (`Service.windowOpened`). Chosen over trusting
   Quickshell's Wayland handle for each window (`HyprlandToplevel.wayland`),
   which could hide a real window when that protocol is late.
   `omarchy-shell transom windows` marks a ghost (`ghost: true`).
@@ -945,7 +956,7 @@ there and on a virtual second monitor).
   screen, nothing written outside temp folders):
   - `node tests/run.js` (157 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (75 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (78 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
@@ -956,7 +967,7 @@ there and on a virtual second monitor).
     disk that can't swap, a save landing mid-swap, a read-only file, a
     pipe, a stop before and after the swap, a link re-pointed), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (256 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (268 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -982,7 +993,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about a day: over three minutes a mutant) plants each of the 289 entries in
+    test, about a day: over three minutes a mutant) plants each of the 304 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
@@ -1006,7 +1017,8 @@ there and on a virtual second monitor).
     bars wait for the first read (only that a fresh install gets them);
     and `CappedRead`'s and `CappedWrite`'s backstops and stale exits (a
     helper that stalls past its deadline and the kill). The ghost check's
-    filter on every reader and its trigger on window events (no Hyprland
+    filter on every reader and its trigger on window events, the unmark on
+    `openwindow` included (no Hyprland
     offscreen; checked by reading and live; `checkWindows` itself is tested
     with given addresses against a stand-in `hyprctl`), and the batching's
     `now` path (the tests save without the wait, but for the burst check and

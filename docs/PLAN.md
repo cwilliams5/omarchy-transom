@@ -733,6 +733,69 @@ a live check, the full mutation check on the final commit, and one push.
     correctness of the save path and the ghost check; fit, cost and honesty
     of 0.3.1 and the whole plugin against the reviewer's newest rules),
     reports `~/Work/transom-review/transom-review13-{safety,fit}.md`.
+  - 19:45 safety report in: the writer is Overherd 1.0.5's line for line
+    (only the mode line differs); #17761, #18670 rounds 1 and 3, #18687 and
+    section 8 hold. One Medium, nine Lows, each confirmed by the author in
+    the code (M1, L2-L4 also reproduced by the reviewer in sealed runs).
+    Fixed on branch `r13-fixes` (a worktree, so the fit reviewer's files
+    stayed still), each check shown failing on `fcec66e` (9 failures, the
+    259 other checks passing there):
+    - [x] **R13-M1 After a drop, the binding was off**: `dropPending` set
+      `viewFile = ""`, which both binding checks took as "anything goes",
+      while the bar still showed the old file's last layout; a click in
+      that moment (milliseconds; about 5 s after a read past its deadline)
+      was saved into whatever file was there, even one put in place after
+      the click. The #18670 round-2 shape. Now the binding never leaves:
+      a drop with the new file's read in hand shows it at once and binds
+      to it, one without keeps the old binding until the read, and `""`
+      matches nothing (as Overherd's `diskFile`). Mutations
+      `drop-unbinds`, `drop-read-not-shown`.
+    - [x] R13-L1 a ghost's address reused by a real window (Quickshell
+      revives the object) stayed hidden until a good check: `openwindow`
+      now unmarks it and takes it out of a check in flight
+      (`windowOpened`). Mutations `ghost-reopened-hidden`,
+      `ghost-reopened-judged`; the call site on the event by reading.
+    - [x] R13-L2 `saveRetried` survived a save lost to two slow reads, so
+      later saves got no retry: reset at every save's end. Mutation
+      `save-retry-leaks`.
+    - [x] R13-L3 show, hide and changes before the first read acted on the
+      defaults (`show` answered "shown" while the file said hidden):
+      refused, saying why. Mutations `unread-saves`, `unread-shows`,
+      `unread-hides`.
+    - [x] R13-L4 a byte that isn't UTF-8 came back as U+FFFD and the next
+      save wrote that: `read-capped` refuses such a file (exit 7,
+      `notutf8`), a problem like any file that can't be read whole.
+      Mutations `utf8-unchecked`, `utf8-state-unnamed`.
+    - [x] R13-L8 a change lost to a file caught half-written at the save's
+      read went unsaid once the editor finished: the lost change is said
+      (`saveError`) whatever the problem, one path with the slow case.
+      Mutation `save-problem-unsaid`.
+    - [x] Claims: rule 19's drop (the binding), the kept copies' mode, the
+      2 s wait also lost on a plugin reload (R13-L6), rule 23's UTF-8, the
+      ghost check's reused addresses, the counts; the conflict notice says
+      "beside the file it points to" for a link (R13-L9).
+    - [x] Tests that proved less than they said: the "stopped after the
+      swap" check now sends only the stop (what it proves) and says the
+      kill comes a second later; the no-deletion check also fails on a
+      `mv` that could rename over a name (mutation `swap-kept-mv-over`).
+    - Accepted: R13-L5 (a watcher read started before a save, used after
+      it: fails closed, a false "another file" under load; a read
+      generation would add state for a rare, safe case); R13-L6 (no
+      handoff of waiting changes across a reload: said instead; the
+      maintainer chose the batching); R13-L7 (kept copies keep the mode the
+      file had: no new exposure, the same text was at the path with that
+      mode); R13-L9 (the writer limits the reviewer accepted on Overherd).
+    - Weight: `Service.qml` +31/-10 code lines, `read-capped` and
+      `CappedRead` +1 each; about seven new branches (three read guards,
+      the drop's read, the UTF-8 check, the ghost unmark); no new state
+      field or flag (one constant message), and the `viewFile = ""` state
+      gone.
+    - Also: three DragSettle mutations (`settle-not-held`,
+      `settle-offset-zero`, `settle-never-eases`), asked for in Overherd's
+      note. Tests: node 157, scripts 78, widget 268; 304 mutations.
+    - Before the re-target, still: the README committed (the working
+      tree's has the kept copies and the `rm` line; the committed one is
+      0.3.0's), after the maintainer's look.
 - [ ] A fresh adversarial review of the whole save path and the ghost
   check against the reviewer's findings word for word (Overherd's process
   note: its last finding was in the fix's own new code), before

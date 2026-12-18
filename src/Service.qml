@@ -539,7 +539,11 @@ Item {
   // bar; without it this says so and changes nothing.
   // A save finishes after the call returns (rule 19): the replies say
   // "saving", and the menus show it if it fails.
+  // Before the first read the settings shown are only the defaults: a
+  // change or a show/hide decided from them could undo what the file says.
+  readonly property string unreadNote: root.configPath + " hasn't been read yet; try again in a moment"
   function showTaskbar() {
+    if (!root.settingsRead) return "not yet: " + root.unreadNote
     if (root.settings.visible !== false || root.shownAnyway) return "shown"
     // Showing is the way back, so it shows at once and stays shown even
     // when the file can't be saved over (shownAnyway).
@@ -548,6 +552,7 @@ Item {
     return "shown, but not saved: " + root.configPath + " has a problem"
   }
   function hideTaskbar() {
+    if (!root.settingsRead) return "not yet: " + root.unreadNote
     if (!root.widgetOnBar) return "not hidden: put Transom's widget on the top bar first (the bar menu's \"Top-bar icon\" does it; its \"Show the taskbar\" switch brings the taskbar back)"
     if (!root.topBarIconShown) return "not hidden: show Transom's top-bar icon first (bar menu, \"Top-bar icon\"): it's the way back"
     if (root.settings.visible === false && !root.shownAnyway) return "hidden"
@@ -753,6 +758,7 @@ Item {
   function readProblem(state) {
     if (state === "notfile") return "it isn't a regular file (a pipe, a device or a folder?)"
     if (state === "large") return "it's over " + (root.configCap / 1024) + " KB"
+    if (state === "notutf8") return "it isn't UTF-8 text (a character saved in another encoding?)"
     if (state === "slow") return "reading it took too long"
     return "it couldn't be read"
   }
@@ -828,8 +834,8 @@ Item {
     root.readRetried = false
     root.settingsRead = true
     var file = root.readFile(state, digest)
-    if (root.queuedEdits.length > 0 && root.viewFile !== "" && file !== null && file !== root.viewFile) {
-      root.dropPending(root.movedError)
+    if (root.queuedEdits.length > 0 && file !== null && file !== root.viewFile) {
+      root.dropPending(root.movedError, { state: state, text: text, digest: digest })
       return
     }
     if (file !== null) root.viewFile = file
@@ -928,6 +934,10 @@ Item {
   // (a widget going into the top bar's drawer, the file opened in an
   // editor).
   function saveChange(edit, after, now) {
+    if (!root.settingsRead) {
+      console.warn("transom: not saved: " + root.unreadNote)
+      return false
+    }
     if (root.settingsError !== "") {
       console.warn("transom: not saved: " + root.configPath + ": " + root.settingsError)
       root.rewatch()
@@ -1018,12 +1028,14 @@ Item {
           saveRetry.restart()
           return
         }
-        // Twice: these changes are lost, which is said until a save works
-        // (the file may be fine by the next read: it's not a file problem).
-        root.saveError = "a change couldn't be saved (" + problem + ")"
       } else {
         root.settingsError = problem
       }
+      // These changes are lost, which is said until a save works: the file
+      // may read fine by the next read (a second slow read, or an editor's
+      // save caught half-written, finished a moment later), and then
+      // nothing else would say so.
+      root.saveError = "a change couldn't be saved (" + problem + ")"
       console.warn("transom: not saved: " + root.configPath + ": " + problem)
       root.saveDone(false, base)
       return
@@ -1033,8 +1045,8 @@ Item {
     // made or removed since): the change was made against another file, so
     // it isn't applied to this one. Said; the next click is the user's.
     var file = root.readFile(state, digest)
-    if (root.viewFile !== "" && file !== null && file !== root.viewFile) {
-      root.dropPending(root.movedError)
+    if (file === null || file !== root.viewFile) {
+      root.dropPending(root.movedError, { state: state, text: text, digest: digest })
       return
     }
     var next = JSON.parse(JSON.stringify(base))
@@ -1099,9 +1111,9 @@ Item {
       // Two other saves met Transom's: the version that would have been
       // lost was kept beside the file. Said, and never retried: the change
       // was made on a file that two programs have since changed.
-      console.warn("transom: " + root.configPath + " was saved by two other programs at the same moment as Transom's save; a version was kept beside it as a .conflict- file")
+      console.warn("transom: " + root.configPath + " was saved by two other programs at the same moment as Transom's save; a version was kept beside it (beside the file it points to, if it's a link) as a .conflict- file")
       notices.run(["notify-send", "-a", "Transom", "Transom kept a copy of its settings file",
-        "Other programs saved " + root.configPath + " at the same moment as Transom. A version that would have been lost is kept beside it (a .conflict- file)."], { deadline: 5 })
+        "Other programs saved " + root.configPath + " at the same moment as Transom. A version that would have been lost is kept beside it, or beside the file it points to if it's a link (a .conflict- file)."], { deadline: 5 })
       root.dropPending("it wasn't saved: other programs saved transom.json at the same moment; nothing was changed in it")
       return
     }
@@ -1125,20 +1137,22 @@ Item {
   // The file is another one now (a link re-pointed, the file replaced,
   // made or removed) since the bar read it, or since the save read it:
   // nothing was written to it, and no change still waiting is applied to it
-  // either (each was made against the old file). The bar reads the file
-  // that's there and shows it; the next click is the user's decision about
-  // it (the marketplace reviewer's #18670).
+  // either (each was made against the old file). The bar shows the file
+  // that's there (the read in hand, when there is one; else it reads it),
+  // and the next click is the user's decision about it (the marketplace
+  // reviewer's #18670). Until that file is shown, the bar's binding stays on
+  // the file it showed, so a click in between is dropped the same way.
   readonly property string movedError: "it wasn't saved: transom.json is another file now (a link re-pointed, or the file replaced, made or removed); nothing was changed in it. Click again to change the file that's there"
-  function dropPending(why) {
+  function dropPending(why, read) {
     var dropped = root.queuedEdits
     root.queuedEdits = []
     saveQuiet.stop()
     root.saveNow = false
-    root.viewFile = ""
     root.saveError = why
     console.warn("transom: not saved: " + root.configPath + ": " + why)
     root.rewatch()
     root.saveDone(false, root.lastGood)
+    if (read) root.takeUserRead(read.state, read.text, read.digest)
     for (var d = 0; d < dropped.length; d++) if (dropped[d].after) dropped[d].after(false)
   }
 
@@ -1150,8 +1164,10 @@ Item {
     var taken = root.saveTaking
     root.saveTaking = []
     root.saveStep = ""
-    // However this save ended, the next one may retry a change once more.
+    // However this save ended, the next one may retry once more (a slow
+    // read, a file changed under it).
     root.changeRetried = false
+    root.saveRetried = false
     if (saved && disk) root.lastGood = disk
     root.layout = root.withQueued(disk)
     for (var a = 0; a < taken.length; a++) if (taken[a].after) taken[a].after(saved)
@@ -1521,6 +1537,7 @@ Item {
       if (TasksModel.startsRefresh(name, refreshTimer.running, activeWasHidden)) refreshTimer.start()
       // A window opened or closed: once the burst settles, ask Hyprland
       // which windows it has (ghosts, above).
+      if (name === "openwindow") root.windowOpened(String(event.data).split(",")[0])
       if (name === "openwindow" || name === "closewindow") windowCheckSoon.restart()
     }
   }
@@ -1597,6 +1614,21 @@ Item {
       windowCheck.running = false
       root.windowCheckDone(false)
     }
+  }
+  // A window opening at an address a ghost had (Hyprland reuses them, and
+  // Quickshell then revives the ghost's object for it) is a real window: it
+  // isn't left off, and a check already asked isn't the judge of it (its
+  // answer may be from before the window opened).
+  function windowOpened(address) {
+    var key = TasksModel.normalizeAddress(String(address || "")).toLowerCase()
+    if (!/^0x[0-9a-f]+$/.test(key)) return
+    root.windowCheckBefore = (Settings.toList(root.windowCheckBefore) || []).filter(function(asked) {
+      return TasksModel.normalizeAddress(String(asked)).toLowerCase() !== key
+    })
+    if (!(key in root.ghostWindows)) return
+    var kept = Object.create(null)
+    for (var known in root.ghostWindows) if (known !== key) kept[known] = true
+    root.ghostWindows = kept
   }
   function windowCheckDone(ok) {
     if (!root.windowCheckBusy) return
@@ -1685,7 +1717,7 @@ Item {
       try { parsed = JSON.parse(changes) } catch (error) { return "not JSON: " + error }
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "changes must be a JSON object"
       for (var key in parsed) if (parsed[key] === null) parsed[key] = undefined
-      if (!root.updateWidget(id, parsed)) return "not saved: " + (id === "" ? "no widget id" : root.settingsProblem)
+      if (!root.updateWidget(id, parsed)) return "not saved: " + (id === "" ? "no widget id" : !root.settingsRead ? root.unreadNote : root.settingsProblem)
       // Shown at once; the write finishes after this answer (rule 19).
       return "saving: " + JSON.stringify(id === "bar" ? root.layout.bar : root.entryFor(id))
     }

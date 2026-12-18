@@ -10,7 +10,8 @@ import Quickshell.Io
 // read() starts a read; one already running is followed by one more
 // (`again`), so the last change is always read. done(state, text) says how
 // it went: "ok" (text is the file), "missing", "notfile" (a pipe, socket,
-// device or folder, or a link to one), "large" (over the cap),
+// device or folder, or a link to one), "large" (over the cap), "notutf8"
+// (bytes that aren't UTF-8 text),
 // "unreadable", or "slow" (past the deadline, or it never started); with
 // `digest`, the SHA-256 of what was read and the file it came from,
 // <sha256>@<dev>:<inode> (for write-swap: a save replaces only that file,
@@ -78,6 +79,7 @@ Item {
     if (code === 3) return "missing"
     if (code === 4) return "notfile"
     if (code === 5) return "large"
+    if (code === 7) return "notutf8"
     return "unreadable"
   }
 

@@ -156,8 +156,8 @@
   {
     "name": "save-over-broken-file",
     "file": "src/Service.qml",
-    "find": "      } else {\n        root.settingsError = problem\n      }\n      console.warn(\"transom: not saved: \" + root.configPath + \": \" + problem)\n      root.saveDone(false, base)\n      return\n    }",
-    "replace": "      } else {\n        root.settingsError = problem\n      }\n      console.warn(\"transom: not saved: \" + root.configPath + \": \" + problem)\n    }",
+    "find": "      console.warn(\"transom: not saved: \" + root.configPath + \": \" + problem)\n      root.saveDone(false, base)\n      return\n    }\n",
+    "replace": "      console.warn(\"transom: not saved: \" + root.configPath + \": \" + problem)\n    }\n",
     "why": "R1-H4: a click overwrites a broken file (the save's own read no longer refuses)"
   },
   {
@@ -1080,8 +1080,8 @@
   {
     "name": "settingsread-only-on-ok",
     "file": "src/Service.qml",
-    "find": "    root.readRetried = false\n    root.settingsRead = true\n    var file = root.readFile(state, digest)\n    if (root.queuedEdits.length > 0 && root.viewFile !== \"\" && file !== null && file !== root.viewFile) {\n      root.dropPending(root.movedError)\n      return\n    }\n    if (file !== null) root.viewFile = file\n    if (state === \"ok\") {\n      root.userConfigExists = true\n",
-    "replace": "    root.readRetried = false\n    var file = root.readFile(state, digest)\n    if (root.queuedEdits.length > 0 && root.viewFile !== \"\" && file !== null && file !== root.viewFile) {\n      root.dropPending(root.movedError)\n      return\n    }\n    if (file !== null) root.viewFile = file\n    if (state === \"ok\") {\n      root.settingsRead = true\n      root.userConfigExists = true\n",
+    "find": "    root.readRetried = false\n    root.settingsRead = true\n    var file = root.readFile(state, digest)\n    if (root.queuedEdits.length > 0 && file !== null && file !== root.viewFile) {\n      root.dropPending(root.movedError, { state: state, text: text, digest: digest })\n      return\n    }\n    if (file !== null) root.viewFile = file\n    if (state === \"ok\") {\n      root.userConfigExists = true\n",
+    "replace": "    root.readRetried = false\n    var file = root.readFile(state, digest)\n    if (root.queuedEdits.length > 0 && file !== null && file !== root.viewFile) {\n      root.dropPending(root.movedError, { state: state, text: text, digest: digest })\n      return\n    }\n    if (file !== null) root.viewFile = file\n    if (state === \"ok\") {\n      root.settingsRead = true\n      root.userConfigExists = true\n",
     "why": "a fresh install (no settings file) never shows the taskbar"
   },
   {
@@ -1115,8 +1115,8 @@
   {
     "name": "save-loss-as-file-problem",
     "file": "src/Service.qml",
-    "find": "        root.saveError = \"a change couldn't be saved (\" + problem + \")\"\n",
-    "replace": "        root.settingsError = problem\n",
+    "find": "      root.saveError = \"a change couldn't be saved (\" + problem + \")\"\n",
+    "replace": "      root.settingsError = problem\n",
     "why": "a lost change is filed as a file problem, and the next good read clears it without a word"
   },
   {
@@ -1871,8 +1871,8 @@
   {
     "name": "retry-flag-stuck",
     "file": "src/Service.qml",
-    "find": "    // However this save ended, the next one may retry a change once more.\n    root.changeRetried = false\n",
-    "replace": "",
+    "find": "    // read, a file changed under it).\n    root.changeRetried = false\n",
+    "replace": "    // read, a file changed under it).\n",
     "why": "after one collision, every later one is given up at once"
   },
   {
@@ -1948,7 +1948,7 @@
   {
     "name": "view-file-unchecked",
     "file": "src/Service.qml",
-    "find": "    if (root.viewFile !== \"\" && file !== null && file !== root.viewFile) {",
+    "find": "    if (file === null || file !== root.viewFile) {",
     "replace": "    if (false) {",
     "why": "a click made on the file the bar showed is saved into whatever file is there now"
   },
@@ -2004,7 +2004,7 @@
   {
     "name": "wait-read-other-file-taken",
     "file": "src/Service.qml",
-    "find": "    if (root.queuedEdits.length > 0 && root.viewFile !== \"\" && file !== null && file !== root.viewFile) {\n      root.dropPending(root.movedError)\n      return\n    }\n",
+    "find": "    if (root.queuedEdits.length > 0 && file !== null && file !== root.viewFile) {\n      root.dropPending(root.movedError, { state: state, text: text, digest: digest })\n      return\n    }\n",
     "replace": "",
     "why": "a click waiting for its quiet moment is saved into a file that replaced the one it was made on (#18670)"
   },
@@ -2021,5 +2021,110 @@
     "find": "      root.layout = root.withQueued(root.defaultLayout)\n",
     "replace": "      root.layout = root.defaultLayout\n",
     "why": "a first click on a fresh install vanishes from the bar when the missing file is read again meanwhile"
+  },
+  {
+    "name": "drop-unbinds",
+    "file": "src/Service.qml",
+    "find": "    root.saveNow = false\n    root.saveError = why\n",
+    "replace": "    root.saveNow = false\n    root.viewFile = \"\"\n    root.saveError = why\n",
+    "why": "after a drop, a click made before the new file is shown is bound to nothing and saved into whatever file is there (#18670)"
+  },
+  {
+    "name": "drop-read-not-shown",
+    "file": "src/Service.qml",
+    "find": "    if (read) root.takeUserRead(read.state, read.text, read.digest)\n",
+    "replace": "",
+    "why": "after a drop, the bar shows the old file's last layout until another read, though the new file was read already"
+  },
+  {
+    "name": "save-retry-leaks",
+    "file": "src/Service.qml",
+    "find": "    root.changeRetried = false\n    root.saveRetried = false\n",
+    "replace": "    root.changeRetried = false\n",
+    "why": "after one save lost to two slow reads, every later save's slow read fails at once, with no retry"
+  },
+  {
+    "name": "unread-saves",
+    "file": "src/Service.qml",
+    "find": "    if (!root.settingsRead) {\n      console.warn(\"transom: not saved: \" + root.unreadNote)\n      return false\n    }\n",
+    "replace": "",
+    "why": "a change before the first read is made on the defaults and bound to whatever the first read finds"
+  },
+  {
+    "name": "unread-shows",
+    "file": "src/Service.qml",
+    "find": "    if (!root.settingsRead) return \"not yet: \" + root.unreadNote\n    if (root.settings.visible !== false || root.shownAnyway) return \"shown\"",
+    "replace": "    if (root.settings.visible !== false || root.shownAnyway) return \"shown\"",
+    "why": "show before the first read answers from the defaults (\"shown\") while the file keeps the taskbar hidden"
+  },
+  {
+    "name": "unread-hides",
+    "file": "src/Service.qml",
+    "find": "    if (!root.settingsRead) return \"not yet: \" + root.unreadNote\n    if (!root.widgetOnBar)",
+    "replace": "    if (!root.widgetOnBar)",
+    "why": "hide before the first read decides from the defaults"
+  },
+  {
+    "name": "utf8-unchecked",
+    "file": "src/read-capped",
+    "find": "printf %s \"$text\" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1 || exit 7\n",
+    "replace": "",
+    "why": "a byte that isn't UTF-8 reaches the shell as U+FFFD, and the next save writes that over the user's byte"
+  },
+  {
+    "name": "utf8-state-unnamed",
+    "file": "src/CappedRead.qml",
+    "find": "    if (code === 7) return \"notutf8\"\n",
+    "replace": "",
+    "why": "a file that isn't UTF-8 is said to be unreadable, and retried as if the read had failed"
+  },
+  {
+    "name": "save-problem-unsaid",
+    "file": "src/Service.qml",
+    "find": "      root.saveError = \"a change couldn't be saved (\" + problem + \")\"\n",
+    "replace": "      if (state === \"slow\" || state === \"unreadable\") root.saveError = \"a change couldn't be saved (\" + problem + \")\"\n",
+    "why": "a change lost to a file caught half-written at the save's read is never said once the file reads fine again"
+  },
+  {
+    "name": "ghost-reopened-hidden",
+    "file": "src/Service.qml",
+    "find": "    if (!(key in root.ghostWindows)) return\n",
+    "replace": "    return\n",
+    "why": "a real window opening at a ghost's address stays off the bar until the next good check"
+  },
+  {
+    "name": "ghost-reopened-judged",
+    "file": "src/Service.qml",
+    "find": "    root.windowCheckBefore = (Settings.toList(root.windowCheckBefore) || []).filter(function(asked) {\n      return TasksModel.normalizeAddress(String(asked)).toLowerCase() !== key\n    })\n",
+    "replace": "",
+    "why": "a check asked before a window opened at a ghost's address hides that real window again"
+  },
+  {
+    "name": "swap-kept-mv-over",
+    "file": "src/write-swap",
+    "find": "mv -n -T -- \"$tmp\" \"$target.conflict-",
+    "replace": "mv -T -- \"$tmp\" \"$target.conflict-",
+    "why": "a conflict version is renamed over an existing name, deleting what was there"
+  },
+  {
+    "name": "settle-not-held",
+    "file": "src/ui/DragSettle.qml",
+    "find": "    settle.easing = false\n    settle.holding = true\n",
+    "replace": "    settle.easing = false\n    settle.holding = false\n",
+    "why": "a drop isn't held where it's seen: the dropped item shows a frame at its old place, then jumps"
+  },
+  {
+    "name": "settle-offset-zero",
+    "file": "src/ui/DragSettle.qml",
+    "find": "    return k in settle.seen ? settle.seen[k] - at : 0\n",
+    "replace": "    return 0\n",
+    "why": "the hold keeps no offset: every item jumps to its new place for a frame"
+  },
+  {
+    "name": "settle-never-eases",
+    "file": "src/ui/DragSettle.qml",
+    "find": "      settle.easing = true\n      settle.holding = false\n",
+    "replace": "      settle.holding = false\n",
+    "why": "after the hold, items jump to their places instead of easing there"
   }
 ]

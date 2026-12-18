@@ -137,6 +137,12 @@ printf 'é' > "$dir/rc/utf8.json"
 check "...the cap counts bytes, not characters" "$(rc "$dir/rc/utf8.json" 1)" "|5"
 { printf '{"a":1}'; head -c 30 /dev/zero; } > "$dir/rc/nul.json"
 check "...NUL bytes count too (bash would drop them before the count)" "$(rc "$dir/rc/nul.json" 20)" "|5"
+# Bytes that aren't UTF-8 (a hand edit saved as Latin-1): refused, never
+# handed to the shell, which would turn them into U+FFFD for the next save
+# to write back.
+printf '{"a": "caf\xe9"}\n' > "$dir/rc/latin1.json"; printf '{"a": "caf\xc3\xa9 \xe2\x9c\x93"}\n' > "$dir/rc/utf8-text.json"
+check "...bytes that aren't UTF-8 text: refused (7), nothing printed" "$(rc "$dir/rc/latin1.json" 100)" "|7"
+check "...UTF-8 beyond ASCII: printed as it is" "$(rc "$dir/rc/utf8-text.json" 100 | od -An -tx1 | tr -d ' \n')" "$(printf '{"a": "caf\xc3\xa9 \xe2\x9c\x93"}\n|0\n' | od -An -tx1 | tr -d ' \n')"
 { printf '{"a":"x'; head -c 1 /dev/zero; printf 'y"}'; } > "$dir/rc/nul2.json"
 check "...and a NUL never vanishes from what's printed (the text isn't valid JSON then)" "$(rc "$dir/rc/nul2.json" 100 | od -An -c | tr -s ' ')" "$(printf '{"a":"x\001y"}|0\n' | od -An -c | tr -s ' ')"
 printf 'x' > "$dir/rc/locked.json"; chmod 000 "$dir/rc/locked.json"
@@ -379,13 +385,16 @@ printf '#!/bin/sh\necho "mv $*" >> "%s/order"\nexec /usr/bin/mv "$@"\n' "$dir" >
 PATH="$dir/syncbin:$PATH" ws '{"s": 2}' "$w/t.json" "$(sum "$w/t.json")" 8 1000 >/dev/null
 check "...the new text synced to disk before the swap" "$(cut -d' ' -f1,2 "$dir/order" | head -2 | paste -sd'|')" "sync -d|mv --exchange"
 # Stopped by its deadline: before the swap, nothing written and nothing
-# left; after it, the check and its clean-up finish first.
+# left; after it, the stop is ignored until the check and its clean-up are
+# done. (Only the polite stop is sent here, so a 3 s stall shows it's
+# ignored for as long as the check takes; the real check takes
+# milliseconds, and the shell's deadline kills a second after its stop.)
 printf '#!/bin/sh\nn=$(( $(cat "%s/shacount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/shacount"\n[ $n = "$(cat "%s/shaslow")" ] && sleep 3\nexec /usr/bin/sha256sum "$@"\n' "$dir" "$dir" "$dir" > "$dir/syncbin/sha256sum"; chmod +x "$dir/syncbin/sha256sum"
 mkdir -p "$w/k"; rm -f "$dir/shacount"; echo 1 > "$dir/shaslow"; printf '{"k": 1}\n' > "$w/k/t.json"; d=$(sum "$w/k/t.json")
 code=$(printf '{"k": 2}\n' | PATH="$dir/syncbin:$PATH" timeout -k 4 2 "$repo/src/write-swap" "$w/k/t.json" "$d" 9 1000 >/dev/null; echo $?)
 check "...stopped before the swap: nothing written, nothing left beside the file" "$code,$(cat "$w/k/t.json"),$(left "$w/k"),$(kept "$w/k")" '124,{"k": 1},0,0'
 rm -f "$dir/shacount"; echo 2 > "$dir/shaslow"
-code=$(printf '{"k": 3}\n' | PATH="$dir/syncbin:$PATH" timeout -k 4 2 "$repo/src/write-swap" "$w/k/t.json" "$d" 9 1000 >/dev/null; echo $?)
+code=$(printf '{"k": 3}\n' | PATH="$dir/syncbin:$PATH" timeout 2 "$repo/src/write-swap" "$w/k/t.json" "$d" 9 1000 >/dev/null; echo $?)
 check "...stopped after the swap: the check finishes, the old version kept, nothing stray" "$(cat "$w/k/t.json"),$(left "$w/k"),$(kept "$w/k")" '{"k": 3},0,1'
 # The name no longer leading where it did: another file (10), swapped back.
 printf '{"A": 1}\n' > "$w/real/a.json"; printf '{"B": 1}\n' > "$w/real/b.json"; ln -sfn real/a.json "$w/link.json"; d=$(sum "$w/link.json")
@@ -405,5 +414,9 @@ hits=$(awk '/(^|[^a-z])(rm|unlink|shred)[ (]/ {
     if (!ok) print FILENAME ":" FNR ": " $0 }
   { prev = $0 }' "$repo/src/write-swap")
 check "nothing deleted after write-swap's swap (only its own temporary file before one)" "$hits" ""
+# Nor by a rename over a name: every move is an exchange or refuses to
+# replace (-n), so a kept or conflict version is never renamed over.
+over=$(grep -n -E '(^|[^a-z.-])mv ' "$repo/src/write-swap" | grep -v -E '^[0-9]+:\s*#' | grep -v -E 'mv (-n|--exchange) ')
+check "...nor by a move over an existing name (every mv is -n or --exchange)" "$over" ""
 
 exit $fail
