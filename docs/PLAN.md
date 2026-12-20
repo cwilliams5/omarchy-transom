@@ -1017,6 +1017,47 @@ a live check, the full mutation check on the final commit, and one push.
       refuses the 9th submenu with a log line only.
     - Tests: node 158, scripts 88, widget 288 (about 7 min a run); 336
       mutations.
+  - 23:48 the full mutation run started at `10bb9d6` (two workers); stopped
+    at 00:40 for R16's fixes (19 verdicts in: 18 killed, `own-widget-hostable`
+    survived, below).
+  - 00:40 R16, one fresh reviewer on R15's delta (`391a9ad..10bb9d6`,
+    `transom-review16-delta.md`): **no critical or high** (the stop rule
+    met), one Medium, three Lows, each checked by the author; fixed on
+    `r16-fixes`:
+    - [x] **R16-M1 The tray still made a delegate per entry**: Quickshell
+      adds a menu's entries one at a time and a Repeater's cost per insert
+      grows with the list (10,000 entries 7.6 s, measured by the
+      reviewer). Now a plain list of at most 200 entries
+      (`TrayModel.shownEntries`, node-tested), worked out once a burst has
+      landed (`Qt.callLater`): measured offscreen, 50,000 entries added one
+      at a time make 200 rows in 95 ms. Mutation `tray-menu-uncapped`.
+    - [x] R16-L2 the read could still loop where a chmod is taken and
+      ignored (vfat, CIFS, some FUSE): only the first read after a start
+      and every save's read make the file private; the watcher's later
+      reads don't. The save's read makes it private before the version it
+      replaces is kept, so a kept version is private (checked: a save over
+      a 644 file leaves both 600); the first read's checked at start.
+    - [x] R16-L3 show desktop's "a click since" was global: counted per
+      workspace (`clicksOn`). Mutation `sd-clicks-global`; two re-pointed.
+    - [x] R16-L4 a save killed mid-write (a disk stalled past the deadline
+      and the kill) can leave its temporary file: said (rule 1, the
+      README, next to the `rm` line). The trade for a writer that can't
+      outlive its deadline.
+    - [x] Tests: `--private` on 640, 660, 604 and 700 (`private-group-left`:
+      the reviewer's `*0)` survived on 644 alone); the output-cap check
+      takes only `head -c` or an `output-capped:` marker (a comment naming
+      `read-capped` passed it before); the writer's shape check says it's a
+      shape shown with a stand-in; `writer-behind-shell` plants a shell
+      that can't hand its place to the writer (`bash -c '"$@"'` does, and
+      was equivalent).
+    - [x] `own-widget-hostable` was equivalent since R13-F-M4 (Transom's
+      own widget isn't Omarchy's, so never hosted): the redundant clause
+      and the entry are gone.
+    - Claims: rule 20's output caps, rule 24's per-workspace clicks, the
+      tray (no "at most that many" for a delegate per entry), the node
+      count (158).
+    - Tests: node 158, scripts 89, widget 290 (about 7 min a run); 338
+      mutations.
   - 22:50 the round's targeted mutants (R13's, stopped once R14's fixes
     made the full run due): 15 killed, 3 TIMEOUT (the widget suite now
     runs near `mutate.js`'s 6 min limit under load), and `drop-unbinds`

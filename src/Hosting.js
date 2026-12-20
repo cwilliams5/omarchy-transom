@@ -23,11 +23,12 @@ var NOT_HOSTED = ["omarchy.agents"]
 // Omarchy's own (metadata.firstParty), typed in or picked from the menu.
 // Another plugin's widget would get Transom's scoped shell, and through it
 // Transom's own service (Omarchy's serviceFor answers a plugin for its own
-// id): its settings and its Hyprland actions. Never Transom's own either:
-// on its own bar it would hide with the taskbar it's the way back to.
+// id): its settings and its Hyprland actions. So never Transom's own
+// either, which on its own bar would hide with the taskbar it's the way
+// back to.
 function canHost(id, widgets) {
   var key = String(id || "")
-  if (key === OWN_ID || !widgets || NOT_HOSTED.indexOf(key) >= 0) return false
+  if (!widgets || NOT_HOSTED.indexOf(key) >= 0) return false
   if (!Object.prototype.hasOwnProperty.call(widgets, key) || !widgets[key]) return false
   var meta = widgets[key].metadata
   return !!meta && meta.firstParty === true

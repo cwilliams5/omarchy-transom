@@ -61,6 +61,7 @@ Item {
 
   Process {
     id: proc
+    // output-capped: read-capped prints at most the cap it's given (and a digest line).
     stdout: StdioCollector { id: out }
     // After the collector has the whole output (Qt delivers it before the
     // exit, but let any queued text land first).

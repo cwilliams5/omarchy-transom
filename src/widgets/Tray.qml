@@ -370,12 +370,27 @@ Item {
   readonly property int submenuDepth: submenuStack.length
   readonly property string currentTitle: submenuDepth > 0 ? submenuStack[submenuDepth - 1].title : ""
   readonly property var currentEntries: submenuDepth > 0 ? submenuStack[submenuDepth - 1].opener.children : rootOpener.children
-  // How many of its entries aren't drawn (at most TrayModel.MENU_ROWS are).
+  // What's drawn of it: its first MENU_ROWS entries, worked out once a
+  // burst of changes has landed (Qt.callLater), not at each: Quickshell
+  // adds a menu's entries one at a time, and anything rebuilt or made per
+  // entry made a big menu cost far more than its rows as it filled. The
+  // rows are a plain list of at most that many, so the Repeater makes no
+  // more than that, however many the app sends.
+  property var shownEntries: []
+  function showEntries() {
+    tray.shownEntries = TrayModel.shownEntries(tray.currentEntries && tray.currentEntries.values ? tray.currentEntries.values : [])
+  }
+  onCurrentEntriesChanged: Qt.callLater(tray.showEntries)
+  Connections {
+    target: tray.currentEntries
+    function onValuesChanged() { Qt.callLater(tray.showEntries) }
+  }
+  // How many of its entries aren't drawn.
   readonly property int menuMore: Math.max(0, (currentEntries && currentEntries.values ? currentEntries.values.length : 0) - TrayModel.MENU_ROWS)
   readonly property string menuAppTitle: menuItem ? String(menuItem.title || menuItem.id || "").toLowerCase() : ""
   readonly property bool checkColumn: {
-    var values = currentEntries && currentEntries.values ? currentEntries.values : []
-    for (var i = 0; i < values.length && i < TrayModel.MENU_ROWS; i++) {
+    var values = shownEntries
+    for (var i = 0; i < values.length; i++) {
       if (values[i].buttonType !== QsMenuButtonType.None) return true
     }
     return false
@@ -480,14 +495,9 @@ Item {
       }
 
       Repeater {
-        // Quickshell's own list model, so an entry the app adds makes one
-        // delegate and rebuilds nothing. Each is a Loader, cheap: only the
-        // first MENU_ROWS make a row (and its icon lookup on the shell's
-        // main thread), so a huge menu costs at most that many.
-        model: tray.currentEntries
+        model: tray.shownEntries
 
-        delegate: Loader {
-          id: entryRow
+        delegate: MenuItemRow {
           required property var modelData
           required property int index
 
@@ -498,22 +508,17 @@ Item {
           readonly property bool titleEntry: atRoot && index === 0 && modelData.hasChildren && label.toLowerCase() === tray.menuAppTitle
           readonly property bool leadingSeparator: atRoot && modelData.isSeparator && index <= 1
 
-          active: index < TrayModel.MENU_ROWS && !titleEntry && !leadingSeparator
-          visible: active
-          width: parent ? parent.width : 0
-
-          sourceComponent: MenuItemRow {
-            text: entryRow.label
-            separator: entryRow.modelData.isSeparator
-            interactive: entryRow.modelData.enabled
-            checkColumn: tray.checkColumn
-            checked: entryRow.modelData.checkState === Qt.Checked
-            // The app supplies its menu's icons: a theme name or Quickshell's
-            // own image providers, never a path (IconSource.appIcon).
-            iconSource: IconSource.appIcon(entryRow.modelData.icon, function(iconName) { return Quickshell.iconPath(iconName, true) })
-            hasChildren: entryRow.modelData.hasChildren
-            onTriggered: tray.entryClicked(entryRow.modelData, entryRow.label)
-          }
+          visible: !titleEntry && !leadingSeparator
+          text: label
+          separator: modelData.isSeparator
+          interactive: modelData.enabled
+          checkColumn: tray.checkColumn
+          checked: modelData.checkState === Qt.Checked
+          // The app supplies its menu's icons: a theme name or Quickshell's
+          // own image providers, never a path (IconSource.appIcon).
+          iconSource: IconSource.appIcon(modelData.icon, function(iconName) { return Quickshell.iconPath(iconName, true) })
+          hasChildren: modelData.hasChildren
+          onTriggered: tray.entryClicked(modelData, label)
         }
       }
 

@@ -1257,7 +1257,14 @@ test("reading transom.json: a __proto__ key is kept as a key, through a copy (a 
   assert.ok(JSON.parse(JSON.stringify(read.layout)).hasOwnProperty("__proto__"))
 })
 
-test("tray menus: a cap on the entries drawn of a level, and on the levels entered", () => {
+test("tray menus: at most MENU_ROWS entries of a level drawn, and a cap on the levels entered", () => {
+  const many = Array.from({ length: 5000 }, (_, i) => ({ text: "e" + i }))
+  const shown = T.shownEntries(many)
+  assert.strictEqual(shown.length, T.MENU_ROWS)
+  assert.strictEqual(shown[0].text, "e0", "the first ones, in order")
+  assert.deepStrictEqual(T.shownEntries([{ text: "a" }, { text: "b" }]), [{ text: "a" }, { text: "b" }])
+  assert.deepStrictEqual(T.shownEntries({ length: 1, 0: "x" }), ["x"], "a Qt list isn't an array")
+  for (const none of [null, undefined, "abc", {}]) assert.deepStrictEqual(T.shownEntries(none), [])
   assert.ok(T.MENU_ROWS >= 50 && T.MENU_ROWS <= 500)
   assert.ok(T.MENU_DEPTH >= 4 && T.MENU_DEPTH <= 16)
 })

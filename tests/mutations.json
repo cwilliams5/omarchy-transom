@@ -126,13 +126,6 @@
     "why": "R1-H2: the barless list inverted"
   },
   {
-    "name": "own-widget-hostable",
-    "file": "src/Hosting.js",
-    "find": "  if (key === OWN_ID || !widgets || NOT_HOSTED.indexOf(key) >= 0) return false",
-    "replace": "  if (!widgets || NOT_HOSTED.indexOf(key) >= 0) return false",
-    "why": "R1-H3: Transom's widget on its own bar"
-  },
-  {
     "name": "layout-always-a-way-back",
     "file": "src/Service.qml",
     "find": "root.widgetLive || (root.startupGrace && TopBarWidget.inLayout(root.topBarLayout))",
@@ -1248,8 +1241,8 @@
   {
     "name": "sd-record-cleared-early",
     "file": "src/widgets/ShowDesktop.qml",
-    "find": "        if (!ok || root.minimizeClicks !== clicks) return\n",
-    "replace": "        if (root.minimizeClicks !== clicks) return\n",
+    "find": "        if (!ok || root.clicksOn(workspace) !== clicks) return\n",
+    "replace": "        if (root.clicksOn(workspace) !== clicks) return\n",
     "why": "show desktop forgets windows whose restore never landed (#17056)"
   },
   {
@@ -1276,7 +1269,7 @@
   {
     "name": "sd-late-answer-undoes-click",
     "file": "src/widgets/ShowDesktop.qml",
-    "find": "        if (!ok || root.minimizeClicks !== clicks) return\n",
+    "find": "        if (!ok || root.clicksOn(workspace) !== clicks) return\n",
     "replace": "        if (!ok) return\n",
     "why": "a restore's late answer deletes the record a later click made (R8-L2)"
   },
@@ -1682,8 +1675,8 @@
   {
     "name": "agents-hosted",
     "file": "src/Hosting.js",
-    "find": "  if (key === OWN_ID || !widgets || NOT_HOSTED.indexOf(key) >= 0) return false",
-    "replace": "  if (key === OWN_ID || !widgets) return false",
+    "find": "  if (!widgets || NOT_HOSTED.indexOf(key) >= 0) return false",
+    "replace": "  if (!widgets) return false",
     "why": "Omarchy's Agents widget is hosted, and its copy asks every AI provider, ignoring the top bar's choices"
   },
   {
@@ -2320,8 +2313,8 @@
     "name": "writer-behind-shell",
     "file": "src/CappedWrite.qml",
     "find": "proc.command = [\"timeout\", \"-k\", \"3\", \"5\", writer.script, ",
-    "replace": "proc.command = [\"timeout\", \"-k\", \"3\", \"5\", \"bash\", \"-c\", \"\\\"$@\\\"\", \"write-swap\", writer.script, ",
-    "why": "a shell between the deadline and the writer dies at the stop, so the kill never comes and a writer past its swap runs on with no deadline"
+    "replace": "proc.command = [\"timeout\", \"-k\", \"3\", \"5\", \"bash\", \"-c\", \"\\\"$@\\\"; exit $?\", \"write-swap\", writer.script, ",
+    "why": "a shell between the deadline and the writer (one that can't hand its place to the writer) dies at the stop, so the kill never comes and a writer past its swap runs on with no deadline"
   },
   {
     "name": "sd-prune-one-slot",
@@ -2350,5 +2343,26 @@
     "find": "<<<\"$clients\") || return 1\n",
     "replace": "<<<\"$clients\")\n",
     "why": "a list cut short (not whole JSON) is taken for no old tags"
+  },
+  {
+    "name": "tray-menu-uncapped",
+    "file": "src/TrayModel.js",
+    "find": "  for (var i = 0; i < count && i < MENU_ROWS; i++) out.push(values[i])\n",
+    "replace": "  for (var i = 0; i < count; i++) out.push(values[i])\n",
+    "why": "a tray app's huge menu is drawn whole, a row and an icon lookup per entry on the shell's main thread"
+  },
+  {
+    "name": "sd-clicks-global",
+    "file": "src/widgets/ShowDesktop.qml",
+    "find": "  function clicksOn(workspace) { return root.minimizeClicks[workspace] || 0 }\n",
+    "replace": "  function clicksOn(workspace) { var n = 0; for (var k in root.minimizeClicks) n += root.minimizeClicks[k]; return n }\n",
+    "why": "a minimize on one workspace keeps another's restored windows recorded, so show desktop later brings back one the user minimized there"
+  },
+  {
+    "name": "private-group-left",
+    "file": "src/read-capped",
+    "find": "  case $mode in *00) ;;",
+    "replace": "  case $mode in *0) ;;",
+    "why": "a file readable by its group (640, 660) stays so"
   }
 ]

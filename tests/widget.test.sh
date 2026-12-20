@@ -533,6 +533,7 @@ EOF
 
 # The release defaults, with the taskbar saved as hidden.
 node -e 'console.log(JSON.stringify(require(process.argv[1]).layout()))' "$dir/repo/src/Defaults.js" | jq '.bar.visible = false' > "$home/.config/omarchy/transom.json"
+chmod 644 "$home/.config/omarchy/transom.json"
 
 export PATH="$dir/bin:$PATH"
 env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u QT_QPA_PLATFORMTHEME \
@@ -556,6 +557,7 @@ check() { if [ "$2" = "$3" ]; then echo "ok - $1"; else echo "not ok - $1"; echo
 for _ in $(seq 1 60); do [ "$(st .loaded 2>/dev/null)" = "false" ] && break; sleep 0.25; done
 
 check "start-up, the widget listed but not loaded yet: a saved hidden is kept (no flash)" "$(st .onBar),$(st .shown)" "true,false"
+check "...and the file, written readable by others (as Transom 0.2 did), made private at the first read" "$(stat -c %a "$home/.config/omarchy/transom.json")" "600"
 sleep 1.8
 check "...the grace over and still no widget: the taskbar shows (no way back otherwise, R1-M1)" "$(st .onBar),$(st .shown)" "false,true"
 check "...without clearing the saved hidden" "$(file .bar.visible)" "false"
@@ -789,6 +791,16 @@ wt sdWindows "$bothdown" >/dev/null; wt sdWorkspace 2 >/dev/null; wt sdClick >/d
 wt sdAnswer true >/dev/null; wt sdWindows "$both" >/dev/null; sleep 0.6
 three=$(sdst .record); wt sdWorkspace 2 >/dev/null
 check "...two restores on two workspaces within a moment: each lets go of its own" "$three,$(sdst .record)" "[],[]"
+# A restore on one workspace, then a minimize on another within the moment
+# its judging waits: the minimize doesn't concern the first workspace's
+# record, which lets go of its windows all the same.
+sdreset "sleep 0.2" 5000 200
+wt sdWindows "$both" >/dev/null; wt sdClick >/dev/null; sleep 0.8
+wt sdWindows "$(windows "$(win 0xa -98 special:minimized "$tag" 1)" "$(win 0xb -98 special:minimized "$tag" 0)" "$(win 0xc 3 3 '[]' 2)")" >/dev/null
+wt sdClick >/dev/null; wt sdAnswer true >/dev/null; wt sdWorkspace 3 >/dev/null; wt sdClick >/dev/null
+wt sdWindows "$(windows "$(win 0xa 2 2 '[]' 1)" "$(win 0xb 2 2 '[]' 0)" "$(win 0xc -98 special:minimized "$tag3" 2)")" >/dev/null; sleep 0.8
+wt sdWorkspace 2 >/dev/null
+check "...a minimize on another workspace while a restore waits to be judged doesn't keep the restored windows recorded" "$(sdst .record)" "[]"
 # Something opened between two clicks: the second minimizes it and keeps the
 # first click's windows, so the next brings all of them back (with the
 # taskbar buttons off, show desktop is their only way back).
@@ -1374,11 +1386,13 @@ check "a hosted widget's save is its whole settings: a key it leaves out is remo
 check "...and only its own: a hosted widget can't save another widget's entry, or the bar's" \
   "$(wt hostedSaveAs omarchy.power bar "$(b64 '{"_hijack": 1}')"),$(sleep 0.8; file .bar._hijack)" "false,null"
 cp "$dir/before-hosted.json" "$cfgfile"; sleep 0.8
-# A file others can read (one Transom 0.2 wrote, or an editor's): made
-# private when it's read, not only at the next save, which would keep that
-# readable version beside it for good.
-chmod 644 "$cfgfile"; jq '._private = 1' "$cfgfile" > "$dir/p.json"; cat "$dir/p.json" > "$cfgfile"; sleep 1.2
-check "a file others can read is made private when it's read, not only at the next save" "$(stat -c %a "$cfgfile")" "600"
+# A file others can read (an editor's, a dotfile manager's): a save makes
+# it private before the version it replaces is kept, so that version isn't
+# kept readable for good.
+chmod 644 "$cfgfile"; sleep 0.4; ipc transom set bar '{"_private": 1}' >/dev/null; sleep 1.2
+newest=$(ls -t "$home"/.config/omarchy/.transom.json.kept-* | head -1)
+check "a save over a file others can read: it and the version kept beside it are both private" "$(stat -c %a "$cfgfile"),$(stat -c %a "$newest")" "600,600"
+ipc transom set bar '{"_private": null}' >/dev/null; sleep 0.8
 # A broken file is read a few times, not again and again: it's made private
 # only when it isn't (a chmod that changes nothing still makes a change
 # event, which the watcher would read again).

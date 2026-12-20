@@ -164,6 +164,8 @@ printf '{"p": 1}\n' > "$dir/rc/open.json"; chmod 644 "$dir/rc/open.json"
 check "...--private: a file others could read is made private, and printed as it is" "$(rc --private "$dir/rc/open.json" 100 | head -1),$(stat -c %a "$dir/rc/open.json")" '{"p": 1},600'
 c0=$(stat -c %Z "$dir/rc/open.json"); sleep 1.1; rc --private "$dir/rc/open.json" 100 >/dev/null
 check "...and one already private is left alone (its change time doesn't move)" "$(stat -c %Z "$dir/rc/open.json")" "$c0"
+modes=""; for m in 640 660 604 700; do chmod $m "$dir/rc/open.json"; rc --private "$dir/rc/open.json" 100 >/dev/null; modes="$modes$(stat -c %a "$dir/rc/open.json") "; done
+check "...group or other bits of any kind go; the owner's stay" "$modes" "600 600 600 700 "
 # Every malformed form, not only a stray byte: past U+10FFFF, a 5-byte
 # form, a surrogate, an overlong (glibc's UTF-8 decoder took the first two).
 bad=""; for seq in '\xf4\x90\x80\x80' '\xf8\x88\x80\x80\x80' '\xed\xa0\x80' '\xc0\xaf'; do printf "{\"a\": \"$seq\"}" > "$dir/rc/bad.json"; bad="$bad$(rc "$dir/rc/bad.json" 100)"; done
@@ -222,9 +224,9 @@ nok=$(grep -n -E '"timeout", ("[0-9]|String\()|timeout [0-9]' "$repo/minimize" "
 check "every timeout kills a helper that ignores its stop (-k)" "$nok" ""
 uncapped=""
 for f in "$repo"/src/*.qml "$repo"/src/*/*.qml; do
-  # A collector of read-capped's output (CappedRead) is capped by that script;
-  # one marked "output-capped:" is a line its helper builds itself.
-  n=$(grep -c 'StdioCollector' "$f"); c=$(grep -c -e 'head -c' -e 'read-capped' -e 'output-capped:' "$f")
+  # A collector marked "output-capped:" says what bounds its helper's
+  # output (read-capped's cap, write-swap's one line it builds itself).
+  n=$(grep -c 'StdioCollector' "$f"); c=$(grep -c -e 'head -c' -e 'output-capped:' "$f")
   [ "$n" -gt "$c" ] && uncapped+="$(basename "$f") "
 done
 check "every collected helper output is cut at the source (head -c)" "$uncapped" ""
@@ -235,7 +237,7 @@ check "every collected helper output is cut at the source (head -c)" "$uncapped"
 direct=$(grep -c '"timeout", "-k", "3", "5", writer.script, ' "$repo/src/CappedWrite.qml")
 printf '#!/bin/sh\ntrap "" TERM\nsleep 20\n' > "$dir/stubborn"; chmod +x "$dir/stubborn"
 start=$(date +%s); timeout -k 3 1 "$dir/stubborn"; took=$(( $(date +%s) - start ))
-check "the writer runs directly under its deadline, so one that ignores the stop is killed 3 s later" "$direct,$(( took < 8 ))" "1,1"
+check "the writer runs directly under its deadline (the shape, shown with a stand-in that ignores the stop: killed 3 s later)" "$direct,$(( took < 8 ))" "1,1"
 # The deadline covers the whole pipeline, its reader included: one inside
 # a bash -c pipeline leaves the reader waiting on anything that kept the
 # output open (the marketplace reviewer's #16241).

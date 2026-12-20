@@ -804,9 +804,12 @@ Item {
   }
   CappedRead {
     id: watchRead
-    // Made private when read, if it isn't (one an older Transom or an
-    // editor left readable by others, and what a save would keep beside it).
-    makePrivate: true
+    // Made private at the first read, if it isn't (a file an older Transom
+    // left readable by others), and by every save's own read (saveRead),
+    // before the version it replaces is kept beside it. Not on the
+    // watcher's later reads: where a chmod is taken and ignored (a vfat or
+    // network folder), each would make a change event, read again.
+    makePrivate: !root.settingsRead
     path: root.configPath
     cap: root.configReadCap
     script: root.readScript
@@ -1028,8 +1031,8 @@ Item {
 
   CappedRead {
     id: saveRead
-    // Made private when read, if it isn't (one an older Transom or an
-    // editor left readable by others, and what a save would keep beside it).
+    // Made private if it isn't, before the version this save replaces is
+    // kept beside it (one an editor or a dotfile manager left readable).
     makePrivate: true
     path: root.configPath
     cap: root.configReadCap

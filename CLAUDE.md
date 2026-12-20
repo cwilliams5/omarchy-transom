@@ -216,7 +216,8 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 1. **Only ever write `~/.config/omarchy/transom.json`** (private to the
    user's account, rule 19; beside it, every version a save replaced, as
    hidden `.transom.json.kept-*` files never deleted, a hidden temporary
-   file while a save runs, and, only if two other programs save at the
+   file while a save runs (left behind only by a save killed mid-write:
+   its disk stalled past the deadline and the kill 3 s later), and, only if two other programs save at the
    same moment as Transom, a `transom.json.conflict-*` copy kept rather
    than lost). Never `shell.json`,
    Hyprland config or anything else. Two exceptions, each on a click only
@@ -481,13 +482,14 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
       update) before it's written (Cody chose the batching, 2026-12-17).
     The temporary file is private (0600, `mktemp`), so the file is after
     every save, as Omarchy's own `shell.json` is: it lists the user's
-    apps. Every read of it makes it private too if it isn't
-    (`read-capped --private`: on the descriptor read, so on that very
-    file, and only when group or other bits are set, since a chmod that
-    changes nothing still makes a change event the watcher would read
-    again), so a file an older Transom or an editor left readable isn't
-    readable until the next save, nor is the version that save keeps
-    beside it. A list setting
+    apps. The first read after a start, and every save's own read, make
+    it private too if it isn't (`read-capped --private`: on the descriptor
+    read, so on that very file, and only when group or other bits are
+    set), so a file an older Transom left readable doesn't stay so until a
+    save, and the version a save keeps beside the file is private too. Not
+    the watcher's later reads: a chmod makes a change event the watcher
+    reads again, and where one is taken and ignored (a vfat or network
+    folder) that would be a loop. A list setting
     (tray pins, hidden names and order, quick launch's apps) changes as a
     function of the list as read (`updateWidget(id, { key: function })`,
     `Settings.listEdit`): pin and unpin (which one is decided at the
@@ -527,7 +529,9 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     that ignores the polite stop is killed a second later (without `-k` it
     would keep its Process running, and a Process that waits for its end
     never runs again). Every helper output the shell collects is cut at the
-    source (`| head -c 4097`, a longer answer counting as none): a
+    source (`| head -c 4097`, a longer answer counting as none), or bounded
+    by what its helper prints (read-capped's cap; write-swap's one line it
+    builds itself), each such collector marked `output-capped:`: a
     `StdioCollector` buffers it whole. The deadline wraps the whole pipeline
     (`timeout -k 1 2 bash -c 'cmd | head -c 4097'`), never sits inside it:
     there, the reader could wait on anything that kept the output open (the
@@ -610,7 +614,8 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     animations off until it closes. Three runners (Hyprland actions,
     `omarchy-shell`, notifications), so one stalled service never holds up
     another. Show desktop's record lets go of windows only once Hyprland
-    has answered the restore, only if no click minimized since, and then
+    has answered the restore, only if no click minimized on that
+    workspace since, and then
     only of those the window list shows back a moment later (a move
     Hyprland refused leaves its window recorded; with the taskbar buttons
     off the record is their only way back); its minimize chain is a Process of its own (rule 20). Only app
@@ -715,10 +720,11 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
   most 200 entries of a level are drawn and 8 levels entered
   (`TrayModel.MENU_ROWS`, `MENU_DEPTH`): the app fills its menu, and a
   huge one would cost a row and an icon lookup each on the shell's main
-  thread. The Repeater keeps Quickshell's own list model (an entry the app
-  adds makes one delegate and rebuilds nothing: a JS array of the capped
-  rows rebuilt them all at each entry, quadratic as a menu filled) and each
-  delegate is a Loader that makes a row only for the first 200.
+  thread. The rows are a plain list of at most 200 entries
+  (`TrayModel.shownEntries`), worked out once a burst of changes has landed
+  (`Qt.callLater`), not at each: Quickshell adds a menu's entries one at a
+  time, and a list rebuilt at each entry (then a delegate made per entry)
+  each made a big menu cost far more than its rows as it filled.
 - **Omarchy's own widgets** come from `barWidgetRegistry` (injected by the
   host a moment after load). Omarchy's own only (`Hosting.canHost`, by
   `metadata.firstParty`), typed into the file or picked from the menu:
@@ -1013,9 +1019,9 @@ there and on a virtual second monitor).
 
 - **Tests:** `tests/run` before every commit (about three minutes, nothing on
   screen, nothing written outside temp folders):
-  - `node tests/run.js` (157 tests): every pure `.js` file but `CaptureCache.js`
+  - `node tests/run.js` (158 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (88 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (89 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
@@ -1026,7 +1032,7 @@ there and on a virtual second monitor).
     disk that can't swap, a save landing mid-swap, a read-only file, a
     pipe, a stop before and after the swap, a link re-pointed, a file adopted by a dotfile manager), the compiled shader against a fresh build (where qsb 6.12.1 is installed), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (288 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (290 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -1052,7 +1058,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test: about 7 minutes a run, so about a day and a half on one worker, half that on two clones at once) plants each of the 336 entries in
+    test: about 7 minutes a run, so about a day and a half on one worker, half that on two clones at once) plants each of the 338 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
@@ -1086,8 +1092,8 @@ there and on a virtual second monitor).
     the file replaced, edited or missing during the wait). The list changes' call sites (`Tray.qml`, `QuickLaunch.qml`,
     `BarMenu.qml`: the model functions are tested in node, and the service
     path with a pin and a hide shaped like Tray's), the tray menu's cap
-    and depth in `Tray.qml` (the Loader pattern measured offscreen: 200 rows
-    for 1,000 entries added one at a time, sized right after layout),
+    and depth in `Tray.qml` (`shownEntries` is tested; the pattern measured
+    offscreen: 200 rows for 50,000 entries added one at a time, 95 ms),
     `read-capped`'s second type check on the descriptor it opened (the swap
     it closes can't be timed in a test), `minimize`'s 4 MB cap on the
     window list, the agent watch's

@@ -50,9 +50,12 @@ Item {
   readonly property string tipText: "Show desktop"
 
   // What the last click minimized, by workspace id, and how many clicks
-  // have minimized (a restore's late answer must not undo a later one's).
+  // have minimized there (a restore's late answer must not undo a later
+  // click's record on its workspace; one on another workspace is no
+  // matter).
   property var minimizedByUs: ({})
-  property int minimizeClicks: 0
+  property var minimizeClicks: ({})
+  function clicksOn(workspace) { return root.minimizeClicks[workspace] || 0 }
 
   // From a click that minimizes until its windows are down and their tags
   // read back (TasksModel.REFRESH_EVENTS refresh 100 ms after the moves;
@@ -127,11 +130,13 @@ Item {
       // taskbar buttons switched off, this record is their only way back.
       next[root.workspaceId] = root.stillMinimized().concat(open)
       root.minimizedByUs = next
-      root.minimizeClicks++
+      var counts = Object.assign({}, root.minimizeClicks)
+      counts[root.workspaceId] = root.clicksOn(root.workspaceId) + 1
+      root.minimizeClicks = counts
     } else {
       var back = root.stillMinimized()
       var workspace = root.workspaceId
-      var clicks = root.minimizeClicks
+      var clicks = root.clicksOn(workspace)
       // The record lets go of these windows only once Hyprland has taken
       // the restore (#17056), only if no click has minimized since (its
       // windows are recorded again), and then only of those the window list
@@ -141,7 +146,7 @@ Item {
       // it too (no answer comes): an empty answer may only mean the tags
       // weren't read back yet.
       root.bar.restoreWindows(back, workspace, function(ok) {
-        if (!ok || root.minimizeClicks !== clicks) return
+        if (!ok || root.clicksOn(workspace) !== clicks) return
         // One per workspace: a restore on another workspace meanwhile
         // waits for its own judging.
         var pending = Object.assign({}, root.pruneFor)
@@ -168,9 +173,9 @@ Item {
     var after = Object.assign({}, root.minimizedByUs)
     for (var key in pending) {
       var p = pending[key]
-      // A click that minimized since recorded these windows again.
-      if (root.minimizeClicks !== p.clicks) continue
       var workspace = Number(key)
+      // A click that minimized there since recorded these windows again.
+      if (root.clicksOn(workspace) !== p.clicks) continue
       var stillDown = function(address) {
         for (var i = 0; i < list.length; i++) {
           var window = TasksModel.describe(list[i])

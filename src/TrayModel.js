@@ -317,10 +317,16 @@ function afterClick(before, after, options) {
 
 // An app's menu is the app's to fill (over D-Bus): at most MENU_ROWS
 // entries of one level are drawn (each is a row and an icon lookup on the
-// shell's main thread; Tray.qml makes a cheap Loader per entry and a row
-// only for these), and at most MENU_DEPTH levels can be entered.
+// shell's main thread), and at most MENU_DEPTH levels can be entered.
 var MENU_ROWS = 200
 var MENU_DEPTH = 8
+// The entries of a level that are drawn: the first MENU_ROWS.
+function shownEntries(values) {
+  var count = values && typeof values !== "string" && typeof values.length === "number" ? values.length : 0
+  var out = []
+  for (var i = 0; i < count && i < MENU_ROWS; i++) out.push(values[i])
+  return out
+}
 
 function snapshot(view) {
   var v = view || {}
@@ -346,6 +352,7 @@ if (typeof module !== "undefined") {
     standsInFor: standsInFor,
     arrange: arrange,
     MENU_ROWS: MENU_ROWS,
-    MENU_DEPTH: MENU_DEPTH
+    MENU_DEPTH: MENU_DEPTH,
+    shownEntries: shownEntries
   }
 }
