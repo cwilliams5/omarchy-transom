@@ -963,7 +963,16 @@ a live check, the full mutation check on the final commit, and one push.
       `ShowDesktop.qml` +20, `TrayModel.js` +10, `minimize` +6; new state:
       `readRecoveries`, `pruneFor`, `configReadCap` (a constant); flags
       added: none.
-    - Tests: node 158, scripts 85, widget 285; 331 mutations.
+    - Tests: node 158, scripts 85, widget 285; 330 mutations.
+  - 22:50 the round's targeted mutants (R13's, stopped once R14's fixes
+    made the full run due): 15 killed, 3 TIMEOUT (the widget suite now
+    runs near `mutate.js`'s 6 min limit under load), and `drop-unbinds`
+    survived: equivalent since R13, as `""` matches nothing, so clearing
+    the binding at a drop behaves as keeping it (both drop a click made
+    before the new file shows); the R13-M1 bug needed both halves, and each
+    holds alone now. Dropped. `mutate.js`: a suite limit of 15 min, and it
+    stops at the first suite that fails (a JS or shell mutant no longer
+    waits for the widget test).
 - [ ] A fresh adversarial review of the whole save path and the ghost
   check against the reviewer's findings word for word (Overherd's process
   note: its last finding was in the fix's own new code), before

@@ -4,8 +4,8 @@
 // A mutant the suite survives is behaviour no test really covers.
 //
 //   node tests/mutate.js            node and script tests (about a second each)
-//   node tests/mutate.js --all      also the widget test (tests/widget.test.sh, ~2.5 min each;
-//                                   a suite command is given up on after 6 min)
+//   node tests/mutate.js --all      also the widget test (tests/widget.test.sh, ~5 min each;
+//                                   a suite command is given up on after 15 min)
 //   node tests/mutate.js --confirm  run each kill's suite again: a check that
 //                                   doesn't fail twice is FLAKY, not a kill
 //   node tests/mutate.js <name>...  only these mutants
@@ -67,7 +67,7 @@ function runSuite(dir) {
   const failures = []
   let timedOut = false
   for (const [command, commandArgs] of commands) {
-    const run = spawnSync(command, commandArgs, { cwd: dir, encoding: "utf8", timeout: 360000 })
+    const run = spawnSync(command, commandArgs, { cwd: dir, encoding: "utf8", timeout: 900000 })
     if (run.error && run.error.code === "ETIMEDOUT") timedOut = true
     const out = (run.stdout || "") + (run.stderr || "")
     for (const line of out.split("\n")) {
@@ -75,6 +75,9 @@ function runSuite(dir) {
       if (match) failures.push(match[1].trim())
     }
     if (run.status !== 0 && failures.length === 0) failures.push(commandArgs.join(" ") + " exited " + run.status + (run.error ? " (" + run.error.message + ")" : ""))
+    // A suite that failed already decides it: the later ones (the widget
+    // test, minutes each) would only add names.
+    if (failures.length > 0 || timedOut) break
   }
   return { passed: failures.length === 0, failures, timedOut }
 }

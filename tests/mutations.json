@@ -2016,13 +2016,6 @@
     "why": "a first click on a fresh install vanishes from the bar when the missing file is read again meanwhile"
   },
   {
-    "name": "drop-unbinds",
-    "file": "src/Service.qml",
-    "find": "    root.saveNow = false\n    root.saveError = why\n",
-    "replace": "    root.saveNow = false\n    root.viewFile = \"\"\n    root.saveError = why\n",
-    "why": "after a drop, a click made before the new file is shown is bound to nothing and saved into whatever file is there (#18670)"
-  },
-  {
     "name": "drop-read-not-shown",
     "file": "src/Service.qml",
     "find": "    if (read) root.takeUserRead(read.state, read.text, read.digest)\n",
