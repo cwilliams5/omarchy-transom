@@ -1073,8 +1073,8 @@
   {
     "name": "settingsread-only-on-ok",
     "file": "src/Service.qml",
-    "find": "    root.readRetried = false\n    root.settingsRead = true\n    var file = root.readFile(state, digest)\n    if (root.queuedEdits.length > 0 && file !== null && file !== root.viewFile) {\n      root.dropPending(root.movedError, { state: state, text: text, digest: digest })\n      return\n    }\n    if (file !== null) root.viewFile = file\n    if (state === \"ok\") {\n      root.userConfigExists = true\n",
-    "replace": "    root.readRetried = false\n    var file = root.readFile(state, digest)\n    if (root.queuedEdits.length > 0 && file !== null && file !== root.viewFile) {\n      root.dropPending(root.movedError, { state: state, text: text, digest: digest })\n      return\n    }\n    if (file !== null) root.viewFile = file\n    if (state === \"ok\") {\n      root.settingsRead = true\n      root.userConfigExists = true\n",
+    "find": "    root.readRetried = false\n    root.settingsRead = true\n    if (state === \"ok\" || state === \"missing\") root.readRecoveries = 0\n    var file = root.readFile(state, digest)\n    if (root.queuedEdits.length > 0 && file !== null && file !== root.viewFile) {\n      root.dropPending(root.movedError, { state: state, text: text, digest: digest })\n      return\n    }\n    if (file !== null) root.viewFile = file\n    if (state === \"ok\") {\n      root.userConfigExists = true\n",
+    "replace": "    root.readRetried = false\n    if (state === \"ok\" || state === \"missing\") root.readRecoveries = 0\n    var file = root.readFile(state, digest)\n    if (root.queuedEdits.length > 0 && file !== null && file !== root.viewFile) {\n      root.dropPending(root.movedError, { state: state, text: text, digest: digest })\n      return\n    }\n    if (file !== null) root.viewFile = file\n    if (state === \"ok\") {\n      root.settingsRead = true\n      root.userConfigExists = true\n",
     "why": "a fresh install (no settings file) never shows the taskbar"
   },
   {
@@ -2060,7 +2060,7 @@
   {
     "name": "utf8-unchecked",
     "file": "src/read-capped",
-    "find": "printf %s \"$text\" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1 || exit 7\n",
+    "find": "printf %s \"$text\" | iconv -f UTF-8 -t UTF-32LE > /dev/null 2>&1 || exit 7\n",
     "replace": "",
     "why": "a byte that isn't UTF-8 reaches the shell as U+FFFD, and the next save writes that over the user's byte"
   },
@@ -2203,5 +2203,33 @@
     "find": "      text: menu.bar && menu.bar.settingsError !== \"\" ? \"Settings file has a problem: changes paused…\" : \"A change wasn't saved: open the file…\"",
     "replace": "      text: \"Settings file has a problem: changes paused…\"",
     "why": "a change that wasn't saved is said as changes paused, though nothing is"
+  },
+  {
+    "name": "utf8-decoder-lenient",
+    "file": "src/read-capped",
+    "find": "iconv -f UTF-8 -t UTF-32LE",
+    "replace": "iconv -f UTF-8 -t UTF-8",
+    "why": "bytes past U+10FFFF or a 5-byte form pass as UTF-8 (glibc's decoder takes them), reach the shell as U+FFFD, and the next save writes that"
+  },
+  {
+    "name": "read-never-recovers",
+    "file": "src/Service.qml",
+    "find": "    if ((state === \"slow\" || state === \"unreadable\") && root.readRecoveries < 3) {\n      root.readRecoveries++\n      readRecover.restart()\n    }\n",
+    "replace": "",
+    "why": "after reads too slow at a busy login, the bar stays on the safe defaults until a click or a change to the file"
+  },
+  {
+    "name": "drop-shows-old-file",
+    "file": "src/Service.qml",
+    "find": "    root.saveDone(false, root.userConfigExists ? root.lastGood : root.defaultLayout)\n",
+    "replace": "    root.saveDone(false, root.lastGood)\n",
+    "why": "a drop on a bar that showed no file shows an older file's layout until the next read"
+  },
+  {
+    "name": "writer-killed-early",
+    "file": "src/CappedWrite.qml",
+    "find": "proc.command = [\"timeout\", \"-k\", \"3\", \"5\", \"bash\"",
+    "replace": "proc.command = [\"timeout\", \"-k\", \"1\", \"5\", \"bash\"",
+    "why": "the writer is killed a second after its stop, not three (Overherd's accepted grace), which can cut its check after the swap"
   }
 ]

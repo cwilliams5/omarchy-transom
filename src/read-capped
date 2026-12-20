@@ -60,7 +60,7 @@ text=${text%x}
 # edit saved in another encoding) would come back as U+FFFD, and the next
 # save would write that instead of the user's byte. Such a file is refused
 # like any other that can't be read whole.
-printf %s "$text" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1 || exit 7
+printf %s "$text" | iconv -f UTF-8 -t UTF-32LE > /dev/null 2>&1 || exit 7
 if [ -n "$digest" ]; then
   ident=$(stat -L -c '%d:%i' /proc/self/fd/3) || exit 6
   sum=$(printf %s "$text" | sha256sum) || exit 6

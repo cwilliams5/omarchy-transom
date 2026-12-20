@@ -384,7 +384,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     again, so a fix the watch missed is found and the next change goes
     through. A read that was too slow or couldn't read, the watcher's or a
     save's, is tried once more 3 s later before it counts (a busy login),
-    never in a loop; a save's second failure loses its changes and says
+    never in a loop; once the watcher's has counted (said, the bar on what
+    it last had or the safe defaults), the file is read again up to three
+    times, 5 s apart, so it shows when the load has passed without a click
+    (`readRecoveries`); a save's second failure loses its changes and says
     so (`saveError`, until a save works: the file may read fine by then, so
     it isn't filed as a file problem a later read would clear).
     Saves are asynchronous since 0.3.0 (the read is a helper process, rule
@@ -419,7 +422,8 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
       where there was none, or turned into a folder, pipe or link: exit 10,
       "moved") is never retried: every pending change is dropped, the bar
       shows the file that's there (at once when the drop came from a read
-      of it; else once it's read), and the next click is the user's
+      of it; else once it's read, and meanwhile what it showed: the
+      defaults if it showed no file), and the next click is the user's
       decision (`Service.dropPending`). Until then the binding stays on the
       file the bar showed, so a click in that moment is dropped too. The
       reviewer refused the retry of a "moved" save: it replayed the click
@@ -450,8 +454,8 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
       signals the script and then its process group, and under load bash
       without one lost its EXIT trap, 3 leaks in 3 runs; 0 in 6 with it);
       after it, it ignores the stop until the check and its clean-up are
-      done (milliseconds; only the kill a second later could cut that
-      short).
+      done (milliseconds; only the kill three seconds later could cut
+      that short: `timeout -k 3 5`, as Overherd's accepted writer has it).
     - **A click is bound to the file the bar showed** (`viewFile`, the
       identity of the read the bar's settings came from, or of the file the
       last save made: `write-swap` prints it). A save whose own fresh read
@@ -499,7 +503,9 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     again after a problem doesn't). A file broken at start-up runs on the defaults minus
     anything that closes or launches (`Settings.safeLayout`, R2-L4), and
     the bars wait for the first read (`settingsRead`), so neither the
-    defaults nor a taskbar saved as hidden flash up at start. Why: a typo
+    defaults nor a taskbar saved as hidden flash up at start (a first read
+    too slow twice counts as a read: the bars come up on the safe defaults
+    and the file is read again, above). Why: a typo
     made the next click replace the whole file with the defaults (R1-H4).
 20. **Helpers have deadlines, and a late or failed answer does nothing.**
     Every `hyprctl` call has a deadline of its own (`timeout -k 1 1` or
@@ -980,7 +986,7 @@ there and on a virtual second monitor).
   screen, nothing written outside temp folders):
   - `node tests/run.js` (157 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (81 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (82 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
@@ -991,7 +997,7 @@ there and on a virtual second monitor).
     disk that can't swap, a save landing mid-swap, a read-only file, a
     pipe, a stop before and after the swap, a link re-pointed, a file adopted by a dotfile manager), the compiled shader against a fresh build (where qsb 6.12.1 is installed), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (274 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (277 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -1017,7 +1023,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about a day: over three minutes a mutant) plants each of the 315 entries in
+    test, about a day: over three minutes a mutant) plants each of the 319 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

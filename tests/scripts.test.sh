@@ -144,6 +144,10 @@ printf '{"a": "caf\xe9"}\n' > "$dir/rc/latin1.json"; printf '{"a": "caf\xc3\xa9 
 check "...as Transom 0.3.0's shell asked for it (--private), still running after an update until the shell restarts: the file" \
   "$(rc --private "$dir/rc/ok.json" 100 | od -c | head -2 | tail -1 | tr -s ' ')" "$(printf '{"a": 1}\n\n|0\n' | od -c | head -2 | tail -1 | tr -s ' ')"
 check "...bytes that aren't UTF-8 text: refused (7), nothing printed" "$(rc "$dir/rc/latin1.json" 100)" "|7"
+# Every malformed form, not only a stray byte: past U+10FFFF, a 5-byte
+# form, a surrogate, an overlong (glibc's UTF-8 decoder took the first two).
+bad=""; for seq in '\xf4\x90\x80\x80' '\xf8\x88\x80\x80\x80' '\xed\xa0\x80' '\xc0\xaf'; do printf "{\"a\": \"$seq\"}" > "$dir/rc/bad.json"; bad="$bad$(rc "$dir/rc/bad.json" 100)"; done
+check "...nor any malformed form: past U+10FFFF, 5 bytes long, a surrogate, overlong" "$bad" "|7|7|7|7"
 check "...UTF-8 beyond ASCII: printed as it is" "$(rc "$dir/rc/utf8-text.json" 100 | od -An -tx1 | tr -d ' \n')" "$(printf '{"a": "caf\xc3\xa9 \xe2\x9c\x93"}\n|0\n' | od -An -tx1 | tr -d ' \n')"
 { printf '{"a":"x'; head -c 1 /dev/zero; printf 'y"}'; } > "$dir/rc/nul2.json"
 check "...and a NUL never vanishes from what's printed (the text isn't valid JSON then)" "$(rc "$dir/rc/nul2.json" 100 | od -An -c | tr -s ' ')" "$(printf '{"a":"x\001y"}|0\n' | od -An -c | tr -s ' ')"
@@ -295,7 +299,7 @@ check "...a missing folder too: nothing" "$(rc --digest "$dir/dglink/no/none.jso
 # save read, holding what it read. Another program's save is never lost,
 # nothing it replaces is ever deleted, and "another file now" (exit 10) is
 # told apart from "the same file, other bytes" (exit 7).
-ws() { local text=$1; shift; printf '%s' "$text" | timeout -k 1 5 "$repo/src/write-swap" "$@" >/dev/null 2>&1; echo "$?"; }
+ws() { local text=$1; shift; printf '%s' "$text" | timeout -k 3 5 "$repo/src/write-swap" "$@" >/dev/null 2>&1; echo "$?"; }
 sum() { "$repo/src/read-capped" --digest "$1" 1000 | head -1; }
 # Stray temporary files (.<name>.XXXXXX) beside the files, and kept versions.
 left() { ls -A "$1" | grep -cE '^\.[A-Za-z0-9_-]+\.json\.[A-Za-z0-9]{6}$'; }
@@ -398,7 +402,8 @@ check "...the new text synced to disk before the swap" "$(cut -d' ' -f1,2 "$dir/
 # left; after it, the stop is ignored until the check and its clean-up are
 # done. (Only the polite stop is sent here, so a 3 s stall shows it's
 # ignored for as long as the check takes; the real check takes
-# milliseconds, and the shell's deadline kills a second after its stop.)
+# milliseconds, and the shell's deadline kills three seconds after its
+# stop.)
 printf '#!/bin/sh\nn=$(( $(cat "%s/shacount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/shacount"\n[ $n = "$(cat "%s/shaslow")" ] && sleep 3\nexec /usr/bin/sha256sum "$@"\n' "$dir" "$dir" "$dir" > "$dir/syncbin/sha256sum"; chmod +x "$dir/syncbin/sha256sum"
 mkdir -p "$w/k"; rm -f "$dir/shacount"; echo 1 > "$dir/shaslow"; printf '{"k": 1}\n' > "$w/k/t.json"; d=$(sum "$w/k/t.json")
 code=$(printf '{"k": 2}\n' | PATH="$dir/syncbin:$PATH" timeout -k 4 2 "$repo/src/write-swap" "$w/k/t.json" "$d" 9 1000 >/dev/null; echo $?)

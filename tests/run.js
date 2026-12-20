@@ -765,7 +765,7 @@ test("utf8Length counts bytes as the file holds them", () => {
   for (const text of ["", "abc", "é", "€", "日本", "😀", "a😀é€", "{\n  \"x\": 1\n}\n"]) {
     assert.strictEqual(S.utf8Length(text), Buffer.byteLength(text, "utf8"), JSON.stringify(text))
   }
-  assert.strictEqual(S.utf8Length("\ud800"), 3, "a lone surrogate is written as U+FFFD")
+  assert.strictEqual(S.utf8Length("\ud800"), 3, "a lone surrogate counts as U+FFFD would (toText escapes them before any count)")
 })
 
 test("overCap: a text over the cap in bytes, decided without counting when it can be", () => {

@@ -1002,7 +1002,7 @@ check "no QML errors" "$(qml_errors)" ""
 # Omarchy's own Style reads a few Hyprland options (hyprctl -j getoption;
 # Omarchy 4.6 batches them, hyprctl -j --batch getoption ...):
 # read-only, and not Transom's. Anything else is a failure.
-check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j clients$' -e '^hyprctl -j getoption ' -e '^hyprctl -j --batch getoption [^;]*( ; getoption [^;]*)*$' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|trun|trun-hang|[^ ]*/read-capped|[^ ]*/write-swap)( |$)' "$dir/calls.txt" 2>/dev/null)" ""
+check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j clients$' -e '^hyprctl -j getoption ' -e '^hyprctl -j --batch getoption [^;]*( ; getoption [^;]*)*$' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|trun|trun-hang|[^ ]*/read-capped|[^ ]*/write-swap)( |$)' -e '^timeout -k 3 5 bash$' "$dir/calls.txt" 2>/dev/null)" ""
 # The real dispatch path (Service.qml), through the stand-in hyprctl, with
 # a good settings file again (the checks above leave it broken).
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$home/.config/omarchy/transom.json"; sleep 0.6
@@ -1326,6 +1326,25 @@ wt hostedSave omarchy.power "$(b64 '{"a": 3}')" >/dev/null; sleep 0.8
 check "a hosted widget's save is its whole settings: a key it leaves out is removed, Transom's switch for it kept" \
   "$(file '[.. | objects | select(.id? == "omarchy.power")] | .[0] | [.a, .b, .enabled]')" '[3,null,false]'
 cp "$dir/before-hosted.json" "$cfgfile"; sleep 0.8
+# Reads too slow for a while (a busy login): said once they count, then the
+# file is read again a few times, so it shows when the load has passed,
+# without a click or a change to it.
+cp "$cfgfile" "$dir/x.json"; touch "$dir/slow"; cp "$dir/x.json" "$cfgfile"
+for _ in $(seq 60); do st '.problem' | grep -q 'took too long' && break; sleep 0.25; done
+said=$(st '.problem | test("took too long")'); rm -f "$dir/slow"; sleep 9
+check "reads too slow for a while: said, then read again without a click, and fine once they work" "$said,$(st .problem)" "true,"
+# A drop with no read in hand on a bar that showed no file (the defaults):
+# the defaults stay until the file that's there is read, never an older
+# file's layout.
+cp "$cfgfile" "$dir/before-l6.json"; ipc transom set bar '{"locked": true}' >/dev/null; sleep 0.8
+rm "$cfgfile"; sleep 0.8
+check "...(no file: the defaults shown)" "$(st .locked),$([ -e "$cfgfile" ] || echo none)" "false,none"
+printf '{ "_race": "new", "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/race"; touch "$dir/delay"
+ipc transom set bar '{"autohide": true}' >/dev/null
+for _ in $(seq 80); do st '.problem' | grep -q 'another file' && break; sleep 0.05; done; shown=$(st .locked); sleep 2.5; rm -f "$dir/delay" "$dir/race"
+check "a drop on a bar that showed no file shows the defaults until the new file is read, never an older file's layout" "$shown" "false"
+cp "$dir/before-l6.json" "$cfgfile"; sleep 1.2
+ipc transom set bar '{"locked": null}' >/dev/null; sleep 0.8
 # A file the save can't use that the watcher never saw (behind a replaced
 # symlink): the save's own read refuses it, and nothing is written over.
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/target3.json"

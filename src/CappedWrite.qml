@@ -40,7 +40,7 @@ Item {
     proc.stdinEnabled = true
     // The deadline wraps the whole pipeline; its one line of output is cut
     // at the source (rule 20). Its stdin reaches the helper.
-    proc.command = ["timeout", "-k", "1", "5", "bash", "-c", "set -o pipefail; \"$@\" | head -c 64", "write-swap",
+    proc.command = ["timeout", "-k", "3", "5", "bash", "-c", "set -o pipefail; \"$@\" | head -c 64", "write-swap",
       writer.script, writer.path, String(digest), String(Settings.utf8Length(text)), String(writer.cap)]
     proc.running = true
     backstop.restart()

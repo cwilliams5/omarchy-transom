@@ -207,7 +207,9 @@ function escapeLoneSurrogates(text) {
 }
 
 // How many bytes text takes as UTF-8, as it's written to disk and as
-// read-capped counts it. A lone surrogate counts as U+FFFD (3 bytes).
+// read-capped counts it. A lone surrogate counts as 3 bytes (as U+FFFD
+// would), more than Qt writes (it drops one): toText escapes them first, so
+// none reaches the count.
 function utf8Length(text) {
   var s = String(text)
   var bytes = 0

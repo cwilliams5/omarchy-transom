@@ -861,10 +861,46 @@ a live check, the full mutation check on the final commit, and one push.
       now shows its read through the one path that shows reads), D3
       (toggles back to default two ways), D4 (a stream of window events
       postpones the ghost check: a ghost waits longer).
-  - 2026-12-19 21:10 `r13-fixes` merged into `v0.3.1`; R14 started at that
+  - 2026-12-19 20:50 `r13-fixes` merged into `v0.3.1`; R14 started at that
     commit: two fresh reviewers, reports
     `~/Work/transom-review/transom-review14-{safety,fit}.md`; the round's
     35 mutants running from a frozen clone meanwhile.
+  - 21:20 R14 safety report in: **no critical, high or medium** (the stop
+    rule met for this half). The writer still Overherd 1.0.5's line for
+    line; the controller drops on "moved" and "kept", retries only
+    "changed", once; the ghost check and the wallpaper hold. Eight Lows,
+    each checked by the author; fixed on branch `r14-fixes` (the worktree
+    again), each check failing by its mutation:
+    - [x] R14-L1 (in R13's own new code) glibc's UTF-8 decoder takes bytes
+      past U+10FFFF and 5-byte forms, which Qt turns into U+FFFD: the check
+      converts to UTF-32, which refuses every malformed form (checked: past
+      U+10FFFF, 5 bytes, a surrogate, overlong). Mutation
+      `utf8-decoder-lenient`.
+    - [x] R14-L3 two slow first reads left the bar on the safe defaults
+      until a click: once a watcher's slow or unreadable read has counted,
+      the file is read again up to three times, 5 s apart. One new state
+      field, `readRecoveries`: `readRetried` is a yes/no for the one retry
+      and can't count. Mutation `read-never-recovers`.
+    - [x] R14-L6 a drop with no read in hand on a bar that showed no file
+      showed an older file's layout until the read: the defaults. Mutation
+      `drop-shows-old-file`.
+    - [x] R14-L7 the writer was killed a second after its stop; Overherd's
+      accepted wrapper gives three: `timeout -k 3 5`. Mutation
+      `writer-killed-early`.
+    - [x] Claims: rule 19 (the recovery, the drop's display, a first read
+      too slow twice), the lone-surrogate comments (Qt drops one; none
+      reaches the count).
+    - Accepted: R14-L2 (a problem read during the wait, then the file fine
+      again: the click is shown again and saved on top, as an in-place
+      edit is by design); R14-L4 (a write past its deadline that landed:
+      the next click drops as "another file", fails closed); R14-L5 (a
+      kept or conflict rename that fails leaves the version under the
+      temporary name and the save counts as saved: Overherd 1.0.5's
+      accepted writer does the same, and Transom's stays identical to it;
+      Tracery reports the location, a change for both writers together
+      later if the reviewer asks); R14-L8 (the writer limits accepted on
+      Overherd); the nits (`write()`'s return, `--no-copy`).
+    - Tests: scripts 82, widget 277; 319 mutations.
 - [ ] A fresh adversarial review of the whole save path and the ghost
   check against the reviewer's findings word for word (Overherd's process
   note: its last finding was in the fix's own new code), before

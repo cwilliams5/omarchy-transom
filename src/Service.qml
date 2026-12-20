@@ -814,6 +814,16 @@ Item {
     interval: 3000
     onTriggered: watchRead.read()
   }
+  // Once such a read has counted (said, the bar on what it last had or the
+  // safe defaults), it's read again a few times, a while apart, so the
+  // file shows when the load has passed, without a click or a change to
+  // the file. A few, never a loop.
+  property int readRecoveries: 0
+  Timer {
+    id: readRecover
+    interval: 5000
+    onTriggered: watchRead.read()
+  }
 
   // The watcher's read, for the bar to draw. A read that finishes while a
   // save runs is dropped: the save reads again when it's done.
@@ -833,6 +843,7 @@ Item {
     }
     root.readRetried = false
     root.settingsRead = true
+    if (state === "ok" || state === "missing") root.readRecoveries = 0
     var file = root.readFile(state, digest)
     if (root.queuedEdits.length > 0 && file !== null && file !== root.viewFile) {
       root.dropPending(root.movedError, { state: state, text: text, digest: digest })
@@ -858,6 +869,10 @@ Item {
     root.userConfigExists = true
     root.settingsError = root.readProblem(state)
     root.layout = root.fallbackLayout()
+    if ((state === "slow" || state === "unreadable") && root.readRecoveries < 3) {
+      root.readRecoveries++
+      readRecover.restart()
+    }
   }
 
   // The file's text, for the bar to draw. True when the layout was set
@@ -1151,7 +1166,9 @@ Item {
     root.saveError = why
     console.warn("transom: not saved: " + root.configPath + ": " + why)
     root.rewatch()
-    root.saveDone(false, root.lastGood)
+    // Until the file that's there is read, what the bar showed (the
+    // defaults, when it showed no file).
+    root.saveDone(false, root.userConfigExists ? root.lastGood : root.defaultLayout)
     if (read) root.takeUserRead(read.state, read.text, read.digest)
     for (var d = 0; d < dropped.length; d++) if (dropped[d].after) dropped[d].after(false)
   }
