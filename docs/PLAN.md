@@ -861,6 +861,10 @@ a live check, the full mutation check on the final commit, and one push.
       now shows its read through the one path that shows reads), D3
       (toggles back to default two ways), D4 (a stream of window events
       postpones the ghost check: a ghost waits longer).
+  - 2026-12-19 21:10 `r13-fixes` merged into `v0.3.1`; R14 started at that
+    commit: two fresh reviewers, reports
+    `~/Work/transom-review/transom-review14-{safety,fit}.md`; the round's
+    35 mutants running from a frozen clone meanwhile.
 - [ ] A fresh adversarial review of the whole save path and the ghost
   check against the reviewer's findings word for word (Overherd's process
   note: its last finding was in the fix's own new code), before
