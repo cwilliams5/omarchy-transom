@@ -1239,13 +1239,6 @@
     "why": "a stalled Hyprland gets every waiting focus in turn"
   },
   {
-    "name": "sd-record-cleared-early",
-    "file": "src/widgets/ShowDesktop.qml",
-    "find": "        if (!ok || root.clicksOn(workspace) !== clicks) return\n",
-    "replace": "        if (root.clicksOn(workspace) !== clicks) return\n",
-    "why": "show desktop forgets windows whose restore never landed (#17056)"
-  },
-  {
     "name": "notices-detached",
     "file": "src/Service.qml",
     "find": "      notices.run([\"notify-send\", \"-a\", \"Transom\", \"Quick launch skipped \" + buttons,",
@@ -1269,8 +1262,8 @@
   {
     "name": "sd-late-answer-undoes-click",
     "file": "src/widgets/ShowDesktop.qml",
-    "find": "        if (!ok || root.clicksOn(workspace) !== clicks) return\n",
-    "replace": "        if (!ok) return\n",
+    "find": "      if (root.clicksOn(workspace) !== p.clicks) continue\n",
+    "replace": "",
     "why": "a restore's late answer deletes the record a later click made (R8-L2)"
   },
   {
@@ -1921,7 +1914,7 @@
     "name": "read-missing-no-folder",
     "file": "src/read-capped",
     "find": "    printf -- '-@%s\\n' \"$(stat -c '%d:%i' -- \"$dir\")\"\n",
-    "replace": "",
+    "replace": "    :\n",
     "why": "a missing file's folder isn't recorded, so a save makes it wherever the folder link points now"
   },
   {

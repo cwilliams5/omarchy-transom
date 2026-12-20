@@ -137,16 +137,15 @@ Item {
       var back = root.stillMinimized()
       var workspace = root.workspaceId
       var clicks = root.clicksOn(workspace)
-      // The record lets go of these windows only once Hyprland has taken
-      // the restore (#17056), only if no click has minimized since (its
-      // windows are recorded again), and then only of those the window list
-      // shows back a moment later: a move Hyprland refused leaves its window
-      // recorded, so the next click tries it again. With the taskbar buttons
-      // off, the record is their only way back. Nothing to bring back keeps
-      // it too (no answer comes): an empty answer may only mean the tags
-      // weren't read back yet.
-      root.bar.restoreWindows(back, workspace, function(ok) {
-        if (!ok || root.clicksOn(workspace) !== clicks) return
+      // The record lets go of these windows only once the restore has run
+      // (#17056), and then only of those the window list shows back a
+      // moment later, if no click has minimized on this workspace since
+      // (pruneRecord): a move Hyprland refused, or a restore that didn't
+      // run, leaves its windows recorded, so the next click tries again.
+      // With the taskbar buttons off, the record is their only way back.
+      // Nothing to bring back keeps it too (no answer comes): an empty
+      // answer may only mean the tags weren't read back yet.
+      root.bar.restoreWindows(back, workspace, function() {
         // One per workspace: a restore on another workspace meanwhile
         // waits for its own judging.
         var pending = Object.assign({}, root.pruneFor)

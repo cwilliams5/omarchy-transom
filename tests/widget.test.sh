@@ -1136,7 +1136,9 @@ check "...and its Quickshell is sealed too" "$(sealed_problems "$qs2_pid" "$home
 # An agent picked when Omarchy's defaults folder didn't exist yet: the
 # folder and the file appear together, so it's read when the folder arrives
 # (a watch pointed at a file that's already there reports nothing more).
-mkdir -p "$home2/.config/omarchy/defaults" && printf 'codex\n' > "$home2/.config/omarchy/defaults/agent"
+# Made beside it, then moved into place whole, so the file is there the
+# moment the folder is (a watch pointed at it then would report nothing).
+mkdir -p "$dir/defaults-new" && printf 'codex\n' > "$dir/defaults-new/agent" && mv "$dir/defaults-new" "$home2/.config/omarchy/defaults"
 for _ in $(seq 40); do [ "$(st2 .agent)" = "codex" ] && break; sleep 0.2; done
 check "an agent picked on a fresh install (its folder and file made together) is read" "$(st2 .agent)" "codex"
 kill "$qs2_pid" 2>/dev/null; qs2_pid=""
@@ -1263,7 +1265,9 @@ check "...and every version a save replaced is kept beside it, never deleted" "$
 # the next click is the user's decision about the file that's there.
 cp "$cfgfile" "$dir/home-a.json"; printf '{ "_file": "b", "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/home-b.json"
 rm "$cfgfile"; ln -s "$dir/home-a.json" "$cfgfile"; sleep 0.8; a0=$(cat "$dir/home-a.json"); b0=$(cat "$dir/home-b.json")
+retries0=$(grep -c 'changed while it was being saved' "$dir/log.txt")
 echo "$dir/home-b.json" > "$dir/repoint"; ipc transom set bar '{"autohide": true}' >/dev/null; sleep 1.2
+check "...the settings link re-pointed during a save: never retried (no second try at the new file)" "$(grep -c 'changed while it was being saved' "$dir/log.txt")" "$retries0"
 check "the settings link re-pointed during a save: the new file untouched, the old one too, and it's said" \
   "$([ "$(cat "$dir/home-b.json")" = "$b0" ] && echo same),$([ "$(cat "$dir/home-a.json")" = "$a0" ] && echo same),$(st '.problem | test("another file now")')" "same,same,true"
 check "...the bar shows the file that's there now" "$(st .autohide)" "false"
@@ -1640,8 +1644,10 @@ rm "$dir/clientsfail"; printf 'hyprctl: no socket' > "$dir/clients"; wt windowCh
 check "...nor one that isn't a list of windows (a failed query is no answer)" "$(wt ghosts)" "0x2"
 printf '[{"address": "0x1"}, {"address": "0x2"}, {"address": "0x3"}]' > "$dir/clients"; wt windowCheck "0x1 0x2 0x3" >/dev/null; sleep 0.5
 check "...and one Hyprland lists again is shown again" "$(wt ghosts)" ""
-printf '[]' > "$dir/clients"; wt windowCheck "0x7" >/dev/null; wt windowCheck "0x8" >/dev/null; sleep 0.8
-check "...one asked while one runs is asked once more afterwards, with what's there then" "$(wt ghosts)" "0x8"
+printf '[]' > "$dir/clients"; printf 1 > "$dir/clientsdelay"; wt windowCheck "0x7" >/dev/null; sleep 0.2; wt windowCheck "0x8" >/dev/null; rm -f "$dir/clientsdelay"; sleep 1.8
+# (The second asks again afterwards about the windows Quickshell lists
+# then, none here, so the first answer's ghost doesn't stand.)
+check "...one asked while one runs (its answer slow) is asked once more afterwards, with what's there then" "$(wt ghosts)" ""
 # A window opening at a ghost's address (Hyprland reuses them, and
 # Quickshell revives the ghost's object) is real: shown at once, and a
 # check asked before it opened doesn't hide it again.

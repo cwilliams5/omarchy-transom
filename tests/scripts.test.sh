@@ -12,14 +12,15 @@ check() { if [ "$2" = "$3" ]; then echo "ok - $1"; else echo "not ok - $1"; echo
 
 # hyprctl: the active window and clients from fixture files; dispatches
 # logged, answered "ok" unless the request contains $DISPATCH_FAILS.
-# HYPR_HANGS: "clients" never answers (sleeps past every deadline).
+# HYPR_HANGS: "clients" never answers (sleeps past every deadline);
+# HYPR_ACTIVE_HANGS: "activewindow" doesn't either.
 # CLIENTS_SECOND: how the second "clients" answers: half (half a list, then
 # fails), whole (the whole list, then fails), cut (half a list, exit 0).
 # HYPR_STUBBORN: the same, ignoring the polite stop (only a kill ends it).
 cat > "$dir/bin/hyprctl" <<EOF
 #!/bin/bash
 case "\$1" in
-  activewindow) cat "$dir/active.json" ;;
+  activewindow) [ -n "\${HYPR_ACTIVE_HANGS:-}" ] && sleep 5; cat "$dir/active.json" ;;
   clients) [ -n "\${HYPR_STUBBORN:-}" ] && { trap '' TERM; sleep 6; }; [ -n "\${HYPR_HANGS:-}" ] && sleep 5
     if [ -n "\${CLIENTS_SECOND:-}" ]; then n=\$(( \$(cat "$dir/ccount" 2>/dev/null || echo 0) + 1 )); echo \$n > "$dir/ccount"
       if [ \$n = 2 ]; then case "\$CLIENTS_SECOND" in
@@ -72,6 +73,9 @@ check "the tag refused: the window isn't moved (it would have no way back)" "$st
 check "a window on a special workspace isn't minimized" "$status,$(wc -l < "$dir/dispatches.txt")" "1,0"
 "$repo/minimize" '0x1" })'; status=$?
 check "an address that isn't one is refused before any dispatch" "$status,$(wc -l < "$dir/dispatches.txt")" "1,0"
+: > "$dir/dispatches.txt"; start=$(date +%s%N); HYPR_ACTIVE_HANGS=1 "$repo/minimize" 0xb2; status=$?; took=$(( ($(date +%s%N) - start) / 1000000 ))
+check "Hyprland not answering which window is active: given up at that call's deadline, the given window still minimized" "$status,$((took < 4500)),$(grep -c 'special:minimized' "$dir/dispatches.txt")" "0,1,1"
+: > "$dir/dispatches.txt"
 start=$(date +%s%N); HYPR_HANGS=1 "$repo/minimize" 0xb2; status=$?; took=$(( ($(date +%s%N) - start) / 1000000 ))
 check "Hyprland not answering: minimize gives up within its deadline, moving nothing" "$status,$((took < 4000)),$(wc -l < "$dir/dispatches.txt")" "1,1,0"
 start=$(date +%s%N); HYPR_STUBBORN=1 "$repo/minimize" 0xb2 2>/dev/null; status=$?; took=$(( ($(date +%s%N) - start) / 1000000 ))

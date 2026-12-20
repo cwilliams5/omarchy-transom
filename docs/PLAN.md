@@ -1058,6 +1058,31 @@ a live check, the full mutation check on the final commit, and one push.
       count (158).
     - Tests: node 158, scripts 89, widget 290 (about 7 min a run); 338
       mutations.
+  - 2026-12-20 00:28 the full mutation run on `08719c6` (the final code),
+    two workers. Worker B (169) ended 11:21: 164 killed, 5 survived; worker
+    A's first 164: 162 killed, 1 survived, 1 BROKEN. Each looked at:
+    - `r3-minimize-no-deadline`: R14 moved the window-list reads under
+      their own deadline (`hq`), and the hang the test made was in that
+      read only, so `hc`'s deadline went untested: an "active window" that
+      never answers now (given up at that call's deadline, the given window
+      still minimized).
+    - `sd-record-cleared-early`, `sd-late-answer-undoes-click`: R14 and R16
+      made the restore answer's own checks redundant (the prune trusts the
+      window list and checks "a click since" itself). The answer's checks
+      are gone (its `ok` unused), `sd-record-cleared-early` dropped, the
+      other re-pointed to the prune's check.
+    - `moved-retried`: two defenses (a retry's own read would see another
+      file and drop the click), but the reviewer asked for "never
+      retried": the re-pointed-link check now also asserts no retry was
+      tried.
+    - `agent-folder-unwatched` and `ghost-check-not-again`: each check's
+      timing let the code under test off (the file landing after the watch
+      was set; the first window check done before the second was asked).
+      Made deterministic: the folder moved into place with its file; a
+      slow first answer (and the repeat's result is what Quickshell lists
+      then, none in the harness).
+    - `read-missing-no-folder` BROKEN: its removal left an empty `then`;
+      it plants `:` now.
   - 22:50 the round's targeted mutants (R13's, stopped once R14's fixes
     made the full run due): 15 killed, 3 TIMEOUT (the widget suite now
     runs near `mutate.js`'s 6 min limit under load), and `drop-unbinds`
