@@ -68,7 +68,7 @@ mkdir -p "$dir/noxbin"
 printf '#!/bin/sh\nfor a; do [ "\$a" = --exchange ] && exit 1; done\nexec /usr/bin/mv "\$@"\n' > "$dir/noxbin/mv"; chmod +x "$dir/noxbin/mv"
 cat > "$dir/repo/src/write-swap" <<WRAP
 #!/bin/bash
-echo run >> "$dir/writes"
+echo "run \$2" >> "$dir/writes"
 if [ -e "$dir/repoint" ]; then ln -sfn "\$(cat "$dir/repoint")" "\$1"; rm "$dir/repoint"; fi
 if [ -e "$dir/race" ]; then sed "s/__N__/\$(date +%N)/" "$dir/race" > "\$1"; [ -e "$dir/raceall" ] || rm "$dir/race"; fi
 [ -e "$dir/noexchange" ] && export PATH="$dir/noxbin:\$PATH"
@@ -144,7 +144,7 @@ chmod +x "$dir/bin/hyprctl"
 # omarchy-bar-text-color: logs its arguments to btc.log and answers what
 # $dir/btc holds (a color by default), as the clear bar's checks set it;
 # while $dir/btcdelay holds a number, it takes that many seconds.
-printf '#!/bin/sh\necho "$*" >> "%s/btc.log"\necho "$MAGICK_WIDTH_LIMIT $MAGICK_HEIGHT_LIMIT $MAGICK_AREA_LIMIT" > "%s/btcenv"\n[ -e "%s/btcdelay" ] && sleep "$(cat "%s/btcdelay")"\ncat "%s/btc" 2>/dev/null || echo "#123456"\n' "$dir" "$dir" "$dir" "$dir" "$dir" > "$dir/bin/omarchy-bar-text-color"
+printf '#!/bin/sh\necho "$*" >> "%s/btc.log"\necho "$MAGICK_WIDTH_LIMIT $MAGICK_HEIGHT_LIMIT $MAGICK_AREA_LIMIT" > "%s/btcenv"\nif [ -e "%s/btcswap" ]; then f=$(cat "%s/btcswap"); rm -f "%s/btcswap"; cp "$f" "$f.new"; mv "$f.new" "$f"; fi\nfor a; do [ "$prev" = --background ] && stat -L -c %%i "$a" > "%s/btcino"; prev=$a; done\n[ -e "%s/btcdelay" ] && sleep "$(cat "%s/btcdelay")"\ncat "%s/btc" 2>/dev/null || echo "#123456"\n' "$dir" "$dir" "$dir" "$dir" "$dir" "$dir" "$dir" "$dir" "$dir" > "$dir/bin/omarchy-bar-text-color"
 chmod +x "$dir/bin/omarchy-bar-text-color"
 # trun <name> <seconds> [code]: a run for the Runner checks, logged to
 # runner.txt as it starts and ends.
@@ -440,6 +440,14 @@ ShellRoot {
     function windowOpened(address: string): string { svc.windowOpened(address); return "ok" }
     // The IPC show and hide answers (qs ipc takes "show" for its own command).
     function showHide(show: bool): string { return show ? svc.showTaskbar() : svc.hideTaskbar() }
+    // A hosted widget saving its settings (Omarchy's widgets call this).
+    function hostedSave(id: string, json64: string): string {
+      var was = barApi.moduleName
+      barApi.moduleName = id
+      var ok = barApi.shell.updateEntryInline(id, JSON.parse(Qt.atob(json64)))
+      barApi.moduleName = was
+      return String(ok)
+    }
     function settleStart(json64: string, key: string): string {
       var seen = Object.create(null), given = JSON.parse(Qt.atob(json64))
       for (var k in given) seen[k] = given[k]
@@ -874,9 +882,24 @@ wallpaper() { ln -nsf "$home/.local/state/omarchy/current/theme/backgrounds/$1.p
 check "an opaque bar never asks about the wallpaper" "$(btcs),$(st .mist),$(st '.barFg == .themeText'),$(st '.inverse == .themeBg')" "0,false,true,true"
 printf '#123456' > "$dir/btc"; wt look none >/dev/null; waitst .barFg "#123456"
 check "a clear bar's own text takes the color the helper says reads best on the strip under it" "$(st .barFg),$(st .mist)" "#123456,false"
-check "...asked about the strip under the bottom bar, with the theme's bar text and background colors, and the picture by path" \
-  "$(tail -n 1 "$dir/btc.log")" "$(st .helperArgs) --background $(readlink -e "$home/.local/state/omarchy/current/background")"
+check "...asked about the strip under the bottom bar, with the theme's bar text and background colors, and the picture as the file it checked" \
+  "$(tail -n 1 "$dir/btc.log"),$(cat "$dir/btcino")" "$(st .helperArgs) --background /dev/fd/3,$(stat -L -c %i "$home/.local/state/omarchy/current/background")"
 check "...with ImageMagick's width, height and area limits set" "$(cat "$dir/btcenv")" "16384 16384 128MP"
+# The wallpaper replaced right after the checks (a video saved over a still
+# of the same name, say): the helper is handed the file that was checked,
+# never the new one.
+bgfile=$(readlink -e "$home/.local/state/omarchy/current/background"); ino0=$(stat -c %i "$bgfile"); echo "$bgfile" > "$dir/btcswap"
+asked=$(btcs); wt look "" >/dev/null; sleep 0.2; wt look none >/dev/null
+for _ in $(seq 40); do [ "$(btcs)" -gt "$asked" ] && break; sleep 0.2; done; sleep 0.3
+check "the wallpaper replaced after the checks: the helper is handed the file checked, never the new one" \
+  "$(cat "$dir/btcino"),$([ "$(stat -c %i "$bgfile")" != "$ino0" ] && echo replaced)" "$ino0,replaced"
+# A pipe as the wallpaper (the link re-pointed at one) is never opened:
+# nothing asked, and the next wallpaper is asked about at once (an open
+# would wait out the deadline first).
+mkfifo "$dir/pipe.png"; ln -nsf "$dir/pipe.png" "$home/.local/state/omarchy/current/background"; asked=$(btcs); sleep 1.2
+check "a pipe as the wallpaper: never opened, nothing asked" "$(( $(btcs) - asked ))" "0"
+wallpaper 1; for _ in $(seq 25); do [ "$(btcs)" -gt "$asked" ] && break; sleep 0.1; done
+check "...and the next wallpaper is asked about at once" "$(( $(btcs) - asked ))" "1"
 check "...while cards and hosted widgets' panels keep the theme's text color" \
   "$(st '[.fg == .themeText, .apiFg == .themeText, .apiBarFg]' | tr -d ' \n')" '[true,true,"#123456"]'
 check "...as do icons on a card (the tray's flyout), while the bar's own take the answer" "$(wt tint mono true),$(wt tint mono false)" "$(st .themeText),#123456"
@@ -1233,6 +1256,8 @@ wt saveDelay 1500 >/dev/null; ipc transom set bar '{"autohide": true}' >/dev/nul
 wt missingRead >/dev/null; shown=$(st .autohide); sleep 2
 check "the file missing while a click waits: a read meanwhile still shows the click, then the save makes the file" \
   "$shown,$(file .bar.autohide)" "true,true"
+check "...only in the folder it was read missing from (the save hands the writer that folder's identity)" \
+  "$(tail -n 1 "$dir/writes" | cut -d' ' -f2 | grep -c -x -E -e '-@[0-9]+:[0-9]+')" "1"
 wt saveDelay 0 >/dev/null; cp "$dir/before-wait.json" "$cfgfile"; sleep 0.8
 # After a drop, the bar shows the file it found at once, and its binding
 # never leaves: a click made then is bound to that file, so one put in
@@ -1253,6 +1278,9 @@ cp "$dir/C.json" "$cfgfile.new"; mv "$cfgfile.new" "$cfgfile"; c0=$(cat "$cfgfil
 check "a drop shows the file it found at once (B, not locked), never the old one's last layout" "$shown" "false"
 check "...a click then, and another file put in place after it: that file untouched, and it's said" \
   "$([ "$(cat "$cfgfile")" = "$c0" ] && echo same),$(st '.problem | test("another file now")')" "same,true"
+wt menuPage main >/dev/null
+check "...and the bar menu says a change wasn't saved, not that changes are paused (nothing is)" \
+  "$(wt menu | grep -c "A change wasn't saved"),$(wt menu | grep -c 'changes paused')" "1,0"
 wt saveDelay 0 >/dev/null; cp "$dir/before-wait.json" "$cfgfile"; sleep 1.2
 ipc transom set bar '{"autohide": null}' >/dev/null; sleep 0.8
 check "...(the next click is the user's again)" "$(st .problem)" ""
@@ -1289,6 +1317,15 @@ printf '{ "center": [' > "$cfgfile"; sleep 1.6; cp "$dir/before-broken.json" "$c
 check "the file broken just as a waiting change is saved, then fine: the lost change is still said" \
   "$(st '.problem | test("couldn.t be saved")'),$(file .bar.autohideDelay)" "true,null"
 wt saveDelay 0 >/dev/null; ipc transom set bar '{"autohideDelay": null}' >/dev/null; sleep 0.8
+# A hosted widget's save is its whole settings, as on Omarchy's bar: a key
+# it leaves out is removed (Omarchy's Elsewhen drops its home city that
+# way); Transom's own switch for it stays.
+cp "$cfgfile" "$dir/before-hosted.json"
+ipc transom set omarchy.power '{"enabled": false, "a": 1, "b": 2}' >/dev/null; sleep 0.8
+wt hostedSave omarchy.power "$(b64 '{"a": 3}')" >/dev/null; sleep 0.8
+check "a hosted widget's save is its whole settings: a key it leaves out is removed, Transom's switch for it kept" \
+  "$(file '[.. | objects | select(.id? == "omarchy.power")] | .[0] | [.a, .b, .enabled]')" '[3,null,false]'
+cp "$dir/before-hosted.json" "$cfgfile"; sleep 0.8
 # A file the save can't use that the watcher never saw (behind a replaced
 # symlink): the save's own read refuses it, and nothing is written over.
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/target3.json"

@@ -93,13 +93,21 @@ QtObject {
     }
     function isPluginOpen(id) { return scoped ? scoped.isPluginOpen(id) : false }
     // A hosted widget saves its own entry only (Omarchy limits plugins the
-    // same way), never "bar" or another widget's.
+    // same way), never "bar" or another widget's. As on Omarchy's bar, the
+    // settings it gives are its whole settings: a key it leaves out is
+    // removed (Elsewhen drops its home city that way). Only Transom's own
+    // switch for it (`enabled`) stays Transom's.
     function updateEntryInline(id, settings) {
       if (!api.service || !settings || typeof settings !== "object") return false
       if (id && String(id) !== String(api.moduleName)) return false
+      var name = String(id || api.moduleName)
       var changes = {}
-      for (var key in settings) if (key !== "id") changes[key] = settings[key]
-      api.service.updateWidget(String(id || api.moduleName), changes)
+      var entry = api.service.entryFor(name) || {}
+      for (var old in entry) {
+        if (old !== "id" && old !== "enabled" && !Object.prototype.hasOwnProperty.call(settings, old)) changes[old] = undefined
+      }
+      for (var key in settings) if (key !== "id" && key !== "enabled") changes[key] = settings[key]
+      api.service.updateWidget(name, changes)
       return true
     }
     function serviceFor(id) { return scoped ? scoped.serviceFor(id) : null }

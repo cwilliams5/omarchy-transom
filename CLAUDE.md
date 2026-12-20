@@ -199,7 +199,12 @@ tests/check-async-    fails on an asynchronous Image that may load a theme
   icons.py            icon (rule 22; scripts.test.sh runs it)
 tests/mutate.js       plants tests/mutations.json one at a time; every
                       mutant must fail a test (--all adds the widget test)
-dev/                  vclick.py (scripted clicks/drags), clicklog.py
+dev/                  vclick.py (scripted clicks/drags), clicklog.py;
+                      shader-check (tint.frag.qsb is tint.frag built by
+                      qsb 6.12.1, byte for byte; `build` rebuilds it)
+.github/workflows/    shader.yml: shader-check on every push, in a pinned
+                      Arch image with that qsb (the only CI: the tests need
+                      Omarchy's shell)
 media/                README screenshots and GIFs
 branding/             logo, lockups, alternatives, BRANDING.md, build.py
 LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
@@ -548,7 +553,9 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     or a huge file there is a problem the menus show, never a stall of the
     whole desktop shell. NUL bytes become `\001` before the byte count
     (bash would drop them, shrinking the count): such a file is never
-    taken for valid JSON. Bytes that aren't UTF-8 (a hand edit saved as
+    taken for valid JSON. The type is checked again on the descriptor
+    opened (a pipe swapped in after the first check is no file to print).
+    Bytes that aren't UTF-8 (a hand edit saved as
     Latin-1) are refused too: the shell would decode them as U+FFFD, and
     the next save would write that instead of the user's byte.
     `tests/scripts.test.sh` checks that every
@@ -601,7 +608,11 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 - **A clear bar** (Omarchy's background `none`) reads the wallpaper as
   Omarchy's clear top bar does: `WallpaperSample.qml` asks Omarchy's
   `omarchy-bar-text-color bottom <size> <bar text> <background>` which of
-  the two theme colors reads on the strip under the bottom bar. As on
+  the two theme colors reads on the strip under the bottom bar. The
+  picture is opened once and every check (a regular file, at most 64 MB, a
+  JPEG, PNG or WebP by its bytes) and the helper work on that one file
+  (`--background /dev/fd/3`): a file put at the path after the checks is
+  never handed on. As on
   Omarchy's bar there are two text colors: `barForeground`, for what's
   drawn on the bar itself (labels, icons, the flyout's "^"; hosted
   widgets' `bar.barForeground`), takes the answer; `foreground`, for cards,
@@ -674,14 +685,20 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
   app's own click, and steps in only if the app did nothing. App menus are
   drawn by Transom: Qt's native menus can't open in Omarchy's shell.
 - **Omarchy's own widgets** come from `barWidgetRegistry` (injected by the
-  host a moment after load). Not Agents (`Hosting.NOT_HOSTED`): each copy
+  host a moment after load). Omarchy's own only (`Hosting.canHost`, by
+  `metadata.firstParty`), typed into the file or picked from the menu:
+  another plugin's widget would get Transom's scoped shell, and with it
+  Transom's own service (platform facts, the widget catalogue). Not Agents (`Hosting.NOT_HOSTED`): each copy
   runs its own usage updates with its own settings, so one here would ask
   every AI provider, whatever the top bar's copy switched off. Omarchy 4.6 builds one only while its own bar
   has it, so the bar menu's page (`Service.toggleOmarchyWidget`,
   `Hosting.needsDrawer`) also puts it in the top bar's drawer; where the top
   bar has each comes from the live `shell.barConfig`. They get `ui/OmarchyBarApi.qml` as their `bar`;
   their panels open upward. Their settings are saved on their entry in
-  `transom.json`.
+  `transom.json`, as Omarchy saves them on its bar: what a widget gives is
+  its whole settings, so a key it leaves out is removed (Elsewhen drops its
+  home city that way); Transom's own `enabled` for it stays
+  (`OmarchyBarApi.updateEntryInline`).
 - **Auto-hide:** the window stays mapped; hidden, its content sits below the
   edge and the input mask is a 2 px strip that brings it back. It reserves
   no space while auto-hiding, so windows reach the edge.
@@ -805,9 +822,16 @@ there and on a virtual second monitor).
 - **The widget catalogue** Omarchy hands a service (`barWidgetRegistry`)
   lists every bar widget, other plugins' and Transom's own included; each
   entry's `metadata.firstParty` says whether it's Omarchy's. Another
-  plugin's widget hosted on Transom's bar gets Transom's scoped shell, so
-  `serviceFor` finds nothing for it (only widgets with a fallback like
-  Locus's `Registry.js` work).
+  plugin's widget hosted on Transom's bar would get Transom's scoped shell,
+  and Omarchy's scoped `serviceFor` answers a plugin for its own id: such a
+  widget would find Transom's own service, not its own (so Transom hosts
+  Omarchy's own only; the marketplace reviewer gave two Mediums for that
+  shape on another plugin, #18513).
+- **`omarchy plugin update` leaves the old QML running** until the shell
+  restarts (it reloads plugins from the compiled cache), with the new
+  helpers beside it: a helper keeps taking the previous release's
+  arguments for a release (`read-capped --private`, 0.3.0's, is still
+  taken and means nothing), and the README says to restart the shell.
 - **`hyprctl repl '<lua>'` runs a Lua chunk inside Hyprland**, start to
   finish, before anything else is handled (`hl.dispatch(hl.dsp…)`,
   `hl.get_config`, `hl.config`). Focusing a window by command moves the
@@ -956,7 +980,7 @@ there and on a virtual second monitor).
   screen, nothing written outside temp folders):
   - `node tests/run.js` (157 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (78 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (81 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
@@ -965,9 +989,9 @@ there and on a virtual second monitor).
     output is capped, no `FileView` reads), `write-swap` (a save, a file
     changed since its read, missing then made, cut short, a symlink, a
     disk that can't swap, a save landing mid-swap, a read-only file, a
-    pipe, a stop before and after the swap, a link re-pointed), and `check-async-icons.py` over
+    pipe, a stop before and after the swap, a link re-pointed, a file adopted by a dotfile manager), the compiled shader against a fresh build (where qsb 6.12.1 is installed), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (268 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (274 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -993,7 +1017,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about a day: over three minutes a mutant) plants each of the 304 entries in
+    test, about a day: over three minutes a mutant) plants each of the 315 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
@@ -1002,7 +1026,9 @@ there and on a virtual second monitor).
     "no QML errors" is marked, since it may only have stopped a file
     loading. Add an entry for every fix.
   - **Not covered by any test** (checked live, or by reading): the bars
-    themselves (`BarWindow.qml`, auto-hide, drag), `Tasks.qml`'s actions,
+    themselves (`BarWindow.qml`, auto-hide, drag, and the drop's frame
+    where `Tasks.qml`, `QuickLaunch.qml` and `Tray.qml` use `DragSettle`:
+    the component itself is tested), `Tasks.qml`'s actions,
     `Tray.qml`'s click wiring (its matching and decisions are tested in
     node: `findEntry`, `appView`, `afterClick`), `ShowDesktop.qml` with
     real windows and the real `minimize` chain, `WindowPreview.qml`'s
@@ -1110,13 +1136,15 @@ README), so `omarchy plugin add <url> --enable` is the whole install. Listed
 ## Releasing
 
 1. CLAUDE.md current (status, rules, platform facts, Credits).
-2. The `ship-update` skill (it points to the go-public skill's
+2. `dev/shader-check` passes (the CI runs it too), if `tint.frag` changed:
+   `dev/shader-check build` with qsb 6.12.1, never another version.
+3. The `ship-update` skill (it points to the go-public skill's
    `updates.md`): review the diff since the verified commit, check the
    whole plugin against what the reviewer blocks today (the omarchy-plugin
    skill's `marketplace.md`: the reviewer doesn't grandfather), version
    bump, tag, GitHub release, then the marketplace's "Plugin verification"
    form with the full SHA. The privacy scan runs last before every push.
-3. The maintainer approves the release notes and the verification request
+4. The maintainer approves the release notes and the verification request
    before they're filed.
 
 ## Voice and conventions

@@ -133,13 +133,6 @@
     "why": "R1-H3: Transom's widget on its own bar"
   },
   {
-    "name": "third-party-in-menu",
-    "file": "src/Hosting.js",
-    "find": "    if (meta.firstParty !== true) continue\n",
-    "replace": "",
-    "why": "R1-H3/F M5: other plugins' widgets offered"
-  },
-  {
     "name": "layout-always-a-way-back",
     "file": "src/Service.qml",
     "find": "root.widgetLive || (root.startupGrace && TopBarWidget.inLayout(root.topBarLayout))",
@@ -1801,8 +1794,8 @@
   {
     "name": "wallpaper-no-size-cap",
     "file": "src/WallpaperSample.qml",
-    "find": "    + '&& [ \"$(stat -c %s -- \"$bg\")\" -le 67108864 ] || exit 0\\n'",
-    "replace": "    + '|| exit 0\\n'",
+    "find": "    + '[ -f /dev/fd/3 ] && [ \"$(stat -L -c %s /dev/fd/3)\" -le 67108864 ] || exit 0\\n'",
+    "replace": "    + '[ -f /dev/fd/3 ] || exit 0\\n'",
     "why": "a huge picture is handed to ImageMagick"
   },
   {
@@ -1815,7 +1808,7 @@
   {
     "name": "wallpaper-not-by-path",
     "file": "src/WallpaperSample.qml",
-    "find": "\"$@\" --background \"$bg\" | head -c 64",
+    "find": "\"$@\" --background /dev/fd/3 | head -c 64",
     "replace": "\"$@\" | head -c 64",
     "why": "the helper samples whatever the link points to by then, not the picture that was checked"
   },
@@ -2126,5 +2119,89 @@
     "find": "      settle.easing = true\n      settle.holding = false\n",
     "replace": "      settle.holding = false\n",
     "why": "after the hold, items jump to their places instead of easing there"
+  },
+  {
+    "name": "hosting-third-party",
+    "file": "src/Hosting.js",
+    "find": "  return !!meta && meta.firstParty === true\n",
+    "replace": "  return true\n",
+    "why": "another plugin's widget typed into transom.json is hosted, and reaches Transom's own service through its scoped shell"
+  },
+  {
+    "name": "wallpaper-checked-not-handed",
+    "file": "src/WallpaperSample.qml",
+    "find": "\"$@\" --background /dev/fd/3 | head -c 64",
+    "replace": "\"$@\" --background \"$bg\" | head -c 64",
+    "why": "the wallpaper is checked, then handed on by path: a file put there after the checks reaches ImageMagick unchecked"
+  },
+  {
+    "name": "wallpaper-pipe-opened",
+    "file": "src/WallpaperSample.qml",
+    "find": "current/background\") && [ -f \"$bg\" ] || exit 0\\n'",
+    "replace": "current/background\") || exit 0\\n'",
+    "why": "a pipe as the wallpaper is opened, and the sampler waits out its deadline before the next question"
+  },
+  {
+    "name": "private-flag-refused",
+    "file": "src/read-capped",
+    "find": "[[ ${1-} == --private ]] && shift\n",
+    "replace": "",
+    "why": "after an update from 0.3.0 (its shell still running), every save is said to have failed until the shell restarts"
+  },
+  {
+    "name": "hosted-save-merges",
+    "file": "src/ui/OmarchyBarApi.qml",
+    "find": "      for (var old in entry) {\n        if (old !== \"id\" && old !== \"enabled\" && !Object.prototype.hasOwnProperty.call(settings, old)) changes[old] = undefined\n      }\n",
+    "replace": "",
+    "why": "a hosted widget can't remove a key from its settings (Elsewhen's home city stays for good)"
+  },
+  {
+    "name": "read-identity-by-path",
+    "file": "src/read-capped",
+    "find": "  ident=$(stat -L -c '%d:%i' /proc/self/fd/3) || exit 6",
+    "replace": "  ident=$(stat -L -c '%d:%i' -- \"$file\") || exit 6",
+    "why": "the identity is the path's, not the file read: a link re-pointed after the read gives another file's"
+  },
+  {
+    "name": "overcap-shortcut",
+    "file": "src/Settings.js",
+    "find": "  if (s.length * 3 <= cap) return false",
+    "replace": "  if (s.length * 2 <= cap) return false",
+    "why": "text of 3-byte characters over the cap in bytes is said to fit (the writer then refuses it, said as a disk problem)"
+  },
+  {
+    "name": "utf8-boundary",
+    "file": "src/Settings.js",
+    "find": "    else if (c < 0x800) bytes += 2",
+    "replace": "    else if (c <= 0x800) bytes += 2",
+    "why": "U+0800 counted as 2 bytes: the byte count handed to write-swap is wrong, and the save fails"
+  },
+  {
+    "name": "swap-adopted-link-accepted",
+    "file": "src/write-swap",
+    "find": "if [ -f \"$tmp\" ] && [ ! -L \"$tmp\" ] && [ \"$(identity \"$tmp\")\" = \"$wantid\" ]",
+    "replace": "if [ -f \"$tmp\" ] && [ \"$(identity \"$tmp\")\" = \"$wantid\" ]",
+    "why": "a file a dotfile manager adopts mid-save (moved, the name linked to it) is replaced by a plain file, the link lost"
+  },
+  {
+    "name": "missing-folder-identity-dropped",
+    "file": "src/Service.qml",
+    "find": "saveWrite.write(exists ? digest : root.readFile(state, digest), text)",
+    "replace": "saveWrite.write(exists ? digest : \"-\", text)",
+    "why": "a missing file is made wherever its folder leads now, not only in the folder it was read missing from"
+  },
+  {
+    "name": "saved-identity-dropped",
+    "file": "src/Service.qml",
+    "find": "    if (state === \"saved\") {\n      root.viewFile = identity\n",
+    "replace": "    if (state === \"saved\") {\n      root.viewFile = \"\"\n",
+    "why": "after a save the bar is bound to no file it knows, and the next click is refused as another file"
+  },
+  {
+    "name": "lost-save-said-paused",
+    "file": "src/BarMenu.qml",
+    "find": "      text: menu.bar && menu.bar.settingsError !== \"\" ? \"Settings file has a problem: changes paused…\" : \"A change wasn't saved: open the file…\"",
+    "replace": "      text: \"Settings file has a problem: changes paused…\"",
+    "why": "a change that wasn't saved is said as changes paused, though nothing is"
   }
 ]

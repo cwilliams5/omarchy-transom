@@ -81,10 +81,11 @@ AnchoredPopup {
     // ------------------------------------------------------- main page
 
     // While transom.json has a problem nothing here can save (the service
-    // refuses); this says so and opens the file.
+    // refuses); this says so and opens the file. A change that wasn't saved
+    // (the file is another one now, a slow read) pauses nothing: said apart.
     MenuItemRow {
       visible: menu.page === "main" && !!menu.bar && menu.bar.settingsProblem !== ""
-      text: "Settings file has a problem: changes paused…"
+      text: menu.bar && menu.bar.settingsError !== "" ? "Settings file has a problem: changes paused…" : "A change wasn't saved: open the file…"
       checkColumn: true
       onTriggered: {
         menu.open = false

@@ -796,6 +796,71 @@ a live check, the full mutation check on the final commit, and one push.
     - Before the re-target, still: the README committed (the working
       tree's has the kept copies and the `rm` line; the committed one is
       0.3.0's), after the maintainer's look.
+  - 2026-12-17 ~20:00 the night stopped (the laptop powered down); resumed
+    2026-12-19 20:30. The fit report was written (its own last mutants
+    unfinished: 5 of 12 killed). The maintainer's calls on resuming:
+    hosting goes to Omarchy's own widgets only; aim for re-targeting
+    #17761 on Monday 2026-12-21, before its 7 days' silence (~22:00 his
+    time), with a one-line holding note drafted for him if that's at risk.
+  - Fit report (`transom-review13-fit.md`): its M3 is the safety review's
+    M1 (fixed). Fixed on `r13-fixes`, each with a check (shown failing by
+    its mutation, the shader one by hand):
+    - [x] **R13-F-M1 A compiled shader with no build provenance** (the
+      reviewer's Medium on #18457 and #18560, both closed after this same
+      fix): `dev/shader-check` refuses any qsb but 6.12.1 and fails unless
+      a fresh build of `tint.frag` is the shipped file byte for byte (it
+      is: the build is the same from any folder); `tests/scripts.test.sh`
+      runs it where that qsb is installed, and `.github/workflows/shader.yml`
+      on every push, in a pinned Arch image (digest checked) with
+      qt6-shadertools 6.12.1-1 from the Arch Linux Archive's 2026-12-15
+      snapshot (checked), `actions/checkout` pinned by its commit
+      (checked). The repo's first CI.
+    - [x] **R13-F-M2 The wallpaper was checked by path, then handed on by
+      path** (#18680 almost word for word): opened once, every check on
+      that descriptor, and Omarchy's helper handed `/dev/fd/3` (ImageMagick
+      and the helper take it: checked against the real helper). A first
+      look at the path stays, so a pipe is never opened. Mutations
+      `wallpaper-checked-not-handed`, `wallpaper-pipe-opened`; two
+      re-pointed.
+    - [x] **R13-F-M4 Other plugins' widgets hosted with Transom's scoped
+      shell**, and through it Transom's own service (#18513, two Mediums):
+      Omarchy's own only (the maintainer, 2026-12-19). `canHost` checks
+      `metadata.firstParty`; `menuList`'s own check folded into it
+      (`third-party-in-menu` dropped; `hosting-third-party` plants the
+      same). With only Omarchy's own code reaching the facade, its writable
+      `moduleName` gives nothing that code doesn't have on its own bar.
+    - [x] **R13-F-M5 After an update from 0.3.0, every save said it failed**
+      until the shell restarts (0.3.0's QML still running asks `read-capped
+      --private`, which 0.3.1 refused): the flag is taken again, and means
+      nothing. Mutation `private-flag-refused`. The README says to restart
+      the shell after updating.
+    - [x] R13-F-L1 a hosted widget couldn't remove a key from its settings
+      (Elsewhen's home city): its save is its whole settings, as on
+      Omarchy's bar, Transom's `enabled` kept. Mutation `hosted-save-merges`.
+    - [x] R13-F-L4 a lost save was shown as "changes paused": said apart
+      (the menu row, the dropdown). Mutation `lost-save-said-paused`.
+    - [x] R13-F-L7 `read-capped` re-checks the type on the descriptor it
+      opened (by reading: the swap can't be timed in a test).
+    - [x] Survivors of the reviewer's own mutations, each now killed by a
+      new check: the identity from the descriptor read
+      (`read-identity-by-path`), a real dotfile-manager adoption mid-save
+      (`swap-adopted-link-accepted`; the old check linked to another file,
+      which the identity check refused anyway), 3-byte text in the cap's
+      shortcut band (`overcap-shortcut`), U+0800 (`utf8-boundary`), a
+      missing file bound to its folder end to end
+      (`missing-folder-identity-dropped`), and `saved-identity-dropped`
+      (killed now that `""` matches nothing).
+    - README (on disk, for the maintainer's look): the kept copies in "What
+      it changes" (F-L5), the 2 s wait lost on a reload (F-L3), restart the
+      shell after updating (F-M5), hosted copies of a widget like Weather
+      run on their own (F-L2), kept copies in a dotfiles repo (F-L8), the
+      shader's build and check (F-M1), Omarchy's widgets only (F-M4).
+    - Accepted: F-L6 (0600 on every save: the maintainer's rule), D1 (the
+      helper-run logic hand-rolled six times; one `Run.qml` would be the
+      redesign, not for 0.3.1), D2 (the save's state spread out: the drop
+      now shows its read through the one path that shows reads), D3
+      (toggles back to default two ways), D4 (a stream of window events
+      postpones the ghost check: a ghost waits longer).
 - [ ] A fresh adversarial review of the whole save path and the ghost
   check against the reviewer's findings word for word (Overherd's process
   note: its last finding was in the fix's own new code), before

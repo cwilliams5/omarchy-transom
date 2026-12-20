@@ -1,0 +1,47 @@
+#!/bin/bash
+# dev/shader-check [check | build]: src/shaders/tint.frag.qsb, the compiled
+# icon tint the shell loads, is src/shaders/tint.frag built by qsb 6.12.1
+# (Qt Shader Tools; Arch's qt6-shadertools 6.12.1-1), byte for byte.
+#
+#   check (the default)  builds tint.frag afresh in a temporary folder and
+#                        fails unless it's the shipped file, byte for byte
+#   build                rebuilds the shipped file (after editing tint.frag)
+#
+# Any other qsb is refused (exit 3): another version can emit other bytes,
+# so only the pinned one proves the shipped file came from the shipped
+# source. The build is deterministic: the same bytes from any folder.
+# tests/scripts.test.sh runs the check where qsb 6.12.1 is installed, and
+# .github/workflows/shader.yml runs it on every push, in a pinned Arch
+# image with that qsb (the marketplace reviewer asks a plugin that ships a
+# compiled shader for this).
+set -euo pipefail
+want="qsb 6.12.1"
+qsb=${QSB:-/usr/lib/qt6/bin/qsb}
+root=$(cd "$(dirname "$0")/.." && pwd)
+src=$root/src/shaders/tint.frag
+shipped=$root/src/shaders/tint.frag.qsb
+
+have=$("$qsb" --version 2>/dev/null) || { echo "shader-check: no qsb at $qsb (qt6-shadertools)" >&2; exit 3; }
+[ "$have" = "$want" ] || { echo "shader-check: needs $want, found $have" >&2; exit 3; }
+
+case ${1:-check} in
+  build)
+    "$qsb" --qt6 -o "$shipped" "$src"
+    sha256sum "$src" "$shipped"
+    ;;
+  check)
+    tmp=$(mktemp -d)
+    trap 'rm -rf -- "$tmp"' EXIT
+    "$qsb" --qt6 -o "$tmp/tint.frag.qsb" "$src"
+    sha256sum "$src" "$shipped" "$tmp/tint.frag.qsb"
+    if ! cmp -s "$shipped" "$tmp/tint.frag.qsb"; then
+      echo "shader-check: tint.frag.qsb isn't what $want builds from tint.frag" >&2
+      exit 1
+    fi
+    echo "shader-check: tint.frag.qsb is what $want builds from tint.frag"
+    ;;
+  *)
+    echo "usage: dev/shader-check [check | build]" >&2
+    exit 2
+    ;;
+esac

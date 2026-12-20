@@ -141,6 +141,8 @@ check "...NUL bytes count too (bash would drop them before the count)" "$(rc "$d
 # handed to the shell, which would turn them into U+FFFD for the next save
 # to write back.
 printf '{"a": "caf\xe9"}\n' > "$dir/rc/latin1.json"; printf '{"a": "caf\xc3\xa9 \xe2\x9c\x93"}\n' > "$dir/rc/utf8-text.json"
+check "...as Transom 0.3.0's shell asked for it (--private), still running after an update until the shell restarts: the file" \
+  "$(rc --private "$dir/rc/ok.json" 100 | od -c | head -2 | tail -1 | tr -s ' ')" "$(printf '{"a": 1}\n\n|0\n' | od -c | head -2 | tail -1 | tr -s ' ')"
 check "...bytes that aren't UTF-8 text: refused (7), nothing printed" "$(rc "$dir/rc/latin1.json" 100)" "|7"
 check "...UTF-8 beyond ASCII: printed as it is" "$(rc "$dir/rc/utf8-text.json" 100 | od -An -tx1 | tr -d ' \n')" "$(printf '{"a": "caf\xc3\xa9 \xe2\x9c\x93"}\n|0\n' | od -An -tx1 | tr -d ' \n')"
 { printf '{"a":"x'; head -c 1 /dev/zero; printf 'y"}'; } > "$dir/rc/nul2.json"
@@ -276,6 +278,14 @@ printf 'a\000b' > "$dir/dgnul.json"
 check "...NUL bytes counted as the \\001 it prints" "$(rc --digest "$dir/dgnul.json" 100 | head -1 | cut -d@ -f1)" "$(printf 'a\001b' | sha256sum | cut -c1-64)"
 mkdir -p "$dir/dglink"; printf '{}' > "$dir/dglink/real.json"; ln -s real.json "$dir/dglink/l.json"
 check "...through a link, the file it leads to" "$(rc --digest "$dir/dglink/l.json" 100 | head -1 | cut -d@ -f2)" "$(stat -c '%d:%i' "$dir/dglink/real.json")"
+# The identity is the file read, from the descriptor it was read through:
+# the link re-pointed just after the read (a head that does it) still gives
+# the first file's, never the one the path leads to now.
+printf '{}' > "$dir/dglink/other.json"; mkdir -p "$dir/dgbin"
+printf '#!/bin/sh\n/usr/bin/head "$@"; s=$?\nln -sfn other.json "%s/dglink/l.json"\nexit $s\n' "$dir" > "$dir/dgbin/head"; chmod +x "$dir/dgbin/head"
+check "...the file read, even when the link is re-pointed just after the read" \
+  "$(PATH="$dir/dgbin:$PATH" rc --digest "$dir/dglink/l.json" 100 | head -1 | cut -d@ -f2),$(readlink "$dir/dglink/l.json")" "$(stat -c '%d:%i' "$dir/dglink/real.json"),other.json"
+ln -sfn real.json "$dir/dglink/l.json"
 check "...a missing file: the folder it's missing from, and exit 3" "$(rc --digest "$dir/dglink/none.json" 100 | tr '\n' '~')" "-@$(stat -c '%d:%i' "$dir/dglink")~|3~"
 check "...a missing folder too: nothing" "$(rc --digest "$dir/dglink/no/none.json" 100)" "|3"
 
@@ -401,11 +411,22 @@ printf '{"A": 1}\n' > "$w/real/a.json"; printf '{"B": 1}\n' > "$w/real/b.json"; 
 printf '#!/bin/sh\nn=$(( $(cat "%s/mvcount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvcount"\n[ $n = 1 ] && ln -sfn real/b.json "%s/link.json"\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$w" > "$dir/noxbin/mv"; rm -f "$dir/mvcount"
 check "...a link re-pointed during the save: another file (10), both files as they were" \
   "$(PATH="$dir/noxbin:$PATH" ws '{"A": 2}' "$w/link.json" "$d" 8 1000),$(cat "$w/real/a.json"),$(cat "$w/real/b.json"),$(readlink "$w/link.json")" '10,{"A": 1},{"B": 1},real/b.json'
-printf '{"P": 1}\n' > "$w/t.json"; d=$(sum "$w/t.json"); printf '{"P": 1}\n' > "$w/real/p.json"
-printf '#!/bin/sh\nn=$(( $(cat "%s/mvcount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvcount"\n[ $n = 1 ] && ln -sfn real/p.json "%s/t.json"\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$w" > "$dir/noxbin/mv"; rm -f "$dir/mvcount"
-check "...a file turned into a link during the save (a dotfile manager adopting it): another file (10), the link stays" \
+# A dotfile manager adopting the file during the save (stow --adopt: the
+# same file moved into its folder, the name linked to it). The file read is
+# still the one the link leads to, so only "the name is a link now" tells:
+# refused (10), the link stays, the adopted file as it was.
+printf '{"P": 1}\n' > "$w/t.json"; d=$(sum "$w/t.json"); rm -f "$w/real/p.json"
+printf '#!/bin/sh\nn=$(( $(cat "%s/mvcount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvcount"\nif [ $n = 1 ]; then /usr/bin/mv "%s/t.json" "%s/real/p.json"; ln -s real/p.json "%s/t.json"; fi\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$w" "$w" "$w" > "$dir/noxbin/mv"; rm -f "$dir/mvcount"
+check "...a file a dotfile manager adopts during the save (moved, the name linked to it): another file (10), the link and the file as they were" \
   "$(PATH="$dir/noxbin:$PATH" ws '{"P": 2}' "$w/t.json" "$d" 8 1000),$(readlink "$w/t.json"),$(cat "$w/real/p.json")" '10,real/p.json,{"P": 1}'
 rm -f "$w/t.json"
+# The compiled shader is the shipped source built by the pinned qsb, byte
+# for byte (dev/shader-check; CI runs it too). Skipped where that qsb isn't
+# installed (exit 3), and said.
+shader=$("$repo/dev/shader-check" check 2>&1); code=$?
+if [ $code = 3 ]; then echo "skip - $shader"
+else check "the compiled icon tint is tint.frag built by qsb 6.12.1, byte for byte" "$code" "0"; fi
+
 # From the swap on, nothing is deleted (#18670): the only deletions allowed
 # are of the temporary file before any swap (the stop trap, and an exchange
 # that failed, which swapped nothing).

@@ -19,13 +19,18 @@ var NEEDS_BAR_SERVICES = ["omarchy.media", "omarchy.indicators"]
 // the top bar's, and would ask every provider.
 var NOT_HOSTED = ["omarchy.agents"]
 
-// Whether an id in transom.json may be loaded as a hosted widget. Never
-// Transom's own: on its own bar it would hide with the taskbar it's the
-// way back to.
+// Whether an id in transom.json may be loaded as a hosted widget: only
+// Omarchy's own (metadata.firstParty), typed in or picked from the menu.
+// Another plugin's widget would get Transom's scoped shell, and through it
+// Transom's own service (Omarchy's serviceFor answers a plugin for its own
+// id): its settings and its Hyprland actions. Never Transom's own either:
+// on its own bar it would hide with the taskbar it's the way back to.
 function canHost(id, widgets) {
   var key = String(id || "")
   if (key === OWN_ID || !widgets || NOT_HOSTED.indexOf(key) >= 0) return false
-  return Object.prototype.hasOwnProperty.call(widgets, key) && !!widgets[key]
+  if (!Object.prototype.hasOwnProperty.call(widgets, key) || !widgets[key]) return false
+  var meta = widgets[key].metadata
+  return !!meta && meta.firstParty === true
 }
 
 // What the bar menu's "Omarchy widgets" page offers, as [{ id, name }]
@@ -38,8 +43,7 @@ function menuList(widgets) {
   for (var id in widgets) {
     if (!Object.prototype.hasOwnProperty.call(widgets, id) || id === "omarchy.tray" || !canHost(id, widgets)) continue
     if (NEEDS_BAR_SERVICES.indexOf(id) >= 0) continue
-    var meta = (widgets[id] && widgets[id].metadata) || {}
-    if (meta.firstParty !== true) continue
+    var meta = widgets[id].metadata
     out.push({ id: id, name: String(meta.displayName || id) })
   }
   out.sort(function(a, b) { return a.name.localeCompare(b.name) })

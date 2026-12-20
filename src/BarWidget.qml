@@ -397,9 +397,12 @@ Panel {
             width: parent.width
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            text: root.serviceReady && root.service.settingsProblem !== ""
-              ? "transom.json has a problem, so changes here are paused until it's fixed: " + root.service.settingsProblem + "."
-              : ""
+            // A change that wasn't saved pauses nothing (the next one is tried):
+            // said as it is, not as a problem with the file.
+            text: !root.serviceReady || root.service.settingsProblem === "" ? ""
+              : root.service.settingsError !== ""
+                ? "transom.json has a problem, so changes here are paused until it's fixed: " + root.service.settingsError + "."
+                : root.service.saveError.charAt(0).toUpperCase() + root.service.saveError.slice(1) + "."
             color: root.bar.urgent !== undefined ? root.bar.urgent : root.bar.foreground
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.caption

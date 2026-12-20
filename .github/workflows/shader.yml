@@ -1,0 +1,32 @@
+name: Shader
+
+# The compiled icon tint (src/shaders/tint.frag.qsb) is rebuilt from its
+# source with the pinned qsb and must match the shipped file byte for byte
+# (dev/shader-check). Nothing else runs here: the tests need Omarchy's own
+# shell, which this image doesn't have.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    container: docker.io/library/archlinux@sha256:2c5ac1ad1892a11f26b77c0de62d15556ab4b11e97c166db9706f13e35ab77a7 # base-20261129.0.632636
+    steps:
+      - name: qsb 6.12.1, from the Arch Linux Archive's 2026-12-15 snapshot
+        run: |
+          echo 'Server = https://archive.archlinux.org/repos/2026/12/15/$repo/os/$arch' > /etc/pacman.d/mirrorlist
+          pacman -Syyuu --noconfirm --needed qt6-shadertools
+          test "$(pacman -Q qt6-shadertools)" = "qt6-shadertools 6.12.1-1"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: tint.frag.qsb is what qsb 6.12.1 builds from tint.frag
+        run: bash dev/shader-check check

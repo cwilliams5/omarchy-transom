@@ -775,6 +775,10 @@ test("overCap: a text over the cap in bytes, decided without counting when it ca
   assert.strictEqual(S.overCap("é".repeat(6), 10), true, "6 don't, though they're 6 units")
   assert.strictEqual(S.overCap("😀".repeat(3), 10), true, "12 bytes in 6 units")
   assert.strictEqual(S.overCap("a".repeat(3), 10), false)
+  assert.strictEqual(S.overCap("€".repeat(4), 10), true, "four 3-byte characters are 12 bytes: counted, though 4 units fit")
+  assert.strictEqual(S.overCap("€".repeat(3), 10), false, "...and three are 9")
+  assert.strictEqual(S.utf8Length("\u07ff"), 2, "U+07FF, the last 2-byte character")
+  assert.strictEqual(S.utf8Length("\u0800"), 3, "U+0800, the first 3-byte one")
 })
 
 test("listEdit changes a list as the file has it, parsed as the bar parses it", () => {
@@ -1264,7 +1268,8 @@ test("hosting: never Transom's own widget, on its own bar it would hide its way 
   assert.strictEqual(H.OWN_ID, W.PLUGIN_ID)
   assert.ok(!H.canHost(W.PLUGIN_ID, catalogue))
   assert.ok(H.canHost("omarchy.network", catalogue))
-  assert.ok(H.canHost("io.github.cwilliams5.locus", catalogue), "typed into transom.json, another plugin's widget still loads")
+  assert.ok(!H.canHost("io.github.cwilliams5.locus", catalogue), "another plugin's widget isn't hosted, even typed into transom.json (it would reach Transom's service)")
+  assert.ok(!H.canHost("x.y", { "x.y": { component: {} } }), "...nor one with no metadata saying it's Omarchy's")
   for (const odd of ["constructor", "toString", "", "omarchy.nope"]) assert.ok(!H.canHost(odd, catalogue), odd)
   assert.ok(!H.canHost("omarchy.network", null))
   assert.deepStrictEqual(H.menuList(catalogue).map((widget) => widget.id), ["omarchy.clock", "omarchy.network"],
@@ -1292,7 +1297,7 @@ test("hosting: where Omarchy's own bar has a widget, and one it hasn't built", (
     assert.strictEqual(H.topBarPlace(none, "omarchy.clock"), "")
   assert.strictEqual(H.topBarPlace({ tray: [{}] }, ""), "", "an entry with no id is no match for no id")
 
-  const widgets = { "omarchy.clock": { component: null, metadata: {} }, "omarchy.power": { component: {}, metadata: {} } }
+  const widgets = { "omarchy.clock": { component: null, metadata: { firstParty: true } }, "omarchy.power": { component: {}, metadata: { firstParty: true } } }
   assert.ok(H.needsDrawer("omarchy.clock", widgets, { right: [] }))
   assert.ok(!H.needsDrawer("omarchy.clock", widgets, { tray: [clock] }), "in the layout and no component yet: still being built")
   assert.ok(!H.needsDrawer("omarchy.power", widgets, {}), "built (Omarchy 4.5 builds them all)")

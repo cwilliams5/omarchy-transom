@@ -14,7 +14,7 @@ import "Look.js" as Look
 // Only a still picture is asked about: Omarchy's current wallpaper, if it's
 // a regular file of at most 64 MB that starts as a JPEG, PNG or WebP does
 // (by its bytes, as ImageMagick goes by content, not by the name), handed to
-// the helper by path. A video wallpaper (Omarchy can set one) or anything
+// the helper as that same open file. A video wallpaper (Omarchy can set one) or anything
 // else gets no answer, so the text keeps the theme's color. The helper
 // bounds ImageMagick's memory, disk, time and threads and reads one frame;
 // its width, height and area limits are set here.
@@ -32,11 +32,17 @@ Item {
   property color contrast: "black"
   signal answered(string answer, string question)
 
+  // The picture is opened once (fd 3) after a first look at the path (so
+  // a pipe there is never opened), and everything after works on that one
+  // file: its type, size and first bytes, and Omarchy's helper, handed
+  // /dev/fd/3 (it and ImageMagick reopen the same file through it). A file
+  // put at the path after the checks is never the one handed on.
   readonly property string script: 'set -o pipefail\n'
-    + 'bg=$(readlink -e -- "$HOME/.local/state/omarchy/current/background") && [ -f "$bg" ] '
-    + '&& [ "$(stat -c %s -- "$bg")" -le 67108864 ] || exit 0\n'
-    + 'case $(head -c 12 -- "$bg" | od -An -tx1 | tr -d " \\n") in ffd8ff*|89504e470d0a1a0a*|52494646????????57454250) ;; *) exit 0 ;; esac\n'
-    + 'MAGICK_WIDTH_LIMIT=16384 MAGICK_HEIGHT_LIMIT=16384 MAGICK_AREA_LIMIT=128MP "$@" --background "$bg" | head -c 64'
+    + 'bg=$(readlink -e -- "$HOME/.local/state/omarchy/current/background") && [ -f "$bg" ] || exit 0\n'
+    + 'exec 3< "$bg" || exit 0\n'
+    + '[ -f /dev/fd/3 ] && [ "$(stat -L -c %s /dev/fd/3)" -le 67108864 ] || exit 0\n'
+    + 'case $(head -c 12 <&3 | od -An -tx1 | tr -d " \\n") in ffd8ff*|89504e470d0a1a0a*|52494646????????57454250) ;; *) exit 0 ;; esac\n'
+    + 'MAGICK_WIDTH_LIMIT=16384 MAGICK_HEIGHT_LIMIT=16384 MAGICK_AREA_LIMIT=128MP "$@" --background /dev/fd/3 | head -c 64'
 
   property bool waiting: false
   property bool again: false
