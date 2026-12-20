@@ -1283,7 +1283,7 @@
   {
     "name": "sd-answer-wrong-workspace",
     "file": "src/widgets/ShowDesktop.qml",
-    "find": "after[workspace] = (after[workspace] || []).filter(",
+    "find": "after[p.workspace] = (after[p.workspace] || []).filter(",
     "replace": "after[root.workspaceId] = (after[root.workspaceId] || []).filter(",
     "why": "a restore's answer cuts the record of whichever workspace shows by then"
   },
@@ -1668,7 +1668,7 @@
   {
     "name": "drawer-never-marked",
     "file": "src/Service.qml",
-    "find": "      root.shellCall([\"omarchy-shell\", \"shell\", \"setBarWidget\", id, Hosting.MARK, JSON.stringify(Hosting.OWN_ID), JSON.stringify({ section: \"tray\" })])\n",
+    "find": "      root.markInDrawer(id, true)\n",
     "replace": "",
     "why": "a widget Transom put in the drawer is never marked, so unticking never takes it out"
   },
@@ -2004,8 +2004,8 @@
   {
     "name": "wait-edits-hidden-by-read",
     "file": "src/Service.qml",
-    "find": "      if (root.applyUserText(text) && root.settingsError === \"\" && root.queuedEdits.length > 0)\n        root.layout = root.withQueued(root.layout)\n",
-    "replace": "      root.applyUserText(text)\n",
+    "find": "        if (root.settingsError === \"\" && root.queuedEdits.length > 0) root.layout = root.withQueued(root.layout)\n",
+    "replace": "",
     "why": "a click waiting to be saved vanishes from the bar when the file is read meanwhile"
   },
   {
@@ -2231,5 +2231,89 @@
     "find": "proc.command = [\"timeout\", \"-k\", \"3\", \"5\", \"bash\"",
     "replace": "proc.command = [\"timeout\", \"-k\", \"1\", \"5\", \"bash\"",
     "why": "the writer is killed a second after its stop, not three (Overherd's accepted grace), which can cut its check after the swap"
+  },
+  {
+    "name": "drawer-mark-unchecked",
+    "file": "src/Service.qml",
+    "find": "      if (Hosting.placedHere(root.topBarLayout, id) || root.topBarPlace(id) !== \"drawer\") return\n",
+    "replace": "      return\n",
+    "why": "a widget put in the drawer whose mark didn't take is never asked again or said: unticking leaves it running hidden"
+  },
+  {
+    "name": "drawer-mark-not-retried",
+    "file": "src/Service.qml",
+    "find": "      if (again) {\n        root.markInDrawer(id, false)\n        return\n      }\n",
+    "replace": "",
+    "why": "a mark that didn't take is said at once, never asked for again"
+  },
+  {
+    "name": "read-cap-as-save-cap",
+    "file": "src/Service.qml",
+    "find": "  readonly property int configReadCap: 1048576\n",
+    "replace": "  readonly property int configReadCap: 262144\n",
+    "why": "a file an older Transom wrote past the save cap is refused for good"
+  },
+  {
+    "name": "private-on-read-skipped",
+    "file": "src/Service.qml",
+    "find": "        notices.run([\"chmod\", \"go-rwx\", \"--\", root.configPath], { deadline: 2 })\n",
+    "replace": "",
+    "why": "a file others can read stays readable until a save, and that save keeps the readable version beside it for good"
+  },
+  {
+    "name": "lost-save-notified-as-file-problem",
+    "file": "src/Service.qml",
+    "find": "      if (root.settingsError === \"\") {\n        notices.run([\"notify-send\", \"-a\", \"Transom\", \"A change to Transom's settings wasn't saved\"",
+    "replace": "      if (false) {\n        notices.run([\"notify-send\", \"-a\", \"Transom\", \"A change to Transom's settings wasn't saved\"",
+    "why": "a change that wasn't saved is notified as a problem with the file"
+  },
+  {
+    "name": "tray-menu-uncapped",
+    "file": "src/TrayModel.js",
+    "find": "  for (var i = 0; i < count && i < MENU_ROWS; i++) rows.push(values[i])\n",
+    "replace": "  for (var i = 0; i < count; i++) rows.push(values[i])\n",
+    "why": "a tray app's huge menu is drawn whole, a row and an icon lookup per entry on the shell's main thread"
+  },
+  {
+    "name": "sd-record-released-unchecked",
+    "file": "src/widgets/ShowDesktop.qml",
+    "find": "return p.back.indexOf(address) < 0 || stillDown(address) })",
+    "replace": "return p.back.indexOf(address) < 0 })",
+    "why": "show desktop lets go of a window Hyprland didn't bring back, though its record may be the window's only way back"
+  },
+  {
+    "name": "minimize-failed-list-taken",
+    "file": "minimize",
+    "find": "  clients=$(hq clients -j) || return 1\n  tags=$(jq -r --arg address \"$address\" '.[] | select(.address == $address) | (.tags // [])[]' <<<\"$clients\") || return 1\n",
+    "replace": "  clients=$(hq clients -j)\n  tags=$(jq -r --arg address \"$address\" '.[] | select(.address == $address) | (.tags // [])[]' <<<\"$clients\")\n",
+    "why": "a window list that couldn't be read is taken for no old tags: the window gets a second home"
+  },
+  {
+    "name": "swap-gone-said-noswap",
+    "file": "src/write-swap",
+    "find": "  [ -e \"$target\" ] || exit 10               # gone meanwhile: not the file read\n",
+    "replace": "",
+    "why": "a file removed just before the exchange is said as a disk that can't swap files, not another file"
+  },
+  {
+    "name": "swap-made-said-failed",
+    "file": "src/write-swap",
+    "find": "  [ -e \"$target\" ] || [ -L \"$target\" ] && exit 10\n",
+    "replace": "",
+    "why": "a file another program made just before the link is said as a failed save, not another file"
+  },
+  {
+    "name": "hosted-save-any-entry",
+    "file": "src/ui/OmarchyBarApi.qml",
+    "find": "      if (id && String(id) !== String(api.moduleName)) return false\n",
+    "replace": "",
+    "why": "a hosted widget can save another widget's entry, or the bar's"
+  },
+  {
+    "name": "now-ignored",
+    "file": "src/Service.qml",
+    "find": "    if (now === true) root.saveNow = true\n",
+    "replace": "",
+    "why": "a change something waits on (the file made to be opened, a widget put in the drawer) waits for the quiet moment"
   }
 ]

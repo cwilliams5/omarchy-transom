@@ -6,8 +6,7 @@ import qs.Commons
 // widgets. A drop resets the drag at once, but the reorder reaches the
 // items a frame later (the model moves on a later event), so without this
 // the dropped item showed one frame at its old place, then jumped to the
-// new one, and the others jiggled the same way (seen live; the fix is
-// Trill's).
+// new one, and the others jiggled the same way.
 //
 // start(seen, key): seen maps each item's key to where it's seen at the
 // drop (on its own axis, in the coordinates offset() is asked in); key is

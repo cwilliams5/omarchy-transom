@@ -1257,6 +1257,18 @@ test("reading transom.json: a __proto__ key is kept as a key, through a copy (a 
   assert.ok(JSON.parse(JSON.stringify(read.layout)).hasOwnProperty("__proto__"))
 })
 
+test("tray menus: at most MENU_ROWS entries of a level drawn, the rest counted", () => {
+  const many = Array.from({ length: 5000 }, (_, i) => ({ text: "e" + i }))
+  const shown = T.menuRows(many)
+  assert.strictEqual(shown.rows.length, T.MENU_ROWS)
+  assert.strictEqual(shown.more, 5000 - T.MENU_ROWS)
+  assert.strictEqual(shown.rows[0].text, "e0", "the first ones, in order")
+  assert.deepStrictEqual(T.menuRows([{ text: "a" }, { text: "b" }]), { rows: [{ text: "a" }, { text: "b" }], more: 0 })
+  assert.deepStrictEqual(T.menuRows({ length: 1, 0: "x" }).rows, ["x"], "a Qt list isn't an array")
+  for (const none of [null, undefined, "abc", {}]) assert.deepStrictEqual(T.menuRows(none), { rows: [], more: 0 })
+  assert.ok(T.MENU_DEPTH >= 4 && T.MENU_DEPTH <= 16)
+})
+
 test("hosting: never Transom's own widget, on its own bar it would hide its way back (R1-H3)", () => {
   const catalogue = {
     "omarchy.network": { metadata: { displayName: "Network", firstParty: true } },

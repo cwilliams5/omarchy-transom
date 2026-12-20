@@ -1,8 +1,10 @@
 #version 440
 // Transom's icon tint (ui/AppIcon.qml): each pixel's brightness becomes a
 // shade of `tint`, from `low` (darkest parts) to `high` (brightest) times the
-// tint, so an icon keeps its detail but takes the tint's color. Rebuild after
-// editing: qsb --qt6 -o tint.frag.qsb tint.frag (package qt6-shadertools).
+// tint, so an icon keeps its detail but takes the tint's color. Built by
+// qsb 6.12.1 (qt6-shadertools 6.12.1-1) as `qsb --qt6 -o tint.frag.qsb
+// tint.frag`: after editing, `dev/shader-check build`, which refuses any
+// other qsb; `dev/shader-check` proves the shipped file is that build.
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;

@@ -315,6 +315,20 @@ function afterClick(before, after, options) {
   return "nothing"
 }
 
+// An app's menu is the app's to fill (over D-Bus): at most MENU_ROWS
+// entries of one level are drawn (each is a row and an icon lookup on the
+// shell's main thread), and at most MENU_DEPTH levels can be entered, so a
+// huge or endless menu can't stall the shell. menuRows(values) gives the
+// entries drawn, and how many more the app sent.
+var MENU_ROWS = 200
+var MENU_DEPTH = 8
+function menuRows(values) {
+  var count = values && typeof values !== "string" && typeof values.length === "number" ? values.length : 0
+  var rows = []
+  for (var i = 0; i < count && i < MENU_ROWS; i++) rows.push(values[i])
+  return { rows: rows, more: count - rows.length }
+}
+
 function snapshot(view) {
   var v = view || {}
   return JSON.stringify({ windows: (v.windows || []).slice().sort(), focused: v.focused || null })
@@ -337,6 +351,9 @@ if (typeof module !== "undefined") {
     nameFor: nameFor,
     layoutsHave: layoutsHave,
     standsInFor: standsInFor,
-    arrange: arrange
+    arrange: arrange,
+    MENU_ROWS: MENU_ROWS,
+    MENU_DEPTH: MENU_DEPTH,
+    menuRows: menuRows
   }
 }

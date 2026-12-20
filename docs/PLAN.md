@@ -901,6 +901,69 @@ a live check, the full mutation check on the final commit, and one push.
       later if the reviewer asks); R14-L8 (the writer limits accepted on
       Overherd); the nits (`write()`'s return, `--no-copy`).
     - Tests: scripts 82, widget 277; 319 mutations.
+  - 22:00 R14 fit report in (`transom-review14-fit.md`): **no critical or
+    high**; every marketplace grep clean. Five Lows the reviewer has given
+    a Medium elsewhere, each checked by the author against the reviewer's
+    own words; fixed on `r14-fixes`, each with a check (failing by its
+    mutation):
+    - [x] **R14-F1 The drawer's mark was asked for and never checked**
+      (#18919, posted that day: a change committed before its recovery
+      record): judged from the layout once the command is over, asked once
+      more, then said in a notification (unticking couldn't take it out).
+      The `omarchy-shell` stand-in has a "markfails" answer now. Mutations
+      `drawer-mark-unchecked`, `drawer-mark-not-retried`; one re-pointed.
+    - [x] **R14-F2 A file 0.3.0 wrote past 256 KB was refused for good**
+      (#18530): read up to 1 MB, saved only up to 256 KB, so it shows and a
+      change says it would be too big. Mutation `read-cap-as-save-cap`.
+    - [x] **R14-F3 An upgraded file stayed readable by others until a save,
+      and that save kept the readable version** (#18692, word for word): a
+      read of text Transom didn't write makes the file private then. No
+      change to `write-swap` (still Overherd's). Mutation
+      `private-on-read-skipped`.
+    - [x] **R14-F4 Tray menus uncapped** (#18538): at most 200 entries of a
+      level drawn (a "more not shown" row) and 8 levels entered
+      (`TrayModel.menuRows`, node-tested). Mutation `tray-menu-uncapped`.
+    - [x] **R14-F11 Show desktop released its record on "the command ran"**
+      (#18739): only the windows the list shows back a moment later; one
+      Hyprland didn't move stays recorded. One new property (`pruneFor`,
+      the restore waiting to be judged; the record itself can't say which
+      restore it belongs to). Mutation `sd-record-released-unchecked`; one
+      re-pointed; three checks given their restored windows.
+    - [x] R14-F9 `minimize` read the window list uncapped and took a failed
+      read for "no old tags": capped at 4 MB under one deadline, and a list
+      it can't read tags and moves nothing. Mutation
+      `minimize-failed-list-taken`.
+    - [x] R14-F10 a lost save was notified as "the settings file has a
+      problem … can't be saved": its own notification; a slow read says it
+      will be tried again (the retries are R14-L3's). Mutation
+      `lost-save-notified-as-file-problem`.
+    - [x] R14-F7 the workflow moved to the 12-01 snapshot (the combination
+      that ran green for Bar contrast: no keyring step needed so soon after
+      the base image). The re-target waits for its first run, on the
+      pushed commit (#18878 asks for the run itself): in "Releasing".
+    - [x] Survivors of the reviewer's mutants, now killed: a file removed
+      before the exchange and one made before the link both say "another
+      file" (`swap-gone-said-noswap`, `swap-made-said-failed`); a hosted
+      widget can't save another's entry (`hosted-save-any-entry`); the
+      `now` path writes at once (`now-ignored`). `read-capped`'s second
+      type check stays by reading (the swap can't be timed); listed as not
+      covered.
+    - [x] Claims: `tint.frag`'s header gives the pinned qsb; DragSettle's
+      comment lost its history. README (on disk, for the maintainer): the
+      wallpaper hand-off, the stacking re-test, 4.6's minimize, ghosts,
+      privacy.
+    - Accepted: F5 (the batching's loss on a reload: said), F8 (the helper
+      runs written five ways and the save's state: one `Run.qml` is the
+      redesign, not for 0.3.1), the nits (keyboard in the bottom bar's
+      menus, the widget's service lookup polling, CaptureCache's growth, a
+      clean-up lost on a reload, the harness's theme link, the plan's
+      length: trimmed at the release). The commit author's address is the
+      one main has always carried (the maintainer's to decide).
+    - Weight of R14 (both halves): `Service.qml` about +60 code lines,
+      `ShowDesktop.qml` +20, `TrayModel.js` +10, `minimize` +6; new state:
+      `readRecoveries`, `pruneFor`, `configReadCap` (a constant); flags
+      added: none.
+    - Tests: node 158, scripts 85, widget 285; 331 mutations.
 - [ ] A fresh adversarial review of the whole save path and the ghost
   check against the reviewer's findings word for word (Overherd's process
   note: its last finding was in the fix's own new code), before

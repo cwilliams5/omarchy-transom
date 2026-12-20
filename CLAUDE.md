@@ -228,7 +228,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
    - ticking one of Omarchy's widgets that 4.6 hasn't built puts it first
      in the top bar's drawer (`putBarWidget`), then, once the top bar's
      layout shows it there, marks that entry as Transom's (`setBarWidget
-     <id> placedBy '"io.github.cwilliams5.transom"'`); unticking takes it
+     <id> placedBy '"io.github.cwilliams5.transom"'`; a mark the layout
+     doesn't show once that command is over is asked for once more, then
+     said, since unticking couldn't take the widget out without it:
+     `Service.markInDrawer`); unticking takes it
      out (`setPluginEnabled <id> false`) only if the drawer has the only
      copy and it carries the mark (`Hosting.placedHere`;
      `Service.toggleOmarchyWidget`). The proof sits on the entry: one the
@@ -474,7 +477,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
       update) before it's written (Cody chose the batching, 2026-12-17).
     The temporary file is private (0600, `mktemp`), so the file is after
     every save, as Omarchy's own `shell.json` is: it lists the user's
-    apps. A list setting
+    apps. A read of text Transom didn't just write (at start, someone
+    else's edit) makes the file private then too (`chmod go-rwx`), so a
+    file an older Transom or an editor left readable isn't readable until
+    the next save, nor is the version that save keeps beside it. A list setting
     (tray pins, hidden names and order, quick launch's apps) changes as a
     function of the list as read (`updateWidget(id, { key: function })`,
     `Settings.listEdit`): pin and unpin (which one is decided at the
@@ -519,7 +525,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     (`timeout -k 1 2 bash -c 'cmd | head -c 4097'`), never sits inside it:
     there, the reader could wait on anything that kept the output open (the
     marketplace reviewer's #16241). `tests/scripts.test.sh` checks both
-    over the code. Show desktop's chain
+    over the code. `minimize` reads the window list the same way (cut at
+    4 MB), and a list it can't read is no answer: it tags and moves
+    nothing rather than leave a window with two minimized-from tags.
+    Show desktop's chain
     runs under `timeout`, which ends everything the chain started, not just
     its shell (R3: a QML watchdog that set `running = false` signalled bash
     only; each `hyprctl` inside has its own 2 s deadline, in a process group
@@ -552,14 +561,17 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
 23. **No file is read in the shell.** `transom.json`, `shell.json` and
     Omarchy's default-agent file are read by `src/read-capped`, run under
     `timeout -k 1 2` (`CappedRead.qml`): a regular file of at most a cap
-    (256 KB, 2 MB, 256 bytes) holding UTF-8 text, and what it prints is the snapshot the shell
+    (1 MB, 2 MB, 256 bytes) holding UTF-8 text, and what it prints is the snapshot the shell
     parses, never reopened. A watch-only `FileView` (`preload: false`) says
     when to read again, and there's no other `FileView` (writes go through
     `write-swap`, rule 19). A pipe, a device
     or a huge file there is a problem the menus show, never a stall of the
     whole desktop shell. NUL bytes become `\001` before the byte count
     (bash would drop them, shrinking the count): such a file is never
-    taken for valid JSON. The type is checked again on the descriptor
+    taken for valid JSON. `transom.json` is read up to 1 MB though a save
+    never writes past 256 KB (`configReadCap`, `configCap`): a file an
+    older Transom wrote past 256 KB (0.3.0 could) is shown, and a change to
+    it says it would be too big. The type is checked again on the descriptor
     opened (a pipe swapped in after the first check is no file to print).
     Bytes that aren't UTF-8 (a hand edit saved as
     Latin-1) are refused too: the shell would decode them as U+FFFD, and
@@ -590,8 +602,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     animations off until it closes. Three runners (Hyprland actions,
     `omarchy-shell`, notifications), so one stalled service never holds up
     another. Show desktop's record lets go of windows only once Hyprland
-    has answered the restore, and only if no click minimized since (with
-    the taskbar buttons off it's their only way back); its minimize chain is a Process of its own (rule 20). Only app
+    has answered the restore, only if no click minimized since, and then
+    only of those the window list shows back a moment later (a move
+    Hyprland refused leaves its window recorded; with the taskbar buttons
+    off the record is their only way back); its minimize chain is a Process of its own (rule 20). Only app
     launches stay detached (and a hosted widget's own `bar.run`, as
     Omarchy's API runs it): an app outlives what started it, as with
     Omarchy's dock. Each says so in a `// detached-ok:` comment, and
@@ -689,7 +703,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
   part), takes the app's windows by the classes it names from Hyprland's
   window list (`TrayModel.appView`), compares them before and after the
   app's own click, and steps in only if the app did nothing. App menus are
-  drawn by Transom: Qt's native menus can't open in Omarchy's shell.
+  drawn by Transom: Qt's native menus can't open in Omarchy's shell. At
+  most 200 entries of a level are drawn and 8 levels entered
+  (`TrayModel.menuRows`, `MENU_DEPTH`): the app fills its menu, and a huge
+  one would cost a row and an icon lookup each on the shell's main thread.
 - **Omarchy's own widgets** come from `barWidgetRegistry` (injected by the
   host a moment after load). Omarchy's own only (`Hosting.canHost`, by
   `metadata.firstParty`), typed into the file or picked from the menu:
@@ -986,7 +1003,7 @@ there and on a virtual second monitor).
   screen, nothing written outside temp folders):
   - `node tests/run.js` (157 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (82 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (85 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
@@ -997,7 +1014,7 @@ there and on a virtual second monitor).
     disk that can't swap, a save landing mid-swap, a read-only file, a
     pipe, a stop before and after the swap, a link re-pointed, a file adopted by a dotfile manager), the compiled shader against a fresh build (where qsb 6.12.1 is installed), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (277 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (285 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -1023,7 +1040,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about a day: over three minutes a mutant) plants each of the 319 entries in
+    test, about a day: over three minutes a mutant) plants each of the 331 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
@@ -1056,7 +1073,11 @@ there and on a virtual second monitor).
     `now` path (the tests save without the wait, but for the burst check and
     the file replaced, edited or missing during the wait). The list changes' call sites (`Tray.qml`, `QuickLaunch.qml`,
     `BarMenu.qml`: the model functions are tested in node, and the service
-    path with a pin and a hide shaped like Tray's), the agent watch's
+    path with a pin and a hide shaped like Tray's), the tray menu's cap
+    and depth at their call sites in `Tray.qml` (`menuRows` is tested),
+    `read-capped`'s second type check on the descriptor it opened (the swap
+    it closes can't be timed in a test), `minimize`'s 4 MB cap on the
+    window list, the agent watch's
     re-point once the file is found (the race it closes can't be made to
     happen on demand), that an action's clean-up is queued as one that's
     never dropped (Runner's `keep` is tested on its own), and Runner's
@@ -1150,6 +1171,9 @@ README), so `omarchy plugin add <url> --enable` is the whole install. Listed
    skill's `marketplace.md`: the reviewer doesn't grandfather), version
    bump, tag, GitHub release, then the marketplace's "Plugin verification"
    form with the full SHA. The privacy scan runs last before every push.
+   The shader workflow must have run green on the pushed commit before the
+   request's target moves to it, with its run linked in the update (the
+   reviewer asks for the run itself, #18878).
 4. The maintainer approves the release notes and the verification request
    before they're filed.
 

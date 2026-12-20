@@ -370,9 +370,11 @@ Item {
   readonly property int submenuDepth: submenuStack.length
   readonly property string currentTitle: submenuDepth > 0 ? submenuStack[submenuDepth - 1].title : ""
   readonly property var currentEntries: submenuDepth > 0 ? submenuStack[submenuDepth - 1].opener.children : rootOpener.children
+  // What's drawn of it: capped (TrayModel.menuRows).
+  readonly property var currentRows: TrayModel.menuRows(currentEntries && currentEntries.values ? currentEntries.values : [])
   readonly property string menuAppTitle: menuItem ? String(menuItem.title || menuItem.id || "").toLowerCase() : ""
   readonly property bool checkColumn: {
-    var values = currentEntries && currentEntries.values ? currentEntries.values : []
+    var values = currentRows.rows
     for (var i = 0; i < values.length; i++) {
       if (values[i].buttonType !== QsMenuButtonType.None) return true
     }
@@ -423,6 +425,10 @@ Item {
   }
 
   function enterSubmenu(entry, title) {
+    if (tray.submenuDepth >= TrayModel.MENU_DEPTH) {
+      console.warn("transom: a tray app's menu is nested deeper than " + TrayModel.MENU_DEPTH + " levels; not opened further")
+      return
+    }
     var opener = openerComponent.createObject(tray, { menu: entry })
     if (!opener) return
     var stack = tray.submenuStack.slice()
@@ -474,7 +480,7 @@ Item {
       }
 
       Repeater {
-        model: tray.currentEntries
+        model: tray.currentRows.rows
 
         delegate: MenuItemRow {
           required property var modelData
@@ -499,6 +505,12 @@ Item {
           hasChildren: modelData.hasChildren
           onTriggered: tray.entryClicked(modelData, label)
         }
+      }
+
+      MenuItemRow {
+        visible: tray.currentRows.more > 0
+        text: tray.currentRows.more + " more not shown"
+        interactive: false
       }
 
       // Ours, under the app's own entries (top level only).

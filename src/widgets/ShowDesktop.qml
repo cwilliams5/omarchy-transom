@@ -133,18 +133,44 @@ Item {
       var workspace = root.workspaceId
       var clicks = root.minimizeClicks
       // The record lets go of these windows only once Hyprland has taken
-      // the restore (#17056), and only if no click has minimized since
-      // (its windows are recorded again): with the taskbar buttons off,
-      // it's their only way back. Nothing to bring back keeps it too (no
-      // answer comes): an empty answer may only mean the tags weren't read
-      // back yet.
+      // the restore (#17056), only if no click has minimized since (its
+      // windows are recorded again), and then only of those the window list
+      // shows back a moment later: a move Hyprland refused leaves its window
+      // recorded, so the next click tries it again. With the taskbar buttons
+      // off, the record is their only way back. Nothing to bring back keeps
+      // it too (no answer comes): an empty answer may only mean the tags
+      // weren't read back yet.
       root.bar.restoreWindows(back, workspace, function(ok) {
         if (!ok || root.minimizeClicks !== clicks) return
-        var after = Object.assign({}, root.minimizedByUs)
-        after[workspace] = (after[workspace] || []).filter(function(address) { return back.indexOf(address) < 0 })
-        root.minimizedByUs = after
+        root.pruneFor = { back: back, workspace: workspace, clicks: clicks }
+        prune.interval = root.pruneMs
+        prune.restart()
       })
     }
+  }
+
+  // A restore Hyprland took: what it brought back leaves the record.
+  property var pruneFor: null
+  property int pruneMs: 1000
+  Timer {
+    id: prune
+    onTriggered: root.pruneRecord()
+  }
+  function pruneRecord() {
+    var p = root.pruneFor
+    root.pruneFor = null
+    if (!p || root.minimizeClicks !== p.clicks) return
+    var list = root.toplevels
+    var stillDown = function(address) {
+      for (var i = 0; i < list.length; i++) {
+        var window = TasksModel.describe(list[i])
+        if (window.address === address) return TasksModel.restorable(window, p.workspace)
+      }
+      return false
+    }
+    var after = Object.assign({}, root.minimizedByUs)
+    after[p.workspace] = (after[p.workspace] || []).filter(function(address) { return p.back.indexOf(address) < 0 || stillDown(address) })
+    root.minimizedByUs = after
   }
 
   // The minimizes are down: wait for the tags, then run a queued click.

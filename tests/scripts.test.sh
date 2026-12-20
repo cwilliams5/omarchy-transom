@@ -13,12 +13,15 @@ check() { if [ "$2" = "$3" ]; then echo "ok - $1"; else echo "not ok - $1"; echo
 # hyprctl: the active window and clients from fixture files; dispatches
 # logged, answered "ok" unless the request contains $DISPATCH_FAILS.
 # HYPR_HANGS: "clients" never answers (sleeps past every deadline).
+# CLIENTS_FAIL_SECOND: the second "clients" prints half a list and fails.
 # HYPR_STUBBORN: the same, ignoring the polite stop (only a kill ends it).
 cat > "$dir/bin/hyprctl" <<EOF
 #!/bin/bash
 case "\$1" in
   activewindow) cat "$dir/active.json" ;;
-  clients) [ -n "\${HYPR_STUBBORN:-}" ] && { trap '' TERM; sleep 6; }; [ -n "\${HYPR_HANGS:-}" ] && sleep 5; cat "$dir/clients.json" ;;
+  clients) [ -n "\${HYPR_STUBBORN:-}" ] && { trap '' TERM; sleep 6; }; [ -n "\${HYPR_HANGS:-}" ] && sleep 5
+    if [ -n "\${CLIENTS_FAIL_SECOND:-}" ]; then n=\$(( \$(cat "$dir/ccount" 2>/dev/null || echo 0) + 1 )); echo \$n > "$dir/ccount"; [ \$n = 2 ] && { echo '[{"address":'; exit 1; }; fi
+    cat "$dir/clients.json" ;;
   repl)
     echo "repl \$2" >> "$dir/dispatches.txt"; echo ok ;;
   dispatch)
@@ -50,6 +53,9 @@ check "...and nothing went through a plain dispatch but the tag" "$(grep -v -c -
 check "minimize another window: no jump to its workspace (R1-M6)" "$(grep -c 'hl.dsp.focus' "$dir/dispatches.txt")" "0"
 check "...its old minimized-from tag is replaced" "$(grep -c -- '-omarchy-minimized-from-1' "$dir/dispatches.txt"),$(grep -c '+omarchy-minimized-from-3' "$dir/dispatches.txt")" "1,1"
 
+: > "$dir/dispatches.txt"
+rm -f "$dir/ccount"; : > "$dir/dispatches.txt"; CLIENTS_FAIL_SECOND=1 "$repo/minimize" 0xb2; status=$?
+check "the window list failing when its old tags are read: nothing tagged or moved (no second home)" "$status,$(wc -l < "$dir/dispatches.txt")" "1,0"
 : > "$dir/dispatches.txt"
 DISPATCH_FAILS="+omarchy-minimized-from" "$repo/minimize" 0xb2; status=$?
 check "the tag refused: the window isn't moved (it would have no way back)" "$status,$(grep -c 'special:minimized' "$dir/dispatches.txt")" "1,0"
@@ -416,6 +422,20 @@ printf '{"A": 1}\n' > "$w/real/a.json"; printf '{"B": 1}\n' > "$w/real/b.json"; 
 printf '#!/bin/sh\nn=$(( $(cat "%s/mvcount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvcount"\n[ $n = 1 ] && ln -sfn real/b.json "%s/link.json"\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$w" > "$dir/noxbin/mv"; rm -f "$dir/mvcount"
 check "...a link re-pointed during the save: another file (10), both files as they were" \
   "$(PATH="$dir/noxbin:$PATH" ws '{"A": 2}' "$w/link.json" "$d" 8 1000),$(cat "$w/real/a.json"),$(cat "$w/real/b.json"),$(readlink "$w/link.json")" '10,{"A": 1},{"B": 1},real/b.json'
+# Removed between the identity check and the exchange (the exchange then
+# finds nothing): another file (10), not "can't swap here" (8), and the
+# temporary file gone.
+printf '{"R": 1}\n' > "$w/r.json"; d=$(sum "$w/r.json")
+printf '#!/bin/sh\nn=$(( $(cat "%s/mvcount" 2>/dev/null || echo 0) + 1 )); echo $n > "%s/mvcount"\n[ $n = 1 ] && /usr/bin/mv "%s/r.json" "%s/r.gone"\nexec /usr/bin/mv "$@"\n' "$dir" "$dir" "$w" "$dir" > "$dir/noxbin/mv"; rm -f "$dir/mvcount"
+check "...removed between the check and the exchange: another file (10), nothing left beside it" \
+  "$(PATH="$dir/noxbin:$PATH" ws '{"R": 2}' "$w/r.json" "$d" 8 1000),$([ -e "$w/r.json" ] || echo gone),$(left "$w")" '10,gone,0'
+# Missing when checked, made by another program just before the link (its
+# first save): another file (10), theirs untouched, nothing left.
+rm -f "$w/m.json"; dm=$(sum "$w/m.json"); printf '{"theirs": 1}\n' > "$dir/theirs.json"; mkdir -p "$dir/lnbin"
+printf '#!/bin/sh\ncp "%s/theirs.json" "%s/m.json"\nexec /usr/bin/ln "$@"\n' "$dir" "$w" > "$dir/lnbin/ln"; chmod +x "$dir/lnbin/ln"
+check "...missing when checked, made just before the link: another file (10), theirs untouched, nothing left" \
+  "$(PATH="$dir/lnbin:$PATH" ws '{"m": 2}' "$w/m.json" "$dm" 8 1000),$(cat "$w/m.json"),$(left "$w")" '10,{"theirs": 1},0'
+rm -f "$w/m.json"
 # A dotfile manager adopting the file during the save (stow --adopt: the
 # same file moved into its folder, the name linked to it). The file read is
 # still the one the link leads to, so only "the name is a link now" tells:

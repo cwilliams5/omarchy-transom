@@ -119,18 +119,21 @@ done
 # omarchy-shell only logs, unless $dir/omarchy says how Omarchy answers a
 # change to its top bar: "acts" (does it, then answers, as Omarchy does),
 # "lands" (does it, but the command fails: past its deadline), "refuses"
-# (answers "ok" and does nothing, as with a clone on the bar), "fails".
+# (answers "ok" and does nothing, as with a clone on the bar), "fails",
+# "markfails" (puts and takes out as "acts", but the mark fails: does
+# nothing, exit 1).
 cat > "$dir/bin/omarchy-shell" <<STANDIN
 #!/bin/sh
 echo "omarchy-shell \$*" >> "$dir/calls.txt"
 how=\$(cat "$dir/omarchy" 2>/dev/null)
 case "\$how:\$2" in
-  acts:putBarWidget|acts:setPluginEnabled|lands:putBarWidget|lands:setPluginEnabled)
+  acts:putBarWidget|acts:setPluginEnabled|lands:putBarWidget|lands:setPluginEnabled|markfails:putBarWidget|markfails:setPluginEnabled)
     qs ipc -p "$dir/cfg" --any-display call transom.widgettest omarchyDoes "\$2" "\$3" "" "" >/dev/null 2>&1 ;;
   acts:setBarWidget|lands:setBarWidget)
     qs ipc -p "$dir/cfg" --any-display call transom.widgettest omarchyDoes "\$2" "\$3" "\$4" "\$5" >/dev/null 2>&1 ;;
 esac
 case "\$how" in lands|fails) exit 1 ;; esac
+[ "\$how:\$2" = markfails:setBarWidget ] && exit 1
 exit 0
 STANDIN
 chmod +x "$dir/bin/omarchy-shell"
@@ -441,6 +444,13 @@ ShellRoot {
     // The IPC show and hide answers (qs ipc takes "show" for its own command).
     function showHide(show: bool): string { return show ? svc.showTaskbar() : svc.hideTaskbar() }
     // A hosted widget saving its settings (Omarchy's widgets call this).
+    function hostedSaveAs(module: string, id: string, json64: string): string {
+      var was = barApi.moduleName
+      barApi.moduleName = module
+      var ok = barApi.shell.updateEntryInline(id, JSON.parse(Qt.atob(json64)))
+      barApi.moduleName = was
+      return String(ok)
+    }
     function hostedSave(id: string, json64: string): string {
       var was = barApi.moduleName
       barApi.moduleName = id
@@ -477,7 +487,7 @@ ShellRoot {
     }
     function sdReset(chain: string, deadline: int, settle: int): string {
       fakeTaskbar.minimizes = []; fakeTaskbar.restores = []; fakeTaskbar.chainCommand = chain; fakeTaskbar.pendingDone = []
-      sd.chainDeadlineMs = deadline; sd.settleMs = settle; sd.workspaceId = 2; sd.minimizedByUs = ({})
+      sd.chainDeadlineMs = deadline; sd.settleMs = settle; sd.workspaceId = 2; sd.minimizedByUs = ({}); sd.pruneMs = 300
       return "ok"
     }
     // Base64: qs ipc splits an argument at its commas.
@@ -734,8 +744,15 @@ until_t "$t0" 2.6
 check "show desktop: a click minimizes the workspace's windows, the active one last" "$first" '[["0xa,0xb"],true]'
 check "...a second click while they go down waits: no second minimize" "$second" '[["0xa,0xb"],true]'
 check "...and once they're down and tagged, brings them all back" "$(sdst '[.restores, .busy, .queued]')" '[["2:0xa,0xb"],false,false]'
-wt sdAnswer true >/dev/null
-check "...and lets go of them once Hyprland answered the restore" "$(sdst .record)" '[]'
+wt sdAnswer true >/dev/null; wt sdWindows "$open2" >/dev/null; sleep 0.6
+check "...and lets go of them once Hyprland answered the restore and they're back" "$(sdst .record)" '[]'
+# Answered, but one window didn't come back (Hyprland refused its move):
+# it stays recorded, so the next click tries it again.
+sdreset "sleep 0.2" 5000 200; wt sdWindows "$open2" >/dev/null
+wt sdClick >/dev/null; sleep 0.8; wt sdWindows "$down" >/dev/null
+wt sdClick >/dev/null; wt sdAnswer true >/dev/null
+wt sdWindows "$(windows "$(win 0xa 2 2 '[]' 1)" "$(win 0xb -98 special:minimized "$tag" 0)")" >/dev/null; sleep 0.6
+check "...but one Hyprland didn't bring back stays in the record: the next click tries it again" "$(sdst .record)" '["0xb"]'
 
 sdreset "sleep 0.2" 5000 200; wt sdWindows "$open2" >/dev/null
 wt sdClick >/dev/null; sleep 0.8; wt sdWindows "$stale" >/dev/null; wt sdClick >/dev/null
@@ -759,7 +776,7 @@ check "...a restore's late answer doesn't undo a later click's record" "$(sdst '
 # screen shows another one by then.
 sdreset "sleep 0.2" 5000 200; wt sdWindows "$open2" >/dev/null
 wt sdClick >/dev/null; sleep 0.8; wt sdWindows "$down" >/dev/null
-wt sdClick >/dev/null; wt sdWorkspace 3 >/dev/null; wt sdAnswer true >/dev/null; wt sdWorkspace 2 >/dev/null
+wt sdClick >/dev/null; wt sdWorkspace 3 >/dev/null; wt sdAnswer true >/dev/null; wt sdWindows "$open2" >/dev/null; sleep 0.6; wt sdWorkspace 2 >/dev/null
 check "...and lets go of the restore's own workspace, whichever shows by then" "$(sdst .record)" '[]'
 # Something opened between two clicks: the second minimizes it and keeps the
 # first click's windows, so the next brings all of them back (with the
@@ -1002,7 +1019,7 @@ check "no QML errors" "$(qml_errors)" ""
 # Omarchy's own Style reads a few Hyprland options (hyprctl -j getoption;
 # Omarchy 4.6 batches them, hyprctl -j --batch getoption ...):
 # read-only, and not Transom's. Anything else is a failure.
-check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j clients$' -e '^hyprctl -j getoption ' -e '^hyprctl -j --batch getoption [^;]*( ; getoption [^;]*)*$' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|trun|trun-hang|[^ ]*/read-capped|[^ ]*/write-swap)( |$)' -e '^timeout -k 3 5 bash$' "$dir/calls.txt" 2>/dev/null)" ""
+check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j clients$' -e '^hyprctl -j getoption ' -e '^hyprctl -j --batch getoption [^;]*( ; getoption [^;]*)*$' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|chmod|trun|trun-hang|[^ ]*/read-capped|[^ ]*/write-swap)( |$)' -e '^timeout -k 3 5 bash$' "$dir/calls.txt" 2>/dev/null)" ""
 # The real dispatch path (Service.qml), through the stand-in hyprctl, with
 # a good settings file again (the checks above leave it broken).
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$home/.config/omarchy/transom.json"; sleep 0.6
@@ -1139,13 +1156,22 @@ ipc transom set bar '{"locked": false}' >/dev/null; sleep 0.6
 check "...and a change never writes over it" "$([ -p "$cfgfile" ] && echo pipe)" "pipe"
 rm "$cfgfile"; ln -s /dev/zero "$cfgfile"; sleep 0.6
 check "a link to /dev/zero: not a regular file either" "$(st '.problem | test("isn.t a regular file")')" "true"
-rm "$cfgfile"; { printf '{ "_pad": "'; head -c 270000 /dev/zero | tr '\0' 'x'; printf '" }\n'; } > "$cfgfile"; sleep 0.6
+rm "$cfgfile"; { printf '{ "_pad": "'; head -c 1100000 /dev/zero | tr '\0' 'x'; printf '" }\n'; } > "$cfgfile"; sleep 0.6
 # The watch was on the link's target (a replaced symlink): the next change,
 # refused, reads the file afresh (rule 19).
 ipc transom set bar '{"locked": true}' >/dev/null; sleep 0.6
-check "over 256 KB: a problem, and nothing saved over it" "$(st '.problem | test("over 256 KB")'),$(ipc transom set bar '{"locked": true}' | cut -c1-9),$(wc -c < "$cfgfile")" "true,not saved,270015"
+check "over the 1 MB read cap: a problem, and nothing saved over it" "$(st '.problem | test("over 1024 KB")'),$(ipc transom set bar '{"locked": true}' | cut -c1-9),$(wc -c < "$cfgfile")" "true,not saved,1100015"
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$cfgfile"; sleep 0.8
 check "...fixed: the problem clears" "$(st .problem)" ""
+# Between the save cap and the read cap (a file 0.3.0 could write past
+# 256 KB): read and shown, and a change to it says it would be too big,
+# never writing.
+{ printf '{ "bar": { "locked": true }, "_pad": "'; head -c 270000 /dev/zero | tr '\0' 'x'; printf '" }\n'; } > "$cfgfile"; sleep 0.8
+shown=$(st '[.problem, .locked] | @csv'); big=$(sha256sum < "$cfgfile"); ipc transom set bar '{"locked": false}' >/dev/null; sleep 1
+check "a file over the save cap but under the read cap (0.3.0 could write one): shown, and a change says it would be too big" \
+  "$shown,$(st '.problem | test("would be over 256 KB")'),$([ "$(sha256sum < "$cfgfile")" = "$big" ] && echo same)" '"",true,true,same'
+printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$cfgfile"; sleep 0.8
+ipc transom set bar '{"locked": null}' >/dev/null; sleep 0.8
 # A save that would write more than the cap writes nothing: a compact file
 # under it can grow past it pretty-printed (a long list gets a line per
 # item), and Transom's own next read would refuse what it wrote, pausing
@@ -1278,6 +1304,9 @@ cp "$dir/C.json" "$cfgfile.new"; mv "$cfgfile.new" "$cfgfile"; c0=$(cat "$cfgfil
 check "a drop shows the file it found at once (B, not locked), never the old one's last layout" "$shown" "false"
 check "...a click then, and another file put in place after it: that file untouched, and it's said" \
   "$([ "$(cat "$cfgfile")" = "$c0" ] && echo same),$(st '.problem | test("another file now")')" "same,true"
+sleep 0.6
+check "...and the notification says a change wasn't saved, not that the file has a problem" \
+  "$(( $(grep -c "^notify-send -a Transom A change to Transom's settings wasn't saved .*another file now" "$dir/calls.txt") >= 1 )),$(grep -c "can't be saved" "$dir/calls.txt")" "1,0"
 wt menuPage main >/dev/null
 check "...and the bar menu says a change wasn't saved, not that changes are paused (nothing is)" \
   "$(wt menu | grep -c "A change wasn't saved"),$(wt menu | grep -c 'changes paused')" "1,0"
@@ -1325,6 +1354,14 @@ ipc transom set omarchy.power '{"enabled": false, "a": 1, "b": 2}' >/dev/null; s
 wt hostedSave omarchy.power "$(b64 '{"a": 3}')" >/dev/null; sleep 0.8
 check "a hosted widget's save is its whole settings: a key it leaves out is removed, Transom's switch for it kept" \
   "$(file '[.. | objects | select(.id? == "omarchy.power")] | .[0] | [.a, .b, .enabled]')" '[3,null,false]'
+check "...and only its own: a hosted widget can't save another widget's entry, or the bar's" \
+  "$(wt hostedSaveAs omarchy.power bar "$(b64 '{"_hijack": 1}')"),$(sleep 0.8; file .bar._hijack)" "false,null"
+cp "$dir/before-hosted.json" "$cfgfile"; sleep 0.8
+# A file others can read (one Transom 0.2 wrote, or an editor's): made
+# private when it's read, not only at the next save, which would keep that
+# readable version beside it for good.
+chmod 644 "$cfgfile"; jq '._private = 1' "$cfgfile" > "$dir/p.json"; cat "$dir/p.json" > "$cfgfile"; sleep 1.2
+check "a file others can read is made private when it's read, not only at the next save" "$(stat -c %a "$cfgfile")" "600"
 cp "$dir/before-hosted.json" "$cfgfile"; sleep 0.8
 # Reads too slow for a while (a busy login): said once they count, then the
 # file is read again a few times, so it shows when the load has passed,
@@ -1345,6 +1382,14 @@ for _ in $(seq 80); do st '.problem' | grep -q 'another file' && break; sleep 0.
 check "a drop on a bar that showed no file shows the defaults until the new file is read, never an older file's layout" "$shown" "false"
 cp "$dir/before-l6.json" "$cfgfile"; sleep 1.2
 ipc transom set bar '{"locked": null}' >/dev/null; sleep 0.8
+# A change something waits on writes at once, though others wait for their
+# quiet moment: "Transom settings…" on no file makes it from the defaults,
+# then opens it.
+rm "$cfgfile"; sleep 0.8; wt saveDelay 1500 >/dev/null; : > "$dir/calls.txt"
+wt openFile >/dev/null; sleep 0.7
+check "a change something waits on (the file made to be opened) is written at once, not after the quiet moment" \
+  "$([ -e "$cfgfile" ] && echo made),$(grep -c -x -F "omarchy-launch-editor $cfgfile" "$dir/calls.txt")" "made,1"
+wt saveDelay 0 >/dev/null; cp "$dir/before-l6.json" "$cfgfile"; sleep 1
 # A file the save can't use that the watcher never saw (behind a replaced
 # symlink): the save's own read refuses it, and nothing is written over.
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$dir/target3.json"
@@ -1516,6 +1561,15 @@ drawer omaplug; answers lands; click omarchy.clock
 check "done, though its command failed (past the deadline): marked all the same, from what the layout shows" "$(wt drawer)" 'omarchy.clock* omaplug'
 answers acts; click omarchy.clock; click omarchy.weather
 check "one that's built anyway (Omarchy 4.5 builds them all): only this bar changes" "$(asked),$(row omarchy.weather)" ",✓ omarchy.weather"
+# Put in the drawer, but the mark doesn't take (the command fails or is
+# dropped): asked once more, then said, since unticking couldn't take it
+# out again; unticked, it's left there.
+drawer omaplug; answers markfails; click omarchy.clock; sleep 1
+check "put in the drawer but the mark doesn't take: asked once more, then said" \
+  "$(verbs),$(wt drawer),$(grep -c "^notify-send .*isn't marked" "$dir/calls.txt")" "putBarWidget omarchy.clock|setBarWidget omarchy.clock|setBarWidget omarchy.clock,omarchy.clock omaplug,1"
+answers acts; click omarchy.clock
+check "...and unticked, it's left there (it isn't Transom's to take out)" "$(asked),$(wt drawer)" ",omarchy.clock omaplug"
+drawer omaplug
 touch "$dir/full"; click omarchy.clock; sleep 1; rm "$dir/full"
 check "a change that couldn't be saved asks Omarchy for nothing" "$(asked),$(wt drawer)" ",omaplug"
 wt catalogue "+omarchy.clock,+omarchy.weather" >/dev/null

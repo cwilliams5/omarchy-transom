@@ -249,7 +249,24 @@ Item {
         console.warn("transom: Omarchy didn't put " + id + " in the top bar's drawer (is a clone of it on the top bar?)")
         return
       }
-      root.shellCall(["omarchy-shell", "shell", "setBarWidget", id, Hosting.MARK, JSON.stringify(Hosting.OWN_ID), JSON.stringify({ section: "tray" })])
+      root.markInDrawer(id, true)
+    })
+  }
+
+  // The mark, judged as the put is: by the layout once the command is over.
+  // Not there (the command failed, was dropped, or timed out): asked once
+  // more, then said, since without it unticking can't take the widget out
+  // again and its hidden copy would run on.
+  function markInDrawer(id, again) {
+    root.shellCall(["omarchy-shell", "shell", "setBarWidget", id, Hosting.MARK, JSON.stringify(Hosting.OWN_ID), JSON.stringify({ section: "tray" })], function() {
+      if (Hosting.placedHere(root.topBarLayout, id) || root.topBarPlace(id) !== "drawer") return
+      if (again) {
+        root.markInDrawer(id, false)
+        return
+      }
+      console.warn("transom: " + id + " is in the top bar's drawer but couldn't be marked as Transom's; unticking won't take it out")
+      notices.run(["notify-send", "-a", "Transom", "A widget Transom put in the top bar's drawer isn't marked",
+        id + " is in the drawer, but Omarchy didn't take Transom's mark on it, so unticking it here won't take it out: drag it off the drawer to remove it."], { deadline: 5 })
     })
   }
 
@@ -685,7 +702,14 @@ Item {
       if (problem === "" || problem === root.notifiedProblem) return
       root.notifiedProblem = problem
       console.warn("transom: " + root.configPath + ": " + problem)
-      var effect = root.settingsError !== "" ? "Changes from the menus are paused until it's fixed." : "Changes from the menus can't be saved."
+      // A change that wasn't saved pauses nothing (the next one is tried):
+      // said as that, not as a problem with the file.
+      if (root.settingsError === "") {
+        notices.run(["notify-send", "-a", "Transom", "A change to Transom's settings wasn't saved", root.configPath + ": " + problem + "."], { deadline: 5 })
+        return
+      }
+      var waitsForRead = problem === root.readProblem("slow") || problem === root.readProblem("unreadable")
+      var effect = waitsForRead ? "Changes from the menus are paused until it can be read; Transom tries again." : "Changes from the menus are paused until it's fixed."
       notices.run(["notify-send", "-a", "Transom", "Transom's settings file has a problem", root.configPath + ": " + problem + ". " + effect], { deadline: 5 })
     }
   }
@@ -734,6 +758,11 @@ Item {
 
   readonly property string readScript: root.pluginDir + "/src/read-capped"
   readonly property int configCap: 262144
+  // Read up to 1 MB, though a save never writes past configCap: a file an
+  // older Transom wrote past it (0.3.0 could, the marketplace reviewer's
+  // finding) is still read and shown, and a change to it says it would be
+  // too big, rather than the file being refused for good.
+  readonly property int configReadCap: 1048576
   // The file has been read once: the bars wait for it, so a taskbar saved
   // as hidden (or a layout of its own) doesn't flash up as the defaults.
   property bool settingsRead: false
@@ -757,7 +786,7 @@ Item {
   // A read that isn't "ok" or "missing", as a problem.
   function readProblem(state) {
     if (state === "notfile") return "it isn't a regular file (a pipe, a device or a folder?)"
-    if (state === "large") return "it's over " + (root.configCap / 1024) + " KB"
+    if (state === "large") return "it's over " + (root.configReadCap / 1024) + " KB"
     if (state === "notutf8") return "it isn't UTF-8 text (a character saved in another encoding?)"
     if (state === "slow") return "reading it took too long"
     return "it couldn't be read"
@@ -776,7 +805,7 @@ Item {
   CappedRead {
     id: watchRead
     path: root.configPath
-    cap: root.configCap
+    cap: root.configReadCap
     script: root.readScript
     digest: true
     onDone: function(state, text, digest) { root.takeUserRead(state, text, digest) }
@@ -852,8 +881,14 @@ Item {
     if (file !== null) root.viewFile = file
     if (state === "ok") {
       root.userConfigExists = true
-      if (root.applyUserText(text) && root.settingsError === "" && root.queuedEdits.length > 0)
-        root.layout = root.withQueued(root.layout)
+      if (root.applyUserText(text)) {
+        // Text Transom didn't just write (at start, or someone else's
+        // edit): made private now, as every save makes it, rather than at
+        // the next save (a file an older Transom or an editor left readable
+        // by others, and the version a save would keep beside it).
+        notices.run(["chmod", "go-rwx", "--", root.configPath], { deadline: 2 })
+        if (root.settingsError === "" && root.queuedEdits.length > 0) root.layout = root.withQueued(root.layout)
+      }
       return
     }
     root.layoutText = ""
@@ -997,7 +1032,7 @@ Item {
   CappedRead {
     id: saveRead
     path: root.configPath
-    cap: root.configCap
+    cap: root.configReadCap
     script: root.readScript
     digest: true
     onDone: function(state, text, digest) {
