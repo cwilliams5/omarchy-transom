@@ -1283,8 +1283,8 @@
   {
     "name": "sd-answer-wrong-workspace",
     "file": "src/widgets/ShowDesktop.qml",
-    "find": "after[p.workspace] = (after[p.workspace] || []).filter(",
-    "replace": "after[root.workspaceId] = (after[root.workspaceId] || []).filter(",
+    "find": "      after[workspace] = (after[workspace] || []).filter(",
+    "replace": "      after[root.workspaceId] = (after[root.workspaceId] || []).filter(",
     "why": "a restore's answer cuts the record of whichever workspace shows by then"
   },
   {
@@ -2004,8 +2004,8 @@
   {
     "name": "wait-edits-hidden-by-read",
     "file": "src/Service.qml",
-    "find": "        if (root.settingsError === \"\" && root.queuedEdits.length > 0) root.layout = root.withQueued(root.layout)\n",
-    "replace": "",
+    "find": "      if (root.applyUserText(text) && root.settingsError === \"\" && root.queuedEdits.length > 0)\n        root.layout = root.withQueued(root.layout)\n",
+    "replace": "      root.applyUserText(text)\n",
     "why": "a click waiting to be saved vanishes from the bar when the file is read meanwhile"
   },
   {
@@ -2137,7 +2137,7 @@
   {
     "name": "private-flag-refused",
     "file": "src/read-capped",
-    "find": "[[ ${1-} == --private ]] && shift\n",
+    "find": "    --private) private=1; shift ;;\n",
     "replace": "",
     "why": "after an update from 0.3.0 (its shell still running), every save is said to have failed until the shell restarts"
   },
@@ -2221,8 +2221,8 @@
   {
     "name": "writer-killed-early",
     "file": "src/CappedWrite.qml",
-    "find": "proc.command = [\"timeout\", \"-k\", \"3\", \"5\", \"bash\"",
-    "replace": "proc.command = [\"timeout\", \"-k\", \"1\", \"5\", \"bash\"",
+    "find": "proc.command = [\"timeout\", \"-k\", \"3\", \"5\", writer.script, ",
+    "replace": "proc.command = [\"timeout\", \"-k\", \"1\", \"5\", writer.script, ",
     "why": "the writer is killed a second after its stop, not three (Overherd's accepted grace), which can cut its check after the swap"
   },
   {
@@ -2248,8 +2248,8 @@
   },
   {
     "name": "private-on-read-skipped",
-    "file": "src/Service.qml",
-    "find": "        notices.run([\"chmod\", \"go-rwx\", \"--\", root.configPath], { deadline: 2 })\n",
+    "file": "src/read-capped",
+    "find": "if [ -n \"$private\" ]; then\n  mode=$(stat -L -c %a /proc/self/fd/3) || exit 6\n  case $mode in *00) ;; *) chmod go-rwx /proc/self/fd/3 2>/dev/null ;; esac\nfi\n",
     "replace": "",
     "why": "a file others can read stays readable until a save, and that save keeps the readable version beside it for good"
   },
@@ -2261,25 +2261,11 @@
     "why": "a change that wasn't saved is notified as a problem with the file"
   },
   {
-    "name": "tray-menu-uncapped",
-    "file": "src/TrayModel.js",
-    "find": "  for (var i = 0; i < count && i < MENU_ROWS; i++) rows.push(values[i])\n",
-    "replace": "  for (var i = 0; i < count; i++) rows.push(values[i])\n",
-    "why": "a tray app's huge menu is drawn whole, a row and an icon lookup per entry on the shell's main thread"
-  },
-  {
     "name": "sd-record-released-unchecked",
     "file": "src/widgets/ShowDesktop.qml",
     "find": "return p.back.indexOf(address) < 0 || stillDown(address) })",
     "replace": "return p.back.indexOf(address) < 0 })",
     "why": "show desktop lets go of a window Hyprland didn't bring back, though its record may be the window's only way back"
-  },
-  {
-    "name": "minimize-failed-list-taken",
-    "file": "minimize",
-    "find": "  clients=$(hq clients -j) || return 1\n  tags=$(jq -r --arg address \"$address\" '.[] | select(.address == $address) | (.tags // [])[]' <<<\"$clients\") || return 1\n",
-    "replace": "  clients=$(hq clients -j)\n  tags=$(jq -r --arg address \"$address\" '.[] | select(.address == $address) | (.tags // [])[]' <<<\"$clients\")\n",
-    "why": "a window list that couldn't be read is taken for no old tags: the window gets a second home"
   },
   {
     "name": "swap-gone-said-noswap",
@@ -2308,5 +2294,61 @@
     "find": "    if (now === true) root.saveNow = true\n",
     "replace": "",
     "why": "a change something waits on (the file made to be opened, a widget put in the drawer) waits for the quiet moment"
+  },
+  {
+    "name": "private-always",
+    "file": "src/read-capped",
+    "find": "  case $mode in *00) ;; *) chmod go-rwx /proc/self/fd/3 2>/dev/null ;; esac\n",
+    "replace": "  chmod go-rwx /proc/self/fd/3 2>/dev/null\n",
+    "why": "the file is chmodded on every read: each makes a change event, the watcher reads again, and a broken file is read in a loop"
+  },
+  {
+    "name": "read-private-not-asked",
+    "file": "src/CappedRead.qml",
+    "find": "reader.makePrivate ? [\"--private\"] : []",
+    "replace": "[]",
+    "why": "a file others can read stays readable until a save, and that save keeps the readable version beside it"
+  },
+  {
+    "name": "write-cap-as-save-cap",
+    "file": "src/Service.qml",
+    "find": "    cap: root.configReadCap\n    script: root.pluginDir + \"/src/write-swap\"",
+    "replace": "    cap: root.configCap\n    script: root.pluginDir + \"/src/write-swap\"",
+    "why": "a file over 256 KB whose next save fits is checked short, said to be changing, and never saved"
+  },
+  {
+    "name": "writer-behind-shell",
+    "file": "src/CappedWrite.qml",
+    "find": "proc.command = [\"timeout\", \"-k\", \"3\", \"5\", writer.script, ",
+    "replace": "proc.command = [\"timeout\", \"-k\", \"3\", \"5\", \"bash\", \"-c\", \"\\\"$@\\\"\", \"write-swap\", writer.script, ",
+    "why": "a shell between the deadline and the writer dies at the stop, so the kill never comes and a writer past its swap runs on with no deadline"
+  },
+  {
+    "name": "sd-prune-one-slot",
+    "file": "src/widgets/ShowDesktop.qml",
+    "find": "        var pending = Object.assign({}, root.pruneFor)\n",
+    "replace": "        var pending = {}\n",
+    "why": "a restore on another workspace within a moment overwrites the first's judging: its windows stay recorded though they're back"
+  },
+  {
+    "name": "minimize-list-status-ignored",
+    "file": "minimize",
+    "find": "bash -c 'set -o pipefail; hyprctl \"$@\" | head -c 4194304'",
+    "replace": "bash -c 'hyprctl \"$@\" | head -c 4194304'",
+    "why": "a hyprctl that failed after printing the whole list counts as an answer"
+  },
+  {
+    "name": "minimize-list-failure-taken",
+    "file": "minimize",
+    "find": "  clients=$(hq clients -j) || return 1\n",
+    "replace": "  clients=$(hq clients -j)\n",
+    "why": "a window list that couldn't be read is taken for no old tags: the window gets a second home"
+  },
+  {
+    "name": "minimize-cut-list-taken",
+    "file": "minimize",
+    "find": "<<<\"$clients\") || return 1\n",
+    "replace": "<<<\"$clients\")\n",
+    "why": "a list cut short (not whole JSON) is taken for no old tags"
   }
 ]

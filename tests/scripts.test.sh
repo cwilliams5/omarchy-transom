@@ -13,14 +13,21 @@ check() { if [ "$2" = "$3" ]; then echo "ok - $1"; else echo "not ok - $1"; echo
 # hyprctl: the active window and clients from fixture files; dispatches
 # logged, answered "ok" unless the request contains $DISPATCH_FAILS.
 # HYPR_HANGS: "clients" never answers (sleeps past every deadline).
-# CLIENTS_FAIL_SECOND: the second "clients" prints half a list and fails.
+# CLIENTS_SECOND: how the second "clients" answers: half (half a list, then
+# fails), whole (the whole list, then fails), cut (half a list, exit 0).
 # HYPR_STUBBORN: the same, ignoring the polite stop (only a kill ends it).
 cat > "$dir/bin/hyprctl" <<EOF
 #!/bin/bash
 case "\$1" in
   activewindow) cat "$dir/active.json" ;;
   clients) [ -n "\${HYPR_STUBBORN:-}" ] && { trap '' TERM; sleep 6; }; [ -n "\${HYPR_HANGS:-}" ] && sleep 5
-    if [ -n "\${CLIENTS_FAIL_SECOND:-}" ]; then n=\$(( \$(cat "$dir/ccount" 2>/dev/null || echo 0) + 1 )); echo \$n > "$dir/ccount"; [ \$n = 2 ] && { echo '[{"address":'; exit 1; }; fi
+    if [ -n "\${CLIENTS_SECOND:-}" ]; then n=\$(( \$(cat "$dir/ccount" 2>/dev/null || echo 0) + 1 )); echo \$n > "$dir/ccount"
+      if [ \$n = 2 ]; then case "\$CLIENTS_SECOND" in
+        half) echo '[{"address":'; exit 1 ;;
+        whole) cat "$dir/clients.json"; exit 1 ;;
+        cut) echo '[{"address":'; exit 0 ;;
+      esac; fi
+    fi
     cat "$dir/clients.json" ;;
   repl)
     echo "repl \$2" >> "$dir/dispatches.txt"; echo ok ;;
@@ -54,8 +61,8 @@ check "minimize another window: no jump to its workspace (R1-M6)" "$(grep -c 'hl
 check "...its old minimized-from tag is replaced" "$(grep -c -- '-omarchy-minimized-from-1' "$dir/dispatches.txt"),$(grep -c '+omarchy-minimized-from-3' "$dir/dispatches.txt")" "1,1"
 
 : > "$dir/dispatches.txt"
-rm -f "$dir/ccount"; : > "$dir/dispatches.txt"; CLIENTS_FAIL_SECOND=1 "$repo/minimize" 0xb2; status=$?
-check "the window list failing when its old tags are read: nothing tagged or moved (no second home)" "$status,$(wc -l < "$dir/dispatches.txt")" "1,0"
+got=""; for how in half whole cut; do rm -f "$dir/ccount"; : > "$dir/dispatches.txt"; CLIENTS_SECOND=$how "$repo/minimize" 0xb2; got="$got$?:$(wc -l < "$dir/dispatches.txt") "; done
+check "the window list unreadable when its old tags are read (failed, failed after a whole list, cut short): nothing tagged or moved, each time" "$got" "1:0 1:0 1:0 "
 : > "$dir/dispatches.txt"
 DISPATCH_FAILS="+omarchy-minimized-from" "$repo/minimize" 0xb2; status=$?
 check "the tag refused: the window isn't moved (it would have no way back)" "$status,$(grep -c 'special:minimized' "$dir/dispatches.txt")" "1,0"
@@ -150,6 +157,13 @@ printf '{"a": "caf\xe9"}\n' > "$dir/rc/latin1.json"; printf '{"a": "caf\xc3\xa9 
 check "...as Transom 0.3.0's shell asked for it (--private), still running after an update until the shell restarts: the file" \
   "$(rc --private "$dir/rc/ok.json" 100 | od -c | head -2 | tail -1 | tr -s ' ')" "$(printf '{"a": 1}\n\n|0\n' | od -c | head -2 | tail -1 | tr -s ' ')"
 check "...bytes that aren't UTF-8 text: refused (7), nothing printed" "$(rc "$dir/rc/latin1.json" 100)" "|7"
+# --private (Transom's own file): what was read is made private if it wasn't,
+# and nothing is done to one that is (a chmod that changes nothing still
+# makes a change event the watcher would read again).
+printf '{"p": 1}\n' > "$dir/rc/open.json"; chmod 644 "$dir/rc/open.json"
+check "...--private: a file others could read is made private, and printed as it is" "$(rc --private "$dir/rc/open.json" 100 | head -1),$(stat -c %a "$dir/rc/open.json")" '{"p": 1},600'
+c0=$(stat -c %Z "$dir/rc/open.json"); sleep 1.1; rc --private "$dir/rc/open.json" 100 >/dev/null
+check "...and one already private is left alone (its change time doesn't move)" "$(stat -c %Z "$dir/rc/open.json")" "$c0"
 # Every malformed form, not only a stray byte: past U+10FFFF, a 5-byte
 # form, a surrogate, an overlong (glibc's UTF-8 decoder took the first two).
 bad=""; for seq in '\xf4\x90\x80\x80' '\xf8\x88\x80\x80\x80' '\xed\xa0\x80' '\xc0\xaf'; do printf "{\"a\": \"$seq\"}" > "$dir/rc/bad.json"; bad="$bad$(rc "$dir/rc/bad.json" 100)"; done
@@ -208,11 +222,20 @@ nok=$(grep -n -E '"timeout", ("[0-9]|String\()|timeout [0-9]' "$repo/minimize" "
 check "every timeout kills a helper that ignores its stop (-k)" "$nok" ""
 uncapped=""
 for f in "$repo"/src/*.qml "$repo"/src/*/*.qml; do
-  # A collector of read-capped's output (CappedRead) is capped by that script.
-  n=$(grep -c 'StdioCollector' "$f"); c=$(grep -c -e 'head -c' -e 'read-capped' "$f")
+  # A collector of read-capped's output (CappedRead) is capped by that script;
+  # one marked "output-capped:" is a line its helper builds itself.
+  n=$(grep -c 'StdioCollector' "$f"); c=$(grep -c -e 'head -c' -e 'read-capped' -e 'output-capped:' "$f")
   [ "$n" -gt "$c" ] && uncapped+="$(basename "$f") "
 done
 check "every collected helper output is cut at the source (head -c)" "$uncapped" ""
+# The writer is what its deadline watches (no shell between, CappedWrite),
+# so a writer that ignores the stop (it does from its swap until its check
+# is done) is still killed 3 s later. A shell between would die at the stop,
+# and timeout, its child gone, would never send the kill.
+direct=$(grep -c '"timeout", "-k", "3", "5", writer.script, ' "$repo/src/CappedWrite.qml")
+printf '#!/bin/sh\ntrap "" TERM\nsleep 20\n' > "$dir/stubborn"; chmod +x "$dir/stubborn"
+start=$(date +%s); timeout -k 3 1 "$dir/stubborn"; took=$(( $(date +%s) - start ))
+check "the writer runs directly under its deadline, so one that ignores the stop is killed 3 s later" "$direct,$(( took < 8 ))" "1,1"
 # The deadline covers the whole pipeline, its reader included: one inside
 # a bash -c pipeline leaves the reader waiting on anything that kept the
 # output open (the marketplace reviewer's #16241).

@@ -709,7 +709,7 @@ Item {
         return
       }
       var waitsForRead = problem === root.readProblem("slow") || problem === root.readProblem("unreadable")
-      var effect = waitsForRead ? "Changes from the menus are paused until it can be read; Transom tries again." : "Changes from the menus are paused until it's fixed."
+      var effect = waitsForRead ? "Changes from the menus are paused until it can be read: Transom reads it again a few times, and on any change to it or click." : "Changes from the menus are paused until it's fixed."
       notices.run(["notify-send", "-a", "Transom", "Transom's settings file has a problem", root.configPath + ": " + problem + ". " + effect], { deadline: 5 })
     }
   }
@@ -804,6 +804,9 @@ Item {
   }
   CappedRead {
     id: watchRead
+    // Made private when read, if it isn't (one an older Transom or an
+    // editor left readable by others, and what a save would keep beside it).
+    makePrivate: true
     path: root.configPath
     cap: root.configReadCap
     script: root.readScript
@@ -881,14 +884,8 @@ Item {
     if (file !== null) root.viewFile = file
     if (state === "ok") {
       root.userConfigExists = true
-      if (root.applyUserText(text)) {
-        // Text Transom didn't just write (at start, or someone else's
-        // edit): made private now, as every save makes it, rather than at
-        // the next save (a file an older Transom or an editor left readable
-        // by others, and the version a save would keep beside it).
-        notices.run(["chmod", "go-rwx", "--", root.configPath], { deadline: 2 })
-        if (root.settingsError === "" && root.queuedEdits.length > 0) root.layout = root.withQueued(root.layout)
-      }
+      if (root.applyUserText(text) && root.settingsError === "" && root.queuedEdits.length > 0)
+        root.layout = root.withQueued(root.layout)
       return
     }
     root.layoutText = ""
@@ -1031,6 +1028,9 @@ Item {
 
   CappedRead {
     id: saveRead
+    // Made private when read, if it isn't (one an older Transom or an
+    // editor left readable by others, and what a save would keep beside it).
+    makePrivate: true
     path: root.configPath
     cap: root.configReadCap
     script: root.readScript
@@ -1045,7 +1045,10 @@ Item {
   CappedWrite {
     id: saveWrite
     path: root.configPath
-    cap: root.configCap
+    // The read cap: the helper checks the version it replaces against the
+    // save's read, which can be bigger than a save may write (that cap is
+    // kept before any write, Settings.overCap).
+    cap: root.configReadCap
     script: root.pluginDir + "/src/write-swap"
     onDone: function(state, identity) { if (root.saveStep === "write") root.saveAfterWrite(state, identity) }
   }

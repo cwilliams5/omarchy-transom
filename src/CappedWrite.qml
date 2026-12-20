@@ -38,10 +38,13 @@ Item {
     writer.waiting = true
     writer.text = text
     proc.stdinEnabled = true
-    // The deadline wraps the whole pipeline; its one line of output is cut
-    // at the source (rule 20). Its stdin reaches the helper.
-    proc.command = ["timeout", "-k", "3", "5", "bash", "-c", "set -o pipefail; \"$@\" | head -c 64", "write-swap",
-      writer.script, writer.path, String(digest), String(Settings.utf8Length(text)), String(writer.cap)]
+    // The helper itself is what the deadline watches (no shell between),
+    // so its stop reaches it and the kill comes 3 s later if it ignores
+    // the stop (it does from its swap until its check is done): a shell in
+    // between would die at the stop, and the kill would never come. Its
+    // output is one line it builds itself (a file's identity), so there's
+    // nothing to cut. Its stdin reaches it.
+    proc.command = ["timeout", "-k", "3", "5", writer.script, writer.path, String(digest), String(Settings.utf8Length(text)), String(writer.cap)]
     proc.running = true
     backstop.restart()
     return true
@@ -61,6 +64,7 @@ Item {
 
   Process {
     id: proc
+    // output-capped: write-swap prints one line it builds itself (an identity).
     stdout: StdioCollector { id: out }
     // The whole text, then end of input.
     onStarted: {

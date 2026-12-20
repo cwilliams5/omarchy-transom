@@ -142,34 +142,44 @@ Item {
       // weren't read back yet.
       root.bar.restoreWindows(back, workspace, function(ok) {
         if (!ok || root.minimizeClicks !== clicks) return
-        root.pruneFor = { back: back, workspace: workspace, clicks: clicks }
+        // One per workspace: a restore on another workspace meanwhile
+        // waits for its own judging.
+        var pending = Object.assign({}, root.pruneFor)
+        pending[workspace] = { back: back, clicks: clicks }
+        root.pruneFor = pending
         prune.interval = root.pruneMs
         prune.restart()
       })
     }
   }
 
-  // A restore Hyprland took: what it brought back leaves the record.
-  property var pruneFor: null
+  // Restores Hyprland took, by workspace: what each brought back leaves the
+  // record.
+  property var pruneFor: ({})
   property int pruneMs: 1000
   Timer {
     id: prune
     onTriggered: root.pruneRecord()
   }
   function pruneRecord() {
-    var p = root.pruneFor
-    root.pruneFor = null
-    if (!p || root.minimizeClicks !== p.clicks) return
+    var pending = root.pruneFor
+    root.pruneFor = ({})
     var list = root.toplevels
-    var stillDown = function(address) {
-      for (var i = 0; i < list.length; i++) {
-        var window = TasksModel.describe(list[i])
-        if (window.address === address) return TasksModel.restorable(window, p.workspace)
-      }
-      return false
-    }
     var after = Object.assign({}, root.minimizedByUs)
-    after[p.workspace] = (after[p.workspace] || []).filter(function(address) { return p.back.indexOf(address) < 0 || stillDown(address) })
+    for (var key in pending) {
+      var p = pending[key]
+      // A click that minimized since recorded these windows again.
+      if (root.minimizeClicks !== p.clicks) continue
+      var workspace = Number(key)
+      var stillDown = function(address) {
+        for (var i = 0; i < list.length; i++) {
+          var window = TasksModel.describe(list[i])
+          if (window.address === address) return TasksModel.restorable(window, workspace)
+        }
+        return false
+      }
+      after[workspace] = (after[workspace] || []).filter(function(address) { return p.back.indexOf(address) < 0 || stillDown(address) })
+    }
     root.minimizedByUs = after
   }
 

@@ -964,13 +964,67 @@ a live check, the full mutation check on the final commit, and one push.
       `readRecoveries`, `pruneFor`, `configReadCap` (a constant); flags
       added: none.
     - Tests: node 158, scripts 85, widget 285; 330 mutations.
+  - 22:55 the full mutation run started (two workers), then stopped at
+    23:55: R15 needed code changes, so it couldn't be the final commit's.
+  - 23:50 R15, one fresh reviewer on R14's delta (`8ca8d98..391a9ad`,
+    `transom-review15-delta.md`): **one High and three Mediums, all in R14's
+    own new code**, each checked by the author; fixed on `r15-fixes`, each
+    with a check (failing by its mutation, the tray's by an offscreen
+    measurement):
+    - [x] **R15-D1 (High) The chmod on read looped while the file had a
+      problem**: `applyUserText` says true for every read of a broken file,
+      and a chmod that changes nothing still makes a change event the
+      watcher reads again (the reviewer saw 78 alternating runs in the
+      mutation run's own widget test). Now `read-capped --private` makes
+      the descriptor it read private, and only when group or other bits
+      are set: no event for a private file, no loop, and it's the very file
+      read (R15-L4 too). The runner's `chmod` and its allowance in "nothing
+      else ran" are gone. Mutations `private-always`, `read-private-not-asked`;
+      one re-pointed.
+    - [x] **R15-D2 The tray cap made a filling menu quadratic**: a JS array
+      of capped rows rebuilt every row at each entry the app added (20,100
+      rows for 200 entries, about 2 s on the main thread). Back to
+      Quickshell's list model, each delegate a Loader that makes a row only
+      for the first 200: measured offscreen, 1,000 entries one at a time
+      make 200 rows in 86 ms, sized right after layout. `menuRows` is gone
+      (`tray-menu-uncapped` with it); the call site stays by reading.
+    - [x] **R15-D3 A file over 256 KB whose next save fits was "changing"**:
+      the writer checked the version it replaces only up to the 256 KB it
+      was given. It gets the read cap; the save cap is kept before any
+      write (`overCap`). Mutation `write-cap-as-save-cap`.
+    - [x] **R15-D4 The writer's kill never came**: with `bash -c` between,
+      the shell died at the stop and `timeout` never sent the kill, so
+      R14-L7 did nothing. The writer now runs directly under `timeout -k 3
+      5` (Overherd's shape); its one line of output is its own (marked
+      `output-capped:` for the static check). A static check and a stand-in
+      that ignores the stop (killed by 4 s). Mutations `writer-behind-shell`;
+      `writer-killed-early` re-pointed (testable now).
+    - [x] R15-L1 `minimize`'s fixture told its guards apart only together:
+      three answers now (failed, failed after a whole list, cut with exit
+      0), and a mutation per guard.
+    - [x] R15-L2 show desktop's pending prune was one slot: one per
+      workspace. Mutation `sd-prune-one-slot`; one re-pointed.
+    - [x] R15-L5 the slow-read notification says how often it reads again.
+    - [x] Claims: rule 19's kill (true now), rule 23's "a change says it
+      would be too big" (only one that would leave it over), the tray's "a
+      huge menu can't stall"; `drop-unbinds` wasn't quite "equivalent"
+      (corrected above).
+    - Accepted: R15-L3 (a reload between the drawer's put and its mark
+      leaves it unmarked and unsaid: Omarchy has no put-with-a-mark, the
+      window is a moment, and the README says how to remove it); a mark
+      that lands after its second deadline gets the "isn't marked" notice
+      though it is (rare, and the notice says what to do); the depth cap
+      refuses the 9th submenu with a log line only.
+    - Tests: node 158, scripts 88, widget 288 (about 7 min a run); 336
+      mutations.
   - 22:50 the round's targeted mutants (R13's, stopped once R14's fixes
     made the full run due): 15 killed, 3 TIMEOUT (the widget suite now
     runs near `mutate.js`'s 6 min limit under load), and `drop-unbinds`
-    survived: equivalent since R13, as `""` matches nothing, so clearing
-    the binding at a drop behaves as keeping it (both drop a click made
-    before the new file shows); the R13-M1 bug needed both halves, and each
-    holds alone now. Dropped. `mutate.js`: a suite limit of 15 min, and it
+    survived: not caught by any check since R13, as `""` matches nothing,
+    so clearing the binding at a drop drops a click made before the new
+    file shows, as keeping it does (it differs only when the old file is
+    read again: kept, the click is saved there, which is right). The R13-M1
+    bug needed both halves, and each holds alone now. Dropped. `mutate.js`: a suite limit of 15 min, and it
     stops at the first suite that fails (a JS or shell mutant no longer
     waits for the widget test).
 - [ ] A fresh adversarial review of the whole save path and the ghost

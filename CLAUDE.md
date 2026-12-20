@@ -459,6 +459,10 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
       after it, it ignores the stop until the check and its clean-up are
       done (milliseconds; only the kill three seconds later could cut
       that short: `timeout -k 3 5`, as Overherd's accepted writer has it).
+      The writer runs directly under that deadline (`CappedWrite`): with a
+      shell between, the shell dies at the stop, `timeout` sees its child
+      gone and never sends the kill, and a writer past its swap would run
+      on with no deadline at all.
     - **A click is bound to the file the bar showed** (`viewFile`, the
       identity of the read the bar's settings came from, or of the file the
       last save made: `write-swap` prints it). A save whose own fresh read
@@ -477,10 +481,13 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
       update) before it's written (Cody chose the batching, 2026-12-17).
     The temporary file is private (0600, `mktemp`), so the file is after
     every save, as Omarchy's own `shell.json` is: it lists the user's
-    apps. A read of text Transom didn't just write (at start, someone
-    else's edit) makes the file private then too (`chmod go-rwx`), so a
-    file an older Transom or an editor left readable isn't readable until
-    the next save, nor is the version that save keeps beside it. A list setting
+    apps. Every read of it makes it private too if it isn't
+    (`read-capped --private`: on the descriptor read, so on that very
+    file, and only when group or other bits are set, since a chmod that
+    changes nothing still makes a change event the watcher would read
+    again), so a file an older Transom or an editor left readable isn't
+    readable until the next save, nor is the version that save keeps
+    beside it. A list setting
     (tray pins, hidden names and order, quick launch's apps) changes as a
     function of the list as read (`updateWidget(id, { key: function })`,
     `Settings.listEdit`): pin and unpin (which one is decided at the
@@ -570,8 +577,9 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
     (bash would drop them, shrinking the count): such a file is never
     taken for valid JSON. `transom.json` is read up to 1 MB though a save
     never writes past 256 KB (`configReadCap`, `configCap`): a file an
-    older Transom wrote past 256 KB (0.3.0 could) is shown, and a change to
-    it says it would be too big. The type is checked again on the descriptor
+    older Transom wrote past 256 KB (0.3.0 could) is shown; a change that
+    would leave it over 256 KB says so, and one that fits is saved (the
+    writer gets the read cap, so it checks the version it replaces whole). The type is checked again on the descriptor
     opened (a pipe swapped in after the first check is no file to print).
     Bytes that aren't UTF-8 (a hand edit saved as
     Latin-1) are refused too: the shell would decode them as U+FFFD, and
@@ -705,8 +713,12 @@ LICENSE, NOTICE       MIT; NOTICE carries Omarchy's MIT notice for the parts
   app's own click, and steps in only if the app did nothing. App menus are
   drawn by Transom: Qt's native menus can't open in Omarchy's shell. At
   most 200 entries of a level are drawn and 8 levels entered
-  (`TrayModel.menuRows`, `MENU_DEPTH`): the app fills its menu, and a huge
-  one would cost a row and an icon lookup each on the shell's main thread.
+  (`TrayModel.MENU_ROWS`, `MENU_DEPTH`): the app fills its menu, and a
+  huge one would cost a row and an icon lookup each on the shell's main
+  thread. The Repeater keeps Quickshell's own list model (an entry the app
+  adds makes one delegate and rebuilds nothing: a JS array of the capped
+  rows rebuilt them all at each entry, quadratic as a menu filled) and each
+  delegate is a Loader that makes a row only for the first 200.
 - **Omarchy's own widgets** come from `barWidgetRegistry` (injected by the
   host a moment after load). Omarchy's own only (`Hosting.canHost`, by
   `metadata.firstParty`), typed into the file or picked from the menu:
@@ -1003,7 +1015,7 @@ there and on a virtual second monitor).
   screen, nothing written outside temp folders):
   - `node tests/run.js` (157 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (85 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (88 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
@@ -1014,7 +1026,7 @@ there and on a virtual second monitor).
     disk that can't swap, a save landing mid-swap, a read-only file, a
     pipe, a stop before and after the swap, a link re-pointed, a file adopted by a dotfile manager), the compiled shader against a fresh build (where qsb 6.12.1 is installed), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (285 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (288 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -1040,7 +1052,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test, about a day: over three minutes a mutant) plants each of the 330 entries in
+    test: about 7 minutes a run, so about a day and a half on one worker, half that on two clones at once) plants each of the 336 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)
@@ -1074,7 +1086,8 @@ there and on a virtual second monitor).
     the file replaced, edited or missing during the wait). The list changes' call sites (`Tray.qml`, `QuickLaunch.qml`,
     `BarMenu.qml`: the model functions are tested in node, and the service
     path with a pin and a hide shaped like Tray's), the tray menu's cap
-    and depth at their call sites in `Tray.qml` (`menuRows` is tested),
+    and depth in `Tray.qml` (the Loader pattern measured offscreen: 200 rows
+    for 1,000 entries added one at a time, sized right after layout),
     `read-capped`'s second type check on the descriptor it opened (the swap
     it closes can't be timed in a test), `minimize`'s 4 MB cap on the
     window list, the agent watch's

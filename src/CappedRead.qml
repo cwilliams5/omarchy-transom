@@ -26,6 +26,9 @@ Item {
   property string script: ""
   // Each read also gives the digest of what it read (read-capped --digest).
   property bool digest: false
+  // Each read also makes the file private if it isn't (read-capped
+  // --private: Transom's own file only).
+  property bool makePrivate: false
   signal done(string state, string text, string digest)
 
   property bool again: false
@@ -38,7 +41,7 @@ Item {
     if (reader.path === "" || reader.script === "") return
     if (reader.waiting) { reader.again = true; return }
     reader.waiting = true
-    proc.command = ["timeout", "-k", "1", "2", reader.script].concat(reader.digest ? ["--digest"] : [], [reader.path, String(reader.cap)])
+    proc.command = ["timeout", "-k", "1", "2", reader.script].concat(reader.digest ? ["--digest"] : [], reader.makePrivate ? ["--private"] : [], [reader.path, String(reader.cap)])
     proc.running = true
     backstop.restart()
   }

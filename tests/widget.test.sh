@@ -487,7 +487,7 @@ ShellRoot {
     }
     function sdReset(chain: string, deadline: int, settle: int): string {
       fakeTaskbar.minimizes = []; fakeTaskbar.restores = []; fakeTaskbar.chainCommand = chain; fakeTaskbar.pendingDone = []
-      sd.chainDeadlineMs = deadline; sd.settleMs = settle; sd.workspaceId = 2; sd.minimizedByUs = ({}); sd.pruneMs = 300
+      sd.chainDeadlineMs = deadline; sd.settleMs = settle; sd.workspaceId = 2; sd.minimizedByUs = ({}); sd.pruneFor = ({}); sd.pruneMs = 300
       return "ok"
     }
     // Base64: qs ipc splits an argument at its commas.
@@ -778,6 +778,17 @@ sdreset "sleep 0.2" 5000 200; wt sdWindows "$open2" >/dev/null
 wt sdClick >/dev/null; sleep 0.8; wt sdWindows "$down" >/dev/null
 wt sdClick >/dev/null; wt sdWorkspace 3 >/dev/null; wt sdAnswer true >/dev/null; wt sdWindows "$open2" >/dev/null; sleep 0.6; wt sdWorkspace 2 >/dev/null
 check "...and lets go of the restore's own workspace, whichever shows by then" "$(sdst .record)" '[]'
+# Restores on two workspaces within a moment: each lets go of its own
+# windows (one pending judging per workspace, not one in all).
+sdreset "sleep 0.2" 5000 200
+both=$(windows "$(win 0xa 2 2 '[]' 1)" "$(win 0xb 2 2 '[]' 0)" "$(win 0xc 3 3 '[]' 2)")
+tag3='["omarchy-minimized-from-3"]'
+bothdown=$(windows "$(win 0xa -98 special:minimized "$tag" 1)" "$(win 0xb -98 special:minimized "$tag" 0)" "$(win 0xc -98 special:minimized "$tag3" 2)")
+wt sdWindows "$both" >/dev/null; wt sdClick >/dev/null; sleep 0.8; wt sdWorkspace 3 >/dev/null; wt sdClick >/dev/null; sleep 0.8
+wt sdWindows "$bothdown" >/dev/null; wt sdWorkspace 2 >/dev/null; wt sdClick >/dev/null; wt sdWorkspace 3 >/dev/null; wt sdClick >/dev/null
+wt sdAnswer true >/dev/null; wt sdWindows "$both" >/dev/null; sleep 0.6
+three=$(sdst .record); wt sdWorkspace 2 >/dev/null
+check "...two restores on two workspaces within a moment: each lets go of its own" "$three,$(sdst .record)" "[],[]"
 # Something opened between two clicks: the second minimizes it and keeps the
 # first click's windows, so the next brings all of them back (with the
 # taskbar buttons off, show desktop is their only way back).
@@ -1019,7 +1030,7 @@ check "no QML errors" "$(qml_errors)" ""
 # Omarchy's own Style reads a few Hyprland options (hyprctl -j getoption;
 # Omarchy 4.6 batches them, hyprctl -j --batch getoption ...):
 # read-only, and not Transom's. Anything else is a failure.
-check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j clients$' -e '^hyprctl -j getoption ' -e '^hyprctl -j --batch getoption [^;]*( ; getoption [^;]*)*$' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|chmod|trun|trun-hang|[^ ]*/read-capped|[^ ]*/write-swap)( |$)' -e '^timeout -k 3 5 bash$' "$dir/calls.txt" 2>/dev/null)" ""
+check "nothing else ran on the desktop" "$(grep -v -E -e '^hyprctl -j clients$' -e '^hyprctl -j getoption ' -e '^hyprctl -j --batch getoption [^;]*( ; getoption [^;]*)*$' -e '^notify-send ' -e '^timeout -k 1 [0-9.]+ (bash|hyprctl|omarchy-shell|notify-send|trun|trun-hang|[^ ]*/read-capped|[^ ]*/write-swap)( |$)' -e '^timeout -k 3 5 [^ ]*/write-swap( |$)' "$dir/calls.txt" 2>/dev/null)" ""
 # The real dispatch path (Service.qml), through the stand-in hyprctl, with
 # a good settings file again (the checks above leave it broken).
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$home/.config/omarchy/transom.json"; sleep 0.6
@@ -1170,6 +1181,12 @@ check "...fixed: the problem clears" "$(st .problem)" ""
 shown=$(st '[.problem, .locked] | @csv'); big=$(sha256sum < "$cfgfile"); ipc transom set bar '{"locked": false}' >/dev/null; sleep 1
 check "a file over the save cap but under the read cap (0.3.0 could write one): shown, and a change says it would be too big" \
   "$shown,$(st '.problem | test("would be over 256 KB")'),$([ "$(sha256sum < "$cfgfile")" = "$big" ] && echo same)" '"",true,true,same'
+# Over the save cap, but the next save fits (an editor indented it wider):
+# saved, the version it replaces checked whole (not said to be changing).
+node -e 'process.stdout.write(JSON.stringify({ center: [{ id: "tasks" }], right: [{ id: "tray" }], _list: Array(21000).fill("x") }, null, 4) + "\n")' > "$cfgfile"; sleep 1
+big0=$(wc -c < "$cfgfile"); ipc transom set bar '{"locked": true}' >/dev/null; sleep 1.5
+check "a file over the save cap whose next save fits: saved, not said to be changing" \
+  "$(( big0 > 262144 )),$(( $(wc -c < "$cfgfile") < 262144 )),$(file .bar.locked),$(st .problem)" "1,1,true,"
 printf '{ "center": [{ "id": "tasks" }], "right": [{ "id": "tray" }] }\n' > "$cfgfile"; sleep 0.8
 ipc transom set bar '{"locked": null}' >/dev/null; sleep 0.8
 # A save that would write more than the cap writes nothing: a compact file
@@ -1362,6 +1379,11 @@ cp "$dir/before-hosted.json" "$cfgfile"; sleep 0.8
 # readable version beside it for good.
 chmod 644 "$cfgfile"; jq '._private = 1' "$cfgfile" > "$dir/p.json"; cat "$dir/p.json" > "$cfgfile"; sleep 1.2
 check "a file others can read is made private when it's read, not only at the next save" "$(stat -c %a "$cfgfile")" "600"
+# A broken file is read a few times, not again and again: it's made private
+# only when it isn't (a chmod that changes nothing still makes a change
+# event, which the watcher would read again).
+: > "$dir/calls.txt"; printf '{ "center": [' > "$cfgfile"; sleep 2.5
+check "a broken file is read a few times at most, never in a loop" "$(( $(grep -c 'read-capped' "$dir/calls.txt") <= 4 ))" "1"
 cp "$dir/before-hosted.json" "$cfgfile"; sleep 0.8
 # Reads too slow for a while (a busy login): said once they count, then the
 # file is read again a few times, so it shows when the load has passed,
