@@ -34,7 +34,8 @@ case ${1:-check} in
     trap 'rm -rf -- "$tmp"' EXIT
     "$qsb" --qt6 -o "$tmp/tint.frag.qsb" "$src"
     sha256sum "$src" "$shipped" "$tmp/tint.frag.qsb"
-    if ! cmp -s "$shipped" "$tmp/tint.frag.qsb"; then
+    # Digests, not cmp: coreutils only (Arch's base image has no diffutils).
+    if [ "$(sha256sum < "$shipped")" != "$(sha256sum < "$tmp/tint.frag.qsb")" ]; then
       echo "shader-check: tint.frag.qsb isn't what $want builds from tint.frag" >&2
       exit 1
     fi
