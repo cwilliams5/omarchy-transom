@@ -1039,6 +1039,9 @@ check "...one that never reports back is given up on by the backstop, and the ne
 
 qml_errors() { grep -aE 'ReferenceError|TypeError|is not defined|Cannot assign|unavailable|Failed to load|Unable to assign' "$dir/log.txt" | grep -v qmlscanner || true; }
 check "no QML errors" "$(qml_errors)" ""
+# Nor a binding loop in Transom's own files (log noise a user and a
+# reviewer read; the drawer note's height once was one).
+check "no binding loops in Transom's QML" "$(grep -a 'Binding loop' "$dir/log.txt" | grep -c "$dir/repo/src/")" "0"
 # Omarchy's own Style reads a few Hyprland options (hyprctl -j getoption;
 # Omarchy 4.6 batches them, hyprctl -j --batch getoption ...):
 # read-only, and not Transom's. Anything else is a failure.

@@ -1092,6 +1092,22 @@ a live check, the full mutation check on the final commit, and one push.
   - [x] **The full mutation check on the final code: all 337 killed**
     (331 in the full run on `08719c6`; every entry the fixes since touched,
     rerun and killed). Tests: node 158, scripts 90, widget 291.
+  - [x] **Final live check of `c1ed8eb` with the maintainer** (2026-12-20
+    17:33-17:37), each part checked against the log and the files: a tray
+    app's menu opened (a submenu and back, an entry chosen); Weather
+    ticked into the drawer and taken out by its mark on untick, no "isn't
+    marked", the twelve drawer entries untouched; show desktop minimized
+    three windows (320 ms) and brought them back; six saves made six kept
+    copies, all 0600 as the file, nothing stray; a clear bar on a
+    wallpaper switch, then opaque again. No Transom errors, no crash.
+  - Known, for a later release: a QML "binding loop" warning on the drawer
+    note's `height` (`BarMenu.qml`, `height: visible ? implicitHeight + …`),
+    logged when the Omarchy widgets page opens, there since the note came
+    in (`1ec8e2f`). Harmless (the note lays out right); not reproduced
+    offscreen, in the harness or a plain Qt probe, so a fix can't be shown
+    yet (likely: `bottomPadding` instead of the height, the menu's column
+    skipping a hidden row anyway). A widget-test check now fails on any
+    binding loop in Transom's own files the harness does lay out.
   - 22:50 the round's targeted mutants (R13's, stopped once R14's fixes
     made the full run due): 15 killed, 3 TIMEOUT (the widget suite now
     runs near `mutate.js`'s 6 min limit under load), and `drop-unbinds`
