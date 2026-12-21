@@ -8,44 +8,48 @@ palette). The reasons below matter as much as the rules.
 This file is public with the repo: no personal details, nothing about the
 maintainer's work setup.
 
-## Status (2026-12-16)
+## Status (2026-12-20)
 
-Released and listed. 0.3.0 (2026-12-10, tag `v0.3.0`) is the latest
-release and the target of the open verification request,
-omacom/omarchy-plugin-marketplace#17761, which found one Medium (a save
-could write past the read cap). Until that's approved the listing stays on
-0.2.0 (`0c6072e`, #15885, approved-and-verified 2026-12-03; the first
-listing was #15342 at `eb20a13`) and shows "Update unverified". While the
-request is open, push only fixes for it: any later commit on main shows
-"Update unverified" again.
+Released and listed. 0.3.1 (2026-12-20, tag `v0.3.1`) is the latest
+release, for Omarchy 4.6 (tested with 4.6.1 and Hyprland 0.57.2), and the
+target of the open verification request
+omacom/omarchy-plugin-marketplace#17761 (filed at 0.3.0's `f477417`, whose
+one Medium, a save writing past the read cap, 0.3.1 fixes). Until that's
+approved the listing stays on 0.2.0 (`0c6072e`, #15885, approved-and-verified
+2026-12-03; the first listing was #15342 at `eb20a13`) and shows "Update
+unverified". While the request is open, push only fixes for it: any later
+commit on main shows "Update unverified" again.
 
-0.3.1, on branch `v0.3.1` (not released), is for Omarchy 4.6 (tested with
-4.6.1 and Hyprland 0.57.2) and takes everything since 0.3.0 in one release
-and one review cycle (the maintainer's call):
-- that Medium fixed (`Settings.overCap`);
+0.3.1 took everything since 0.3.0 in one release and one review cycle (the
+maintainer's call):
+- that Medium fixed (`Settings.overCap`), and files read up to 1 MB;
 - the save as the marketplace accepted it on Overherd 1.0.5 (rule 19): an
   atomic exchange that never loses another program's save, never deletes
   a version it replaced (kept as `.transom.json.kept-*`), and never lands
   in a file other than the one the click was made on; saves wait 2 s for a
-  quiet moment;
+  quiet moment; the file made private at the first read and every save;
 - Omarchy's widgets shown again on 4.6, through the top bar's drawer
-  (rule 1);
+  (rule 1), and only Omarchy's own hosted;
 - a clear bar that reads the wallpaper as Omarchy's does (its text color,
-  or the mist), sampling only still pictures;
+  or the mist), handed on as the very file checked;
 - `barHidden` and `sessionLocked` for hosted widgets; no false "no widget
   called" warnings; Agents never hosted;
 - ghost windows (closed, but still in Quickshell's list) left off the bar;
 - a dropped item held where it's seen, then eased (`ui/DragSettle.qml`);
-- "Transom settings…" opening the file again on 4.6.
+- "Transom settings…" opening the file again on 4.6;
+- capped tray menus, show desktop letting go only of windows that came
+  back, `minimize`'s window list capped, the shader's build checked by CI
+  (`dev/shader-check`).
+Its checks: strict-review rounds R13-R16, a full mutation check (all 337
+killed on the final code), a live check with the maintainer.
 
-What's left before the push, and the release steps: `docs/PLAN.md`, 0.3.1's
-unticked items. At the release, #17761's target commit moves to it.
-
-Earlier releases (0.1.0 to 0.3.0) and their strict reviews (R1-R12) are in
-`docs/PLAN.md`; the rules below carry what they taught. 0.2.1 went out
-without a verification request on purpose: the reviewer re-checks every
-new commit against the December 2026 rules, so 0.3.0 was built to them
-first and got the one request.
+`docs/PLAN.md` holds what's open, the maintainer's decisions and the
+accepted findings. Every earlier release (0.1.0 to 0.3.1) and every review
+round (R1-R16) is in its git history (the file as it was at `7ad7d3a`);
+the rules below carry what they taught. 0.2.1 went out without a
+verification request on purpose: the reviewer re-checks every new commit
+against the December 2026 rules, so 0.3.0 was built to them first and got
+the one request.
 
 Unreleased work stays on a branch until its release (rule 21).
 
