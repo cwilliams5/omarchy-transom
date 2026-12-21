@@ -13,8 +13,11 @@ quick launch, this workspace's windows, tray, show desktop.
 A second bar along the bottom of every screen, for people who think in
 taskbars. It's as tall as Omarchy's top bar and dresses like it: theme
 colors, font, and the clear, glassy or opaque background you picked for the
-top bar. Change the theme and it follows. (A transom is the horizontal bar
-across a window. This one sits across all of yours.)
+top bar. Change the theme and it follows. Clear, it reads the wallpaper under
+it, much as the top bar does: its text takes whichever theme color stands
+out there, and on a wallpaper too busy for either, a soft mist goes behind it.
+(A transom is the horizontal bar across a window. This one sits across all
+of yours.)
 
 ![The bar following nine Omarchy themes, its icons in each theme's accent color](media/themes.gif)
 
@@ -93,27 +96,37 @@ It's also listed in the Omarchy plugin marketplace:
 To get rid of it, switch it off rather than removing it: see "Top-bar
 widget".
 
+**Updating:** `omarchy plugin update io.github.cwilliams5.transom`, then
+`omarchy restart shell`. Until the shell restarts, the version you had keeps
+running beside the new one's files.
+
 Then, optionally:
 
 - **Put Omarchy's widgets on it:** right-click the bar, "Omarchy widgets",
-  tick the ones you want, and take them off the top bar (drag them off, or
-  remove them from `bar.layout` in `~/.config/omarchy/shell.json`).
+  tick the ones you want. Omarchy 4.6 only runs a widget while its own bar
+  has it, so ticking one also puts it in the top bar's drawer (hidden until
+  you hover the tray). One that's on show up there can be dragged into the
+  drawer.
 - **Add a start button:** tick "Omarchy menu" on the same page.
-- **Make Super+M minimize on every workspace** (Omarchy's only minimizes on
-  floating ones), in your Hyprland config:
+- **Turn off Omarchy's dock**, which the taskbar replaces:
+  `omarchy plugin disable omarchy.dock`. Omarchy's Super+M (and a title
+  bar's minimize button) keep minimizing to the taskbar. Leave the dock's
+  own visibility setting alone: `omarchy dock visibility off` also turns
+  Omarchy's minimize off and brings every minimized window back.
+- **On Omarchy 4.5, make Super+M minimize on every workspace** (4.5's own
+  minimized on floating workspaces only), in your Hyprland config:
 
   ```lua
   o.rebind("SUPER + M", "Minimize window to the taskbar",
     os.getenv("HOME") .. "/.config/omarchy/plugins/io.github.cwilliams5.transom/minimize")
   ```
-- **Turn off Omarchy's dock**, which the taskbar replaces:
-  `omarchy plugin disable omarchy.dock`.
 
 The out-of-the-box bar is deliberately plain: the taskbar buttons in the
 middle; the tray and show desktop on the right. Everything else is opt-in.
 
-**Tested with** Omarchy 4.5.0-3, Hyprland 0.56.2 and Quickshell 0.3.2, on one
-2x-scaled laptop screen and a virtual second monitor.
+**Tested with** Omarchy 4.6.1, Hyprland 0.57.2 and Quickshell 0.3.2, on one
+2x-scaled laptop screen (and on Omarchy 4.5.0-3 with Hyprland 0.56.2, there
+and on a virtual second monitor).
 
 **Dependencies:** none beyond Omarchy. Everything Transom runs ships with
 it: Hyprland (`hyprctl`), `jq`, `timeout`, `notify-send`,
@@ -121,11 +134,20 @@ it: Hyprland (`hyprctl`), `jq`, `timeout`, `notify-send`,
 Python 3 for the test tools in `dev/`, and Qt's shader compiler
 (`qt6-shadertools`) to rebuild the icon tint shader.
 
-**What it changes:** only its own settings file,
-`~/.config/omarchy/transom.json`. It never edits Omarchy's config itself
-(one click asks Omarchy to put its top-bar widget back; see "Top-bar
-widget"); moving widgets off the top bar or turning off the dock is up to
-you.
+**What it changes:** its own settings file,
+`~/.config/omarchy/transom.json`, and, only on two clicks in its bar menu,
+Omarchy's top-bar layout (`bar.layout` in `~/.config/omarchy/shell.json`),
+always through Omarchy's own commands, which write that file themselves:
+"Top-bar icon" puts Transom's widget back on the top bar, and ticking one
+of Omarchy's widgets puts it in the top bar's drawer, marked as placed by
+Transom (unticking takes out only a marked one). It never writes
+`shell.json` or anything else of Omarchy's itself. Beside `transom.json`,
+each save keeps the version it replaced as a hidden
+`.transom.json.kept-*` file that Transom never deletes (how to remove them:
+"Settings: where they live"); while it saves, a hidden temporary file sits
+there for a moment; a `transom.json.conflict-*` copy appears only in the
+rare case described in the same section. The rest, like moving other widgets or
+turning off the dock, is up to you.
 
 ## Uninstall
 
@@ -133,16 +155,25 @@ you.
 omarchy plugin remove io.github.cwilliams5.transom
 ```
 
+First, if you ticked any of Omarchy's widgets on the bar menu's "Omarchy
+widgets" page, untick them there: that takes the ones Transom put in the
+top bar's drawer out again. (Any left over afterwards stay in the drawer,
+working as Omarchy's own: drag them out, or delete their entries from
+`bar.layout.tray` in `~/.config/omarchy/shell.json`.)
+
 Then, if you want everything back as it was:
 
-- Delete your settings: `rm ~/.config/omarchy/transom.json`.
+- Delete your settings: `rm ~/.config/omarchy/transom.json`, and the old
+  versions kept beside it: `rm -f ~/.config/omarchy/.transom.json.kept-*
+  ~/.config/omarchy/transom.json.conflict-*` (see "Settings: where they
+  live").
 - If `~/.config/omarchy/shell.json` still lists `io.github.cwilliams5.transom`
   under `plugins` (installs from before the top-bar widget can keep it),
   delete that entry. Left there it does nothing.
 - Remove the Super+M line from your Hyprland config, if you added it
   (Omarchy's own Super+M comes back).
-- Put Omarchy's widgets back on the top bar (drag them in, or add them to
-  `bar.layout` in `~/.config/omarchy/shell.json`), and turn the dock back
+- Put Omarchy's widgets back on the top bar (drag them out of its drawer, or
+  add them to `bar.layout` in `~/.config/omarchy/shell.json`), and turn the dock back
   on if you turned it off: `omarchy plugin enable omarchy.dock`.
 
 ## Known limits
@@ -155,7 +186,8 @@ Then, if you want everything back as it was:
 - **The start button's menu** opens in the middle of the screen, as
   Omarchy's menu always does.
 - **Omarchy widgets on two bars** (two screens, or top and bottom): their
-  keyboard shortcuts open the first copy's panel.
+  keyboard shortcuts open the first copy's panel. On Omarchy 4.6 every one
+  here also sits in the top bar, at least in its drawer.
 - **Omarchy's bar at the bottom:** Transom always takes the bottom edge, so
   with Omarchy's "Bottom Bar" setting the two bars stack there, and with
   auto-hide on, Transom covers Omarchy's bar while it's up.
@@ -253,7 +285,7 @@ Right-click any empty part of the bar, including the sides of the taskbar:
 | ⤷ Windows-style left click | Its `replaceLeftClick` |
 | ⤷ Show hidden: *name* | One per hidden icon; brings it back |
 | Show desktop ✓ | Show or hide the show-desktop button |
-| Omarchy widgets › | A page listing Omarchy's own bar widgets: ✓ puts it on this bar. "· top bar" marks the ones also on Omarchy's bar. |
+| Omarchy widgets › | A page listing Omarchy's own bar widgets: ✓ puts it on this bar (and, on Omarchy 4.6, in the top bar's drawer if it isn't up there). Each row says where the top bar has it; see "Omarchy's own widgets". "· 2 blank" on this row counts the ones on this bar that Omarchy isn't running: the page fixes each with a click. |
 | Task manager | Omarchy's Activity (btop), as Super+Shift+T |
 | Transom settings… | Opens `transom.json` in the editor |
 
@@ -262,16 +294,57 @@ the bar the menu is on); the last two rows close it.
 
 While `transom.json` has a problem (invalid JSON, a section that isn't a
 list, an entry without an `id`, a file that's there but can't be read,
-isn't a regular file, or is over 256 KB), a first row says so and opens
+isn't a regular file, isn't UTF-8 text, or is over 1 MB), a first row says so and opens
 the file: nothing is saved over a file Transom couldn't fully read, so
 your edits are safe. A notification says what's wrong, once. A file that
 was only slow to read (a busy login) is read again a few seconds later
 before it counts as a problem, and so is the read a change is saved on: a
-change that still can't be saved is said until a save works. A change is
-checked after it's written: if the file then isn't what was written (a
-full disk can report a write as done), the menus say it wasn't saved.
+change that still can't be saved is said until a save works.
+
+A save never overwrites a change another program made: an editor, or a
+dotfile manager writing the file at the same moment. The new file is
+written beside the old one and reaches the disk first, then the two swap
+places in one step (Linux's atomic exchange), and Transom checks that what
+it replaced is the very file it read, holding what it read (a link
+re-pointed meanwhile, or the file replaced by a copy, counts as a change
+even with the same bytes). If another program saved in between, its
+version goes back, and Transom applies your change on top of it. On a disk
+that can't swap files that way, nothing is written, and the menus say so;
+a read-only `transom.json` isn't written either. Should two other programs
+both save during that same instant, the version that would be lost is kept
+beside the file (beside its target, if `transom.json` is a link) as
+`transom.json.conflict-<time>-<random>`, and a notification says so. A
+change made while another program had a different file there (a link
+re-pointed, the file replaced) isn't applied to that file: the menus say
+so, the bar shows the file that's there, and your next click changes it.
 `transom.json` is kept private to your account (0600), as Omarchy's own
-`shell.json` is: it lists your apps.
+`shell.json` is: it lists your apps. Each save makes it so (and the
+version it keeps beside the file), and so does Transom's first read of it
+after it starts (a file an older Transom left readable). A save never writes more than 256 KB (a change that would says
+so); a bigger file an older version wrote is still read, up to 1 MB.
+
+Changes are saved about two seconds after your last one, so a burst of
+clicks (stepping through the clock's formats, say) is one save; the bar
+shows each change at once. A change made in those two seconds is lost if
+the shell restarts, or a plugin update reloads Transom, before it's saved.
+
+**Old versions are kept, never deleted.** Each save keeps the version it
+replaced beside the file, as a hidden `.transom.json.kept-<date>-<time>-<random>`
+(about 2 KB each): an editor that still had the old file open when Transom
+saved keeps its edit there instead of losing it. Transom never removes
+them; remove them yourself whenever you like:
+
+```bash
+rm -f ~/.config/omarchy/.transom.json.kept-* ~/.config/omarchy/transom.json.conflict-*
+```
+
+A hidden `.transom.json.` file with six random letters after it is a save's
+temporary file: it's left behind only if a save was killed mid-write (the
+disk stalled for seconds), and it can go too.
+
+(If `transom.json` is a link, they're beside the file it leads to: in a
+dotfiles repo, add `.transom.json.kept-*` and `transom.json.conflict-*` to
+its ignore file.)
 
 ## Top-bar widget (optional)
 
@@ -304,8 +377,9 @@ dropdown's **Top-bar icon** switch (the bar option `topBarIcon`). The
 widget then takes no room on the top bar and Transom keeps running; the
 bottom bar's right-click menu has **Top-bar icon** to bring it back. That
 row also puts the widget back on Omarchy's bar if it was dragged off
-(through Omarchy's own command, the one change to Omarchy's config
-Transom ever asks for, and only on that click). That only helps an install
+(through Omarchy's own command, and only on that click; the other change
+to Omarchy's bar Transom ever asks for is a widget in or out of its drawer,
+see "Omarchy's own widgets"). That only helps an install
 listed in `shell.json`'s `plugins`: on an `--enable` install, dragging the
 widget off turns Transom off, bar and all (below).
 
@@ -324,6 +398,13 @@ enable/disable then puts the icon on the bar or takes it off.
 
 ## Taskbar buttons (`tasks`)
 
+Every window Hyprland has gets a button, and only those: after windows open
+or close, Transom checks Hyprland's own window list once, so a window that
+closed a moment after it opened doesn't keep a button once Hyprland has
+answered (Quickshell, the shell toolkit, can keep such a window in its own
+list for good). If Hyprland doesn't answer, the button stays until the next
+window opens or closes.
+
 One button per window on the screen's current workspace, in the order they
 opened, plus the windows **minimized from** that workspace (dimmed). A window
 minimized on workspace 1 shows on workspace 1's taskbar only.
@@ -331,7 +412,7 @@ minimized on workspace 1 shows on workspace 1's taskbar only.
 | Action | Result |
 |---|---|
 | Left click | Focus the window, or bring a minimized one back. Clicking the window that's already active minimizes it, as on Windows (`activeClick`), focus going back to the window before it. |
-| Middle click | Close it |
+| Middle click | Close it (asked, as its own close button does: an app with unsaved work asks first) |
 | Right click | Menu: New window, Pin to quick launch, Minimize/Restore, Move to workspace 1–5, Float/Tile, Close |
 | Scroll | Step to the next or previous window (minimized ones are skipped) |
 | Drag | Reorder. The order lasts until the shell restarts; new windows go last. |
@@ -579,8 +660,8 @@ It's last in the right section, flush with the corner.
 Omarchy's own menu button (`omarchy.menu`, the Omarchy logo) makes a
 Windows-style start button: put `{ "id": "omarchy.menu" }` first in the left
 section, or tick "Omarchy menu" on the bar menu's "Omarchy widgets" page (it
-lands on the right; drag it to the left). Take it off the top bar's
-`bar.layout.left` in `shell.json` if it shouldn't be in both places.
+lands on the right; drag it to the left). On Omarchy 4.6 it also needs a
+place on the top bar: the drawer will do, and ticking it puts it there.
 
 - **Left click:** Omarchy's menu (Apps, Learn, Appearance...), the same one
   as Super+Alt+Space. It opens in the middle of the screen, as Omarchy's menu
@@ -656,8 +737,11 @@ widgets are already one color.
 How: `shaders/tint.frag` turns each pixel's brightness into a shade of the
 color, from about 60% to 120% of it on a dark bar (darker shades on a light
 one), so dark icons such as Steam's stay visible and busy ones keep their
-detail. It's compiled to `tint.frag.qsb` (Qt's `qsb`, package
-`qt6-shadertools`, only needed to change the shader).
+detail. It's compiled to `tint.frag.qsb` by Qt's `qsb` 6.12.1 (package
+`qt6-shadertools`, only needed to change the shader), and
+`dev/shader-check` proves the shipped file is that build of `tint.frag`,
+byte for byte (a GitHub workflow runs it on every push;
+`dev/shader-check build` rebuilds it after a change to the shader).
 
 Symbolic icons (made to be recolored) are always painted in the text color,
 whatever the style. Coding-agent windows (`org.omarchy.agent`, from
@@ -681,17 +765,51 @@ model keyed by widget id), so only the moved one changes place.
 Any of Omarchy's own bar widgets can sit on the bottom bar, unchanged. Tick
 it on the bar menu's "Omarchy widgets" page, or add its id to a section,
 e.g. `{ "id": "omarchy.network" }` after the tray. Other plugins' widgets
-aren't offered: on this bar they get Transom's access to the shell, not
-their own, so most can't reach their plugin. Neither are Omarchy's Media
-and Indicators widgets: they read services Omarchy gives only to its own
-bar, so on this one Media never appears and most indicators never light
-(the same goes for the media card in the audio widget's panel). (Typed into the file, one
-still loads, which suits those that find their plugin another way.)
+aren't hosted, not even typed into the file: on this bar they'd get
+Transom's access to the shell, not their own, and with it Transom's own
+settings and actions. Omarchy's Media and Indicators widgets aren't
+offered: they read services Omarchy gives only to its own bar, so on this
+one Media never appears and most indicators never light (the same goes for
+the media card in the audio widget's panel). (Typed into the file, one
+still loads; on Omarchy 4.6, only while it's on the top bar too.) Omarchy's Agents widget
+isn't hosted at all, not even typed in: each copy of it runs its own usage
+updates (requests to the AI providers you're signed in to) with its own
+settings, so a copy here would ask every provider, whatever you switched
+off in the top bar's.
 Transom's own top-bar widget is never hosted here: it would hide along
 with the taskbar it brings back. Ids are the
 same as the top bar's (`omarchy plugin list`). It's the same widget code Omarchy's
 top bar runs, with its real panel, which opens upward.
 
+- **On Omarchy 4.6, each one also needs a place on the top bar.** Since 4.6,
+  Omarchy only runs a widget while its own bar has it, and the one place
+  there that stays out of sight is the tray's drawer, hidden until you hover
+  the tray. So ticking a widget puts it on this bar and first in that
+  drawer, and marks that entry as placed by Transom (a `"placedBy"` key on
+  it in `shell.json`, set through Omarchy's own command). Unticking takes it
+  out of the drawer again only if it carries that mark and the drawer has
+  its only copy; one you placed yourself, or moved onto the bar, stays
+  where it is. Each copy runs on its own, hidden or not: Weather, for one,
+  fetches a forecast for the drawer's copy and for this bar's, each with
+  its own settings. What the rows say:
+
+  | Row | Means |
+  |---|---|
+  | "adds to the drawer" | Ticking it also puts it in the top bar's drawer. |
+  | "blank, click to fix" | It's ticked, but Omarchy isn't running it (after updating to 4.6, or after it was dragged off the top bar). A click puts it in the drawer; nothing does that by itself. |
+  | "blank, not added" | Omarchy was asked and didn't add it, usually because your own clone of it is on the top bar. A click takes it off this bar; ticking it again asks again. |
+  | "top bar's drawer" | It's in the drawer. |
+  | "top bar" | It's on show on the top bar. |
+
+  Omarchy makes each change itself (`omarchy-shell shell putBarWidget`,
+  `setBarWidget` for the mark, and `setPluginEnabled` to take it out, which
+  only removes it from the bar: the Omarchy menu, say, keeps working). With
+  no tray on the top bar the drawer is never drawn, and widgets in it work
+  here all the same. If the shell restarts, or a plugin update reloads Transom, between
+  the two commands of a tick (the put and the mark), the widget is left in
+  the drawer unmarked, and unticking won't take it out: drag it off the
+  drawer to remove it. A mark that doesn't take for any other reason is
+  asked for again, then a notification says so.
 - **How:** `widgets/OmarchyWidget.qml` loads the widget from Omarchy's widget
   catalogue (the `barWidgetRegistry` the plugin host hands this service). It
   gives the widget `ui/OmarchyBarApi.qml` as its `bar`, mirroring Omarchy's
@@ -701,21 +819,22 @@ top bar runs, with its real panel, which opens upward.
   speed test) go through `omarchy-shell shell summon`, because this plugin's
   own shell access can't open them. **Options a widget saves** (the power
   widget's battery percentage) are saved on its entry here.
-- **Moving one off the top bar:** drag it off Omarchy's bar, or delete its
-  entry from `bar.layout` in `~/.config/omarchy/shell.json`. **Don't** use
-  `omarchy plugin disable` for a widget wanted here. Omarchy's built-in
-  widgets stay in the catalogue while they're merely off its bar, but a
-  disabled plugin may not. Options set on the top bar's entry (e.g. the
-  power widget's `showPercentage`) move to this bar's entry by hand.
+- **Moving one off the top bar:** drag it into the tray's drawer. (On
+  Omarchy 4.5 it can go altogether: drag it off, or delete its entry from
+  `bar.layout` in `~/.config/omarchy/shell.json`.) **Don't** use `omarchy
+  plugin disable` for a widget wanted here: that takes it off the top bar,
+  and it goes blank on this one. Options set on the top bar's entry (e.g.
+  the power widget's `showPercentage`) move to this bar's entry by hand.
 - **Keyboard shortcuts and menu items that open a widget's panel** open the top
   bar's copy while the widget is on both bars (the first copy registers the
-  command). Remove it from the top bar to make the bottom one the target.
+  command), the drawer's included. On Omarchy 4.5, removing it from the top
+  bar makes the bottom one the target; 4.6 needs both.
 - **Tooltips:** a widget's own tooltip text shows, as on the top bar. A
   widget that gives none gets no tooltip, not an empty bubble.
 - **If an Omarchy update breaks one:** compare `ui/OmarchyBarApi.qml` with
   `/usr/share/omarchy/shell/Ui/PluginBarApi.qml`, and with what the widget
   reads from `bar.`, in its folder under `/usr/share/omarchy/shell/plugins/`.
-  Tested 2026-11-17 on Omarchy 4.5.0-3 with `omarchy.network`.
+  Tested on Omarchy 4.6.1 (and 4.5.0-3).
 
 ## Files
 
@@ -733,7 +852,9 @@ which sit at the top of the repo.
 | `IconStyle.js` | Which style each app icon gets (`iconStyle`, `windowIconStyle`, `iconStyleOn`, exceptions). |
 | `ui/CrossbarIcon.qml` | The Transom mark, drawn for the top-bar widget. |
 | `Defaults.js` | The layout used until `~/.config/omarchy/transom.json` exists: which widgets, in which section. Settings left out of a file take each widget's own defaults. |
+| `CappedWrite.qml`, `write-swap` | How Transom saves `transom.json`: the new file swapped in for the old in one step (`mv --exchange`), only if the old one is still what was read, so another program's save is never lost. |
 | `CappedRead.qml`, `read-capped` | How Transom reads its files (`transom.json`, `shell.json`, Omarchy's default agent): a small helper prints a regular file under a size cap, under a deadline, so a pipe or a huge file there can't stall the desktop shell. |
+| `WallpaperSample.qml`, `Look.js` | A clear bar's look: asks Omarchy's `omarchy-bar-text-color` which theme color reads on the wallpaper under the bar, or for the mist, and checks the answer. |
 | `Runner.qml` | Runs Transom's short commands (Hyprland actions, notifications, opening a hosted widget's panel) one at a time, each under a deadline, so a busy Hyprland can't pile them up; only app launches start on their own. |
 | `widgets/Tasks.qml` | The taskbar buttons (`tasks`) and their right-click menu. |
 | `widgets/QuickLaunch.qml`, `QuickLaunchModel.js` | Quick launch: buttons, launching, its menu; the model parses `apps` and does pinning. |
@@ -751,7 +872,7 @@ which sit at the top of the repo.
 | `Hosting.js` | Which of Omarchy's widgets the bottom bar hosts. |
 | `CaptureCache.js`, `Registry.js` | Which windows are hidden from capture, remembered; the service handed to the top-bar widget. |
 | `tests/` | `run` runs everything: `run.js` (node, the `.js` files), `scripts.test.sh` (`minimize` against a stand-in `hyprctl`, and its pointer chunk in Lua), `widget.test.sh` (the real top-bar widget and service, offscreen). `mutate.js` plants `mutations.json` one at a time to check the tests catch each. |
-| `minimize` | Minimizes a window (the active one, or an address). Omarchy's minimize minus its floating-only check. |
+| `minimize` | Minimizes a window (the active one, or an address). Omarchy's minimize minus its check for a dock. |
 | `dev/` | Test tools: `vclick.py` (click and drag from a script) and `clicklog.py` (a terminal that counts clicks). |
 | `media/` | The README's screenshots. |
 | `branding/` | The logo (`crossbar/`), the options not picked (`alternatives/`), `BRANDING.md`, and `build.py` to regenerate them all. `icon.svg` at the root is the app icon. |
@@ -783,11 +904,23 @@ their id in a section (see "Omarchy's own widgets").
   windows.
 - **Namespace `omarchy-bar`** (the top bar's), on purpose: Hyprland's layer
   rules for the top bar then apply here too. Those are the glassy blur, no
-  slide-in animation, and the window-glassy toggle.
+  slide-in animation, and the window-glassy toggle. A clear bar's mist is a
+  window of its own (`omarchy-bar-mist`, as the top bar's), on the bottom
+  layer: it softens only the wallpaper, never a window, and takes no clicks.
+  Its text color and the mist come from Omarchy's `omarchy-bar-text-color`,
+  the sampler Omarchy's clear top bar uses (it limits ImageMagick's memory,
+  disk, time and threads, and reads one frame), asked about the strip under
+  the bottom bar when the wallpaper, the theme or the bar's size changes,
+  under an 8 s deadline. Only a still picture is asked about: a JPEG, PNG
+  or WebP of at most 64 MB (by its first bytes), opened once and handed
+  over as that same open file (a file put in its place after the checks is
+  never the one sampled), with ImageMagick's width, height and area limits
+  added. On a video wallpaper
+  the text keeps the theme's color.
 - **Minimize protocol:** a minimized window sits on `special:minimized` with
-  the tag `omarchy-minimized-from-<workspace id>`. Omarchy's own minimize (the
-  titlebar button on floating workspaces) does the same, so the taskbar shows
-  windows minimized either way.
+  the tag `omarchy-minimized-from-<workspace id>`. Omarchy's own minimize
+  (Super+M and the title bar's button, on every workspace since 4.6) does
+  the same, so the taskbar shows windows minimized either way.
 - **Omarchy's dock** (`omarchy.dock`) does the same job as the taskbar, so
   turn it off (`omarchy plugin disable omarchy.dock`; `enable` brings it
   back).
@@ -811,9 +944,9 @@ their id in a section (see "Omarchy's own widgets").
   keyboard focus have the same problem. A "maximize" that's really a resize
   (some setups do this on floating workspaces) doesn't hit it, since
   `fullscreen` stays 0. Keep `isMaximized` meaning real maximized
-  (`fullscreen == 1`); other windows only need the plain raise. Re-test on
-  Hyprland 0.57.2 or later, which may fix it, then turn the option off and
-  remove the workaround. Re-checked 2026-11-24 in a nested Hyprland with the
+  (`fullscreen == 1`); other windows only need the plain raise. Re-tested on
+  Hyprland 0.57.2 (2026-12-12): still there. When a later Hyprland fixes it,
+  turn the option off and remove the workaround. Re-checked 2026-11-24 in a nested Hyprland with the
   steps run as one Lua chunk: still works. One rough edge while the bug
   lasts: a maximized window that's already active but drawn under floating
   ones is minimized by a click on its button (`activeClick`), like any
