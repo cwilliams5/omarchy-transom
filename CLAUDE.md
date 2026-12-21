@@ -1021,7 +1021,7 @@ there and on a virtual second monitor).
   screen, nothing written outside temp folders):
   - `node tests/run.js` (158 tests): every pure `.js` file but `CaptureCache.js`
     and `Registry.js` (`.pragma library`, which node can't load).
-  - `tests/scripts.test.sh` (89 checks): `minimize` against a stand-in `hyprctl` that
+  - `tests/scripts.test.sh` (90 checks): `minimize` against a stand-in `hyprctl` that
     logs and answers from fixtures (one that never answers, too), both
     pointer chunks run in Lua against a stand-in Hyprland API (skipped if no
     `lua` is installed), `read-capped` against a pipe, a device, over the
@@ -1032,7 +1032,7 @@ there and on a virtual second monitor).
     disk that can't swap, a save landing mid-swap, a read-only file, a
     pipe, a stop before and after the swap, a link re-pointed, a file adopted by a dotfile manager), the compiled shader against a fresh build (where qsb 6.12.1 is installed), and `check-async-icons.py` over
     the QML (rule 22), plus a fixture it must fail.
-  - `tests/widget.test.sh` (290 checks): the real `BarWidget.qml` and
+  - `tests/widget.test.sh` (291 checks): the real `BarWidget.qml` and
     `Service.qml` in a throwaway Quickshell on Qt's offscreen platform,
     `BarWindow.qml` stubbed (layer-shell windows can't exist offscreen) and
     Omarchy's `KeyboardPanel` stubbed (as Quiesce's panel test does).
@@ -1058,7 +1058,7 @@ there and on a virtual second monitor).
     `?path=` icon, and both ways to the next candidate. It checks loads,
     not pixels (no window offscreen to grab).
   - **Mutation check:** `node tests/mutate.js` (`--all` adds the widget
-    test: about 7 minutes a run, so about a day and a half on one worker, half that on two clones at once) plants each of the 338 entries in
+    test: about 7 minutes a run, so about a day and a half on one worker, half that on two clones at once) plants each of the 337 entries in
     `tests/mutations.json` on a scratch copy and expects a test to fail.
     It runs the unmutated suite first and stops if that fails, and a
     mutant that doesn't parse (node --check, qmllint's `[syntax]`, bash -n)

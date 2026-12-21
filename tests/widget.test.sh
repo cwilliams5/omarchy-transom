@@ -772,8 +772,8 @@ check "...a restore Hyprland didn't take keeps the record: the next click tries 
 sdreset "sleep 0.2" 5000 200; wt sdWindows "$open2" >/dev/null
 wt sdClick >/dev/null; sleep 0.8; wt sdWindows "$down" >/dev/null
 wt sdClick >/dev/null; wt sdWindows "$open2" >/dev/null; wt sdClick >/dev/null; sleep 0.8
-wt sdAnswer true >/dev/null
-check "...a restore's late answer doesn't undo a later click's record" "$(sdst '[.minimizes, .record]')" '[["0xa,0xb","0xa,0xb"],["0xa","0xb"]]'
+wt sdAnswer true >/dev/null; sleep 0.6
+check "...a restore's late answer doesn't undo a later click's record (once its judging has run)" "$(sdst '[.minimizes, .record]')" '[["0xa,0xb","0xa,0xb"],["0xa","0xb"]]'
 # The answer lets go of the workspace the restore was for, even when the
 # screen shows another one by then.
 sdreset "sleep 0.2" 5000 200; wt sdWindows "$open2" >/dev/null

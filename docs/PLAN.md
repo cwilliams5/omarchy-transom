@@ -1083,6 +1083,15 @@ a live check, the full mutation check on the final commit, and one push.
       then, none in the harness).
     - `read-missing-no-folder` BROKEN: its removal left an empty `then`;
       it plants `:` now.
+  - 11:43-14:09 the rerun on `3fe3582` of every entry in show desktop, the
+    ghost and agent-file entries, and the survivors (29; the charger went
+    at 11:56 and the run waited for it, resuming at 12:42): 28 killed;
+    `sd-late-answer-undoes-click` survived, its check reading the record
+    before the judging it guards had run (300 ms later): it waits now,
+    and kills it.
+  - [x] **The full mutation check on the final code: all 337 killed**
+    (331 in the full run on `08719c6`; every entry the fixes since touched,
+    rerun and killed). Tests: node 158, scripts 90, widget 291.
   - 22:50 the round's targeted mutants (R13's, stopped once R14's fixes
     made the full run due): 15 killed, 3 TIMEOUT (the widget suite now
     runs near `mutate.js`'s 6 min limit under load), and `drop-unbinds`
